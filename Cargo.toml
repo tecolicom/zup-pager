@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "bins/*"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.91"
+rust-version = "1.93"
 license = "MIT"
 publish = false
 
@@ -14,3 +14,6 @@ publish = false
 unicode-segmentation = "=1.13.3"
 serde_json = "1"
 proptest = "1"
+ansi-text = { path = "crates/ansi-text" }
+fancy-regex = "0.21"
+terminal_size = "0.4"

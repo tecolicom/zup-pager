@@ -1,0 +1,38 @@
+Usage: ansifold [ options ] [ file ... ]
+
+    -w#    --width=#                Folding width (default 72)
+           --boundary=word|space    Fold on word boundary
+           --padding[=#]            Padding to margin space
+           --padchar=_              Default padding character
+           --[no-]trim              Remove spaces at the end of folded lines
+           --prefix=string          Set prefix string (default empty)
+           --autoindent=pattern     Set auto-indent pattern
+           --keepindent[=mode]      Preserve indent string (all, group, named)
+           --indentchar=char        Character to fill the indent (default space)
+           --ambiguous=narrow|wide  Unicode ambiguous character handling
+    -p     --paragraph              Print extra newline
+    -r     --refill                 Join paragraph into single line first
+           --separate=string        Set the output separator string (default newline)
+    -n     --nonewline              Same as --separate ''
+    --lb=# --linebreak=mode         Line-break mode (all, runin, runout, none)
+           --runin=#                Run-in width (default 4)
+           --runout=#               Run-out width (default 4)
+           --runlen=#               Set run-in and run-out both
+           --margin=#               Right margin width
+           --splitwide[=#]          Split in the middle of wide character
+           --lefthalf=char          Left half of a split character
+           --righthalf=char         Right half of a split character
+    -s     --smart                  Same as --boundary=word --linebreak=all --trim
+           --crmode                 Treat CR as line separator for fill
+    -x[#]  --expand[=#]             Expand tabs
+           --tabstop=n              Tab-stop position (default 8)
+           --tabhead=char           Tab-head character (default space)
+           --tabspace=char          Tab-space character (default space)
+           --tabstyle=style         Tab expansion style (shade, dot, symbol)
+           --discard=EL|OSC|CONTROL Remove the sequences
+           --colrm start [ end ]    colrm(1) command compatible
+    -c#    --cut list               cut(1) command compatible
+    -h     --help                   Show help message
+    -v     --version                Show version
+
+A character can be given by its code point, as in --tabhead=U+2592.

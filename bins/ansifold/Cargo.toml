@@ -1,0 +1,16 @@
+[package]
+name = "ansifold"
+description = "Fold text with ANSI sequences and East Asian characters"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ansi-text.workspace = true
+fancy-regex.workspace = true
+terminal_size.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
