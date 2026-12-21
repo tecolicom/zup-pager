@@ -1,6 +1,7 @@
 //! Folding a line.
 
 use crate::buffer::Rest;
+use crate::kinsoku::{leading_runin, leading_word, trailing_runout, trailing_word};
 use crate::options::{FoldError, FoldOptions, Width};
 use crate::seq::{SeqKind, is_incomplete_csi, leading_seq, osc8_opens, strip_sequences};
 use crate::tables;
@@ -358,7 +359,7 @@ impl Folder {
             };
             let run = &s[..run_length(s, limit, opt.expand)];
             let (len, w) = simple_fold(run, room as usize, ambiguous);
-            let mut w = w as i64;
+            let w = w as i64;
             if len == run.len() && w <= room {
                 folded.push_str(run);
                 taken += run.len();
@@ -381,13 +382,15 @@ impl Folder {
                     continue;
                 }
                 if w > room {
+                    split = true;
+                    if w - 1 > room && room != head_room {
+                        break;
+                    }
                     folded.push(opt.lefthalf);
                     taken += 1;
                     rest.consume(len);
                     rest.prepend(opt.righthalf.encode_utf8(&mut [0; 4]));
-                    w -= 1;
-                    room -= w;
-                    split = true;
+                    room -= w - 1;
                     continue;
                 }
             }
@@ -400,11 +403,108 @@ impl Folder {
             room -= w;
         }
 
-        let _ = split;
+        // A line which ends with a newline is not folded there, and nothing
+        // is moved over it.
+        let is_folded = eol.is_empty();
+
+        if is_folded
+            && let Some(next_word) = leading_word(rest.as_str(), opt.boundary)
+            && let Some(at) = trailing_word(&folded, opt.boundary)
+        {
+            // Break the line before the word only when enough space will be
+            // provided for the word in the next turn.
+            let l = pwidth(&folded[at..], ambiguous) as i64;
+            let next = width - self.prefix_width as i64;
+            if room + l < next
+                && l + pwidth(&rest.as_str()[..next_word], ambiguous) as i64 <= next
+                && pwidth(&folded[..at], ambiguous) as i64 > head_width
+            {
+                // The reset goes with the word.  Keep the colors, so that
+                // they are closed on this line and reopened before the word.
+                rest.prepend(&state.reset.take().unwrap_or_default());
+                rest.prepend(&folded[at..]);
+                folded.truncate(at);
+                room += l;
+            }
+        }
+
+        // A line which ends before a form feed is not folded there, either.
+        if is_folded
+            && !rest.is_empty()
+            && !rest.as_str().starts_with('\x0c')
+            && opt.linebreak.runout
+            && let Some(out) = trailing_runout(&folded)
+        {
+            let w = pwidth(&folded[out.text..], ambiguous);
+            if out.start > 0
+                && pwidth(&folded[..out.start], ambiguous) as i64 > head_width
+                && w <= opt.runout
+            {
+                // The reset goes with the characters, and so do the colors
+                // just before them.  Others are closed and reopened.
+                let keep = state.colors.len().saturating_sub(out.colors);
+                state.colors.truncate(keep);
+                rest.prepend(&state.reset.take().unwrap_or_default());
+                rest.prepend(&folded[out.start..]);
+                folded.truncate(out.start);
+                room += w as i64;
+            }
+        }
+
         if let Some(reset) = state.pop_reset() {
             folded.push_str(&reset);
         }
         room += opt.margin as i64;
+
+        if is_folded && !split && opt.linebreak.runin {
+            let mut left = opt.runin;
+            let mut found = false;
+            while left > 0
+                && let Some(run) = leading_runin(rest.as_str())
+            {
+                let w = vwidth(run.text, ambiguous);
+                if w > left {
+                    break;
+                }
+                left -= w;
+                if !run.color.is_empty() {
+                    state.colors.push(run.color.to_string());
+                }
+                if run.has_reset {
+                    state.colors.clear();
+                }
+                room -= w as i64;
+                found = true;
+                let len = run.len;
+                folded.push_str(&rest.as_str()[..len]);
+                taken += len;
+                rest.consume(len);
+            }
+            // colors with no visible text after them stay on this line
+            if found {
+                let s = rest.as_str();
+                let mut len = 0;
+                while let Some((SeqKind::Color | SeqKind::Reset, seq)) = leading_seq(&s[len..]) {
+                    len += seq.len();
+                }
+                if len == s.len() {
+                    folded.push_str(s);
+                    rest.consume(len);
+                }
+            }
+        }
+
+        // spaces at the end of a folded line, unless they are colored
+        if opt.trim
+            && is_folded
+            && state.colors.is_empty()
+            && state.link.is_none()
+            && rest.as_str().chars().next().is_some_and(|c| !is_eol(c))
+        {
+            let len = folded.trim_end_matches(' ').len();
+            room += (folded.len() - len) as i64;
+            folded.truncate(len);
+        }
 
         let more = !rest.is_empty();
         if !state.colors.is_empty() {

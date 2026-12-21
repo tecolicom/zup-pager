@@ -143,3 +143,27 @@ fn conformance_width() {
         )))
     });
 }
+
+#[test]
+fn conformance_fold() {
+    check(records("fold"), fold);
+}
+
+#[test]
+fn conformance_chops() {
+    check(records("chops"), |r| {
+        let folder = Folder::new(options(&r["opt"])).ok()?;
+        let mut chops = folder.chops(text(r));
+        let lines: Result<Vec<Line>, FoldError> = match r["widths"].as_array() {
+            None => chops.collect(),
+            Some(list) => list
+                .iter()
+                .map_while(|n| chops.next_with(width(n.as_i64().unwrap())))
+                .collect(),
+        };
+        let lines = lines.ok()?;
+        let text: Vec<_> = lines.iter().map(|l| &l.text).collect();
+        let width: Vec<_> = lines.iter().map(|l| l.width).collect();
+        Some(json!([text, width]))
+    });
+}
