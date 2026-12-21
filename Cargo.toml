@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# 1.13 is for Unicode 17.0, as perl 5.44 is
+unicode-segmentation = "=1.13.3"
+serde_json = "1"
+proptest = "1"
