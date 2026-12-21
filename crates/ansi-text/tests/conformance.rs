@@ -167,3 +167,37 @@ fn conformance_chops() {
         Some(json!([text, width]))
     });
 }
+
+#[test]
+fn conformance_substr() {
+    check(records("substr"), |r| {
+        let o = options(&r["opt"]);
+        let offset = r["offset"].as_i64().unwrap() as isize;
+        // a negative length is for all of the rest
+        let length = r["length"].as_i64().and_then(|n| usize::try_from(n).ok());
+        let out = match r["replacement"].as_str() {
+            None => substr(text(r), offset, length, &o),
+            Some(s) => replace_substr(text(r), offset, length, s, &o),
+        };
+        Some(json!(out.ok()?))
+    });
+}
+
+#[test]
+fn conformance_unfold() {
+    let mut v = records("unfold");
+    let all = v.len();
+    // other regexes are not supported
+    v.retain(|r| matches!(r["opt"]["newline"].as_str(), None | Some("\\R" | "\r")));
+    eprintln!("{} records with other newlines are skipped", all - v.len());
+    check(v, |r| {
+        let mut o = UnfoldOptions::default();
+        if r["opt"]["newline"] == "\r" {
+            o.line_end = LineEnd::CarriageReturn;
+        }
+        if let Some(s) = r["opt"]["interscript"].as_str() {
+            o.interscript = s.into();
+        }
+        Some(json!(unfold(text(r), &o)))
+    });
+}
