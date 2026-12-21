@@ -10,6 +10,14 @@ pub(crate) struct Rest {
     buf: String,
     /// The text begins here.
     start: usize,
+    /// The number of bytes at the head which were put back.  What follows
+    /// them is the original text.
+    carried: usize,
+    /// ESC characters at the end of the original text
+    escapes: usize,
+    /// What is taken since `mark`, and the bytes put back
+    taken: String,
+    put: usize,
 }
 
 impl Rest {
@@ -17,7 +25,34 @@ impl Rest {
         Rest {
             buf: text.to_string(),
             start: 0,
+            carried: 0,
+            escapes: text.len() - text.trim_end_matches('\x1b').len(),
+            taken: String::new(),
+            put: 0,
         }
+    }
+
+    /// Begin a line.
+    pub fn mark(&mut self) {
+        self.taken.clear();
+        self.put = 0;
+    }
+
+    /// If the text is the same as it was at `mark`.
+    pub fn is_unchanged(&self) -> bool {
+        // the text after them has not been touched
+        self.as_str().get(..self.put) == Some(&self.taken)
+    }
+
+    /// The part put back, and the length of the original text left.
+    pub fn carried(&self) -> (&str, usize) {
+        (&self.as_str()[..self.carried], self.len() - self.carried)
+    }
+
+    /// If there are only ESC characters.
+    pub fn is_all_escapes(&self) -> bool {
+        let (carried, left) = self.carried();
+        left <= self.escapes && carried.bytes().all(|b| b == 0x1b)
     }
 
     pub fn as_str(&self) -> &str {
@@ -34,6 +69,12 @@ impl Rest {
 
     /// Remove from the head.  It must be at a character boundary.
     pub fn consume(&mut self, bytes: usize) {
+        if bytes > self.put {
+            let from = self.start + self.put;
+            self.taken.push_str(&self.buf[from..self.start + bytes]);
+        }
+        self.put = self.put.saturating_sub(bytes);
+        self.carried = self.carried.saturating_sub(bytes);
         self.start += bytes;
         debug_assert!(self.buf.is_char_boundary(self.start));
     }
@@ -42,6 +83,8 @@ impl Rest {
         if s.is_empty() {
             return;
         }
+        self.put += s.len();
+        self.carried += s.len();
         if self.start < s.len() {
             // twice as large every time, to be linear in total
             let room = s.len() + self.len();
@@ -79,6 +122,36 @@ mod tests {
         assert_eq!(r.as_str(), "字abc");
         r.consume(6);
         assert_eq!(r.as_str(), "");
+    }
+
+    #[test]
+    fn unchanged() {
+        let mut r = Rest::new("> abcdef");
+        r.mark();
+        assert!(r.is_unchanged());
+        r.consume(4);
+        assert!(!r.is_unchanged());
+        r.prepend("ab");
+        r.prepend("> ");
+        assert!(r.is_unchanged());
+        assert_eq!(r.carried(), ("> ab", 4));
+        r.mark();
+        r.consume(5);
+        r.prepend("> ");
+        assert!(!r.is_unchanged());
+        assert_eq!(r.carried(), ("> ", 3));
+    }
+
+    #[test]
+    fn all_escapes() {
+        let mut r = Rest::new("a\x1b\x1b");
+        assert!(!r.is_all_escapes());
+        r.consume(1);
+        assert!(r.is_all_escapes());
+        r.prepend("\x1b");
+        assert!(r.is_all_escapes());
+        r.prepend("b");
+        assert!(!r.is_all_escapes());
     }
 
     #[test]

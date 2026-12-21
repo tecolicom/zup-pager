@@ -3,6 +3,7 @@
 use crate::buffer::Rest;
 use crate::fold::{Folder, Line};
 use crate::options::{FoldError, Width};
+use crate::seq::strip_sequences;
 
 impl Folder {
     /// Divide the whole text into lines.
@@ -11,6 +12,8 @@ impl Folder {
             folder: self,
             rest: Rest::new(text),
             state: Progress::New,
+            least: (usize::MAX, usize::MAX),
+            stalled: 0,
         }
     }
 }
@@ -29,7 +32,15 @@ pub struct Chops<'a> {
     folder: &'a Folder,
     rest: Rest,
     state: Progress,
+    /// The least of the original text and of the text put back, so far
+    least: (usize, usize),
+    /// The number of lines since then
+    stalled: usize,
 }
+
+/// Lines which take nothing from the text, before they are given up.  One
+/// is usual, as a half of a wide character is put back.
+const MAX_STALLED: usize = 16;
 
 impl Chops<'_> {
     /// The next line in a width of its own.  `Width::Columns(0)` gives an
@@ -53,13 +64,33 @@ impl Chops<'_> {
             Ok(n) => n,
             Err(e) => return self.fail(e),
         };
-        let (line, progress) = self.folder.fold_rest(columns, &mut self.rest);
-        if !progress {
+        self.rest.mark();
+        let line = self.folder.fold_rest(columns, &mut self.rest);
+        if !self.rest.is_empty() && (self.rest.is_unchanged() || self.is_stalled()) {
             return self.fail(FoldError::NoProgress);
         }
         // An empty line is not the end when there is text after it: trim
         // makes a line of spaces empty.
         (!line.text.is_empty() || !self.rest.is_empty()).then_some(Ok(line))
+    }
+
+    /// If the text has not become shorter for lines.  The rest can change
+    /// all the same, when colors or parts of the prefix are added to it.
+    fn is_stalled(&mut self) -> bool {
+        let (carried, left) = self.rest.carried();
+        // the length without sequences is needed only when nothing is taken
+        let now = if left < self.least.0 {
+            (left, usize::MAX)
+        } else {
+            (left, strip_sequences(carried).len())
+        };
+        if now < self.least {
+            self.least = now;
+            self.stalled = 0;
+        } else {
+            self.stalled += 1;
+        }
+        self.stalled > MAX_STALLED
     }
 
     fn fail(&mut self, e: FoldError) -> Option<Result<Line, FoldError>> {
@@ -142,9 +173,59 @@ mod tests {
                 ..w(n)
             })
             .unwrap();
-            let v: Vec<_> = f.chops("abcdef").take(10).collect();
+            let v: Vec<_> = f.chops("abcdef").take(40).collect();
             assert_eq!(v.last(), Some(&Err(FoldError::NoProgress)), "{p} {n}");
-            assert!(v.len() < 10);
+            assert!(v.len() < 40);
+        }
+    }
+    #[test]
+    fn colored_prefix_is_not_taken_as_no_progress() {
+        for (prefix, width, text) in [
+            (
+                "\x1b[38;2;100;100;100m|\x1b[m ",
+                20,
+                "The quick brown fox jumps over the lazy dog",
+            ),
+            ("\x1b[32m│\x1b[m ", 10, "abcdefghijklmnopqrstuvwxyz"),
+            (">\x1b[34;1m\x1b[m ", 10, "ab\ncd\nef"),
+            ("0", 1, "0123"),
+        ] {
+            let o = FoldOptions {
+                prefix: prefix.into(),
+                ..w(width)
+            };
+            let lines = c(text, o);
+            // "0" is false in Perl, and is not put
+            let put = if prefix == "0" { "" } else { prefix };
+            let joined: String = lines[0].clone()
+                + &lines[1..]
+                    .iter()
+                    .map(|l| l.strip_prefix(put).unwrap())
+                    .collect::<String>();
+            assert_eq!(joined, text);
+        }
+    }
+    #[test]
+    fn no_progress_is_always_found() {
+        let tab = FoldOptions {
+            prefix: "\t".into(),
+            expand: true,
+            ..w(8)
+        };
+        let half = FoldOptions {
+            splitwide: true,
+            lefthalf: '漢',
+            righthalf: '字',
+            ..w(1)
+        };
+        let color = FoldOptions {
+            prefix: "\x1b[31m>>".into(),
+            ..w(2)
+        };
+        for (text, o) in [("abcdefghijkl", tab), ("a漢字b", half), ("abcdef", color)] {
+            let v: Vec<_> = Folder::new(o).unwrap().chops(text).take(100).collect();
+            assert_eq!(v.last(), Some(&Err(FoldError::NoProgress)), "{text}");
+            assert!(v.len() < 100);
         }
     }
     #[test]

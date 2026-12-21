@@ -3,10 +3,11 @@
 //! The functions look at the end of the folded part or the head of the
 //! rest, and tell how much is to be moved.
 
+use crate::fold::{is_grapheme_boundary, pwidth};
 use crate::options::Boundary;
 use crate::seq::{SeqKind, is_introducer, leading_seq};
 use crate::tables;
-use crate::width::contains;
+use crate::width::{Ambiguous, contains};
 
 /// A character of a word, and a backspace after it if any, at the head.
 fn word_unit(s: &str, table: tables::Ranges) -> Option<usize> {
@@ -27,14 +28,38 @@ fn word_table(boundary: Boundary) -> Option<tables::Ranges> {
     }
 }
 
-/// The length of the word at the head.
-pub(crate) fn leading_word(s: &str, boundary: Boundary) -> Option<usize> {
-    let table = word_table(boundary)?;
+/// If there is a word at the head.
+pub(crate) fn begins_with_word(s: &str, boundary: Boundary) -> bool {
+    word_table(boundary).is_some_and(|table| word_unit(s, table).is_some())
+}
+
+/// If the word at the head is within the width.  It does not look at all
+/// of a long word, which would be done again for every line.
+pub(crate) fn word_fits(s: &str, boundary: Boundary, width: usize, ambiguous: Ambiguous) -> bool {
+    let Some(table) = word_table(boundary) else {
+        return false;
+    };
+    let mut limit = width.saturating_mul(2).saturating_add(16);
     let mut len = 0;
-    while let Some(n) = word_unit(&s[len..], table) {
-        len += n;
+    loop {
+        while len < limit {
+            let Some(n) = word_unit(&s[len..], table) else {
+                return pwidth(&s[..len], ambiguous) <= width;
+            };
+            len += n;
+        }
+        // The whole word is as wide as this part, or wider, if the part is
+        // divided from the rest and has no beginning of a sequence.
+        let mut cut = len;
+        while !is_grapheme_boundary(s, cut) || s[cut..].starts_with('\x08') {
+            cut = s.floor_char_boundary(cut - 1);
+        }
+        let part = &s[..cut];
+        if !part.contains(is_control_introducer) && pwidth(part, ambiguous) > width {
+            return false;
+        }
+        limit = limit.saturating_mul(2);
     }
-    (len > 0).then_some(len)
 }
 
 /// Where the word at the end begins.

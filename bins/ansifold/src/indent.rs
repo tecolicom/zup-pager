@@ -71,8 +71,23 @@ impl Indent {
     }
 }
 
-/// Rewrite a Perl regex for the regex crate: `\\h` is a hexadecimal digit
-/// there.  When only named groups capture, plain parentheses just group.
+/// Classes of Perl in brackets, which are of Unicode.  Those of the regex
+/// crate are of ASCII.
+const POSIX: &[(&str, &str)] = &[
+    ("[:alpha:]", r"\p{Alphabetic}"),
+    ("[:digit:]", r"\p{Nd}"),
+    ("[:alnum:]", r"\p{Alphabetic}\p{Nd}"),
+    ("[:upper:]", r"\p{Uppercase}"),
+    ("[:lower:]", r"\p{Lowercase}"),
+    ("[:punct:]", r"\p{P}\$\+<=>\^`\|~"),
+    ("[:space:]", r"\s"),
+    ("[:blank:]", r"\t\p{Zs}"),
+    ("[:word:]", r"\w"),
+];
+
+/// Rewrite a Perl regex for the regex crate, where `\\h` is a hexadecimal
+/// digit, and brackets have nested classes and set operations.  When only
+/// named groups capture, plain parentheses just group.
 fn convert(pattern: &str, named_only: bool) -> Result<String, String> {
     let mut out = String::with_capacity(pattern.len());
     let mut in_class = false;
@@ -86,6 +101,10 @@ fn convert(pattern: &str, named_only: bool) -> Result<String, String> {
             match next {
                 'h' if in_class => out.push_str(r"\t\p{Zs}"),
                 'h' => out.push_str(r"[\t\p{Zs}]"),
+                'H' if !in_class => out.push_str(r"[^\t\p{Zs}]"),
+                'v' if in_class => out.push_str(r"\n-\r\x{85}\x{2028}\x{2029}"),
+                'v' => out.push_str(r"[\n-\r\x{85}\x{2028}\x{2029}]"),
+                'H' | 'N' => return Err(format!("\\{next} is not supported")),
                 '1'..='9' | 'g' | 'k' | 'K' if !in_class => {
                     return Err(format!("\\{next} is not supported"));
                 }
@@ -95,6 +114,22 @@ fn convert(pattern: &str, named_only: bool) -> Result<String, String> {
             continue;
         }
         if in_class {
+            if rest.starts_with("[:")
+                && let Some(end) = rest.find(":]")
+            {
+                let name = &rest[..end + 2];
+                let class = POSIX.iter().find(|p| p.0 == name);
+                let (_, class) = class.ok_or_else(|| format!("{name} is not supported"))?;
+                out.push_str(class);
+                rest = &rest[name.len()..];
+                continue;
+            }
+            if rest.starts_with("--") {
+                return Err("-- in a class is not supported".into());
+            }
+            if matches!(c, '[' | '&' | '~') {
+                out.push('\\');
+            }
             in_class = c != ']';
         } else if c == '[' {
             in_class = true;
@@ -191,6 +226,28 @@ mod tests {
     }
 
     #[test]
+    fn classes_are_those_of_perl() {
+        let m = |p: &str, s: &str| {
+            let i = Indent::new(p, None, "").unwrap();
+            i.regex.find(s).unwrap().map(|m| m.end())
+        };
+        for (pattern, text, end) in [
+            ("[[:space:]]+", "\u{3000}\ta", 4),
+            ("[[:blank:]-]+", "\u{3000}-a", 4),
+            ("[[:alpha:][:digit:]]+", "漢1-", 4),
+            ("[[:punct:]]+", "、$.a", 5),
+            (r"\H+", "ab漢 c", 5),
+            (r"\v+", "\x0b\u{2028}a", 4),
+            // no nested classes and set operations in Perl
+            ("[[(]+", "([a", 2),
+            ("[a&&b]+", "a&bc", 3),
+            ("[a~~b]+", "a~bc", 3),
+        ] {
+            assert_eq!(m(pattern, text), Some(end), "{pattern}");
+        }
+    }
+
+    #[test]
     fn not_supported() {
         for bad in [
             r"(a)\1",
@@ -201,6 +258,12 @@ mod tests {
             "(?R)",
             "(?&a)",
             "(",
+            r"\N",
+            r"\N{U+20}",
+            r"[\H]",
+            "[[:^space:]]",
+            "[[:cntrl:]]",
+            "[*--]",
         ] {
             assert!(Indent::new(bad, None, " ").is_err(), "{bad}");
         }

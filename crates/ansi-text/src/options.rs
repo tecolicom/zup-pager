@@ -123,6 +123,8 @@ impl FoldOptions {
     }
 }
 
+pub(crate) const MAX_TABSTOP: usize = 1 << 20;
+
 /// Name, the first character and the rest
 const TABSTYLE: &[(&str, char, char)] = &[
     ("arrow", '\u{2192}', '\u{2192}'),
@@ -157,8 +159,10 @@ const TABSTYLE: &[(&str, char, char)] = &[
 pub enum FoldError {
     /// The margin leaves no room in the width.
     MarginTooBig,
-    /// The tab stop is 0.
+    /// The tab stop is 0 or too large.
     InvalidTabstop,
+    /// `tabhead` or `tabspace` is a tab, which is to be expanded.
+    TabInTab,
     UnknownTabstyle(String),
     /// Nothing but the prefix fits in the width.
     NoProgress,
@@ -168,7 +172,8 @@ impl fmt::Display for FoldError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             FoldError::MarginTooBig => write!(f, "no room is left in the width"),
-            FoldError::InvalidTabstop => write!(f, "tab stop must be positive"),
+            FoldError::InvalidTabstop => write!(f, "invalid tab stop"),
+            FoldError::TabInTab => write!(f, "a tab cannot be expanded to tabs"),
             FoldError::UnknownTabstyle(name) => write!(f, "{name}: unknown tab style"),
             FoldError::NoProgress => write!(f, "no text fits in the width after the prefix"),
         }
@@ -180,6 +185,40 @@ impl std::error::Error for FoldError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bad_tabs() {
+        let new = |o| crate::Folder::new(o).map(|_| ());
+        let o = FoldOptions::new(Width::Columns(8));
+        for tabstop in [0, usize::MAX, i64::MAX as usize] {
+            assert_eq!(
+                new(FoldOptions {
+                    tabstop,
+                    ..o.clone()
+                }),
+                Err(FoldError::InvalidTabstop)
+            );
+        }
+        // a tab in the place of a tab would be expanded again, forever
+        let tab = FoldOptions {
+            tabhead: '\t',
+            ..o.clone()
+        };
+        assert_eq!(new(tab.clone()), Ok(()));
+        assert_eq!(
+            new(FoldOptions {
+                expand: true,
+                ..tab
+            }),
+            Err(FoldError::TabInTab)
+        );
+        let tab = FoldOptions {
+            tabspace: '\t',
+            expand: true,
+            ..o
+        };
+        assert_eq!(new(tab), Err(FoldError::TabInTab));
+    }
 
     #[test]
     fn defaults() {

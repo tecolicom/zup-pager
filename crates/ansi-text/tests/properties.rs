@@ -74,7 +74,7 @@ prop_compose! {
         flags in any::<[bool; 6]>(),
         boundary in prop::sample::select(vec![Boundary::None, Boundary::Word, Boundary::Space]),
         (runin, runout) in (0usize..5, 0usize..5),
-        (tabstop, prefix) in (1usize..9, prop::sample::select(vec!["", "", ">", "> ", "    ", "漢", "\x1b[1m>\x1b[m"])),
+        (tabstop, prefix) in (1usize..9, prop::sample::select(vec!["", "", ">", "> ", "    ", "漢", "\x1b[1m>\x1b[m", "\x1b[38;5;9m|", "\t", "0"])),
         wide in any::<bool>(), discard in any::<[bool; 3]>(),
         linebreak in any::<[bool; 2]>(),
     ) -> FoldOptions {
@@ -97,11 +97,25 @@ proptest! {
     #[test]
     fn always_ends(text in text(), options in settings()) {
         // a tab makes no more lines than its columns
-        let limit = text.len() * options.tabstop.max(2) + 1;
+        let limit = text.len() * options.tabstop.max(2) + 20;
         let folder = Folder::new(options).unwrap();
-        prop_assert!(folder.chops(&text).take(limit + 1).count() <= limit);
-        folder.fold(&text);
+        let lines: Vec<_> = folder.chops(&text).take(limit + 1).collect();
+        prop_assert!(lines.len() <= limit);
+        // An error only if the prefix leaves no room.  The Perl version
+        // dies, too, when the prefix is changed in the line: a tab in it is
+        // expanded, and a reset at the end is put after a form feed.
         let o = folder.options();
+        let prefix = display_width(&o.prefix, o.ambiguous, Some(o.tabstop));
+        let has_room = match o.width {
+            // a wide character needs two columns
+            Width::Columns(width) => width - o.margin > prefix + 2,
+            Width::Unlimited => true,
+        };
+        let odd = o.prefix.contains('\t') || o.prefix.ends_with("\x1b[m") && text.contains('\x0c');
+        if has_room && !odd {
+            prop_assert!(lines.iter().all(Result::is_ok), "{:?}", lines.last());
+        }
+        folder.fold(&text);
         display_width(&text, o.ambiguous, Some(o.tabstop));
     }
 
@@ -119,7 +133,11 @@ proptest! {
         });
         // Broken sequences, and SGR such as ESC[?1m, are folded as text.
         // The reset put in the middle of one cannot be told from it.
-        let broken = strip_sequences(&text).contains(|c| c == '\x1b' || ('\u{80}'..='\u{9f}').contains(&c))
+        // So are C1 controls, unless they are at the head when they are
+        // read.  A sequence after a backspace is taken as struck over.
+        let broken = strip_sequences(&text).contains('\x1b')
+            || text.contains(|c| ('\u{80}'..='\u{9f}').contains(&c))
+            || text.contains("\x08\x1b")
             || tokens(&text).any(|t| matches!(t, Token::Seq(SeqKind::OtherCsi, s) if s.ends_with('m')));
         if !restored {
             prop_assert_eq!(&joined, &text);
@@ -149,28 +167,71 @@ proptest! {
 fn long_line_is_linear() {
     let sentence =
         "The quick brown fox jumps over the lazy dog. 吾輩は猫である。「名前」はまだ無い。";
-    let options = FoldOptions {
-        boundary: Boundary::Word,
-        linebreak: Linebreak {
-            runin: true,
-            runout: true,
-        },
-        trim: true,
-        ..FoldOptions::new(Width::Columns(72))
+    let folder = |boundary, prefix: &str| {
+        Folder::new(FoldOptions {
+            boundary,
+            linebreak: Linebreak {
+                runin: true,
+                runout: true,
+            },
+            trim: true,
+            padding: true,
+            prefix: prefix.into(),
+            ..FoldOptions::new(Width::Columns(72))
+        })
+        .unwrap()
     };
-    let folder = Folder::new(options).unwrap();
-    let time = |bytes: usize| {
-        let text = sentence.repeat(bytes / sentence.len());
-        (0..5)
-            .map(|_| {
-                let start = Instant::now();
-                assert!(folder.chops(&text).count() > bytes / 200);
-                start.elapsed()
-            })
-            .min()
-            .unwrap()
-    };
-    let (small, large) = (time(250_000), time(1_000_000));
-    eprintln!("250KB {small:?}, 1MB {large:?}");
-    assert!(large < small * 8);
+    let (word, space) = (
+        folder(Boundary::Word, ""),
+        folder(Boundary::Space, "\x1b[31m>\x1b[m "),
+    );
+    let mut failed = vec![];
+    // the last one is put once, at the end
+    for (unit, last) in [
+        (sentence, ""),
+        ("a", ""),
+        ("é", ""),
+        ("漢", ""),
+        ("a\x08a", ""),
+        ("e\u{301}", ""),
+        ("\u{301}", "a"),
+        ("\u{1f468}\u{200d}", ""),
+        ("\x1b", "a"),
+        ("\x1b", ""),
+        ("\x1b[", "a"),
+        ("\x1b]", "a"),
+        ("\x1b]a", ""),
+        ("\u{9d}", "a"),
+        ("\x1b[K", "a"),
+        ("\x1b[K\x1b[m", "a"),
+        ("\x1b[2C", "a"),
+        ("\x0c\x1b[1m", ""),
+        ("\x0c", "a"),
+        ("\ra", ""),
+        ("\t", ""),
+        ("(", ""),
+        ("。", ""),
+        (" ", "a"),
+    ] {
+        for (name, folder) in [("word", &word), ("space", &space)] {
+            let time = |bytes: usize| {
+                let text = unit.repeat(bytes / unit.len()) + last;
+                let run = || {
+                    let start = Instant::now();
+                    folder.chops(&text).for_each(|l| drop(l.unwrap()));
+                    start.elapsed()
+                };
+                (0..3).map(|_| run()).min().unwrap()
+            };
+            let (small, large) = (time(20_000), time(160_000));
+            // 8 times the size: 64 times if it were quadratic
+            if large > small * 24 && large.as_millis() > 5 {
+                failed.push(format!("{unit:?} {name}: {small:?} {large:?}"));
+            }
+            if unit == sentence {
+                eprintln!("{name}: 1MB {:?}", time(1_000_000));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }

@@ -61,6 +61,22 @@ fn too_wide_prefix() {
 }
 
 #[test]
+fn colored_prefix() {
+    ok(
+        &["-w10", "--prefix", "\x1b[32m|\x1b[m "],
+        b"abcdefghijklmnopqrst\n",
+        b"abcdefghij\n\x1b[32m|\x1b[m klmnopqr\n\x1b[32m|\x1b[m st\n",
+    );
+}
+
+#[test]
+fn never_ends_in_the_perl_version() {
+    status(&["-x", "-w8", "--prefix", "\t"], b"abcdefghijkl\n", 2);
+    status(&["-w1", "--splitwide=漢字"], "a漢字b\n".as_bytes(), 2);
+    status(&["-x", "-w20", "--tabhead", "\t"], b"abc\tdef\n", 2);
+}
+
+#[test]
 fn bad_option() {
     status(&["--bogus"], b"", 2);
 }

@@ -1,8 +1,8 @@
 //! Folding a line.
 
 use crate::buffer::Rest;
-use crate::kinsoku::{leading_runin, leading_word, trailing_runout, trailing_word};
-use crate::options::{FoldError, FoldOptions, Width};
+use crate::kinsoku::{begins_with_word, leading_runin, trailing_runout, trailing_word, word_fits};
+use crate::options::{FoldError, FoldOptions, MAX_TABSTOP, Width};
 use crate::seq::{SeqKind, is_incomplete_csi, leading_seq, osc8_opens, strip_sequences};
 use crate::tables;
 use crate::width::{Ambiguous, contains, is_printable_ascii, vwidth};
@@ -43,6 +43,9 @@ pub(crate) struct State {
     pub colors: Vec<String>,
     /// The colors when the line was erased, to paint the padding
     background: Vec<String>,
+    /// The background is to be the first ones of `colors`.  They are not
+    /// copied until `colors` changes, as a line can be erased many times.
+    erased: Option<usize>,
     /// Reset not put yet: it goes to the next line if no text follows
     pub reset: Option<String>,
     link: Option<String>,
@@ -51,8 +54,21 @@ pub(crate) struct State {
 impl State {
     pub fn pop_reset(&mut self) -> Option<String> {
         let reset = self.reset.take()?;
-        self.colors.clear();
+        self.truncate(0);
         Some(reset)
+    }
+
+    /// Leave the first colors.
+    fn truncate(&mut self, len: usize) {
+        self.settle();
+        self.colors.truncate(len);
+    }
+
+    fn settle(&mut self) {
+        if let Some(n) = self.erased.take() {
+            self.background = self.colors[..n].to_vec();
+            self.background.retain(|c| !is_erase(c));
+        }
     }
 }
 
@@ -118,8 +134,11 @@ impl Folder {
         {
             return Err(FoldError::MarginTooBig);
         }
-        if options.tabstop == 0 {
+        if options.tabstop == 0 || options.tabstop > MAX_TABSTOP {
             return Err(FoldError::InvalidTabstop);
+        }
+        if options.expand && (options.tabhead == '\t' || options.tabspace == '\t') {
+            return Err(FoldError::TabInTab);
         }
         let prefix_width = pwidth(&options.prefix, options.ambiguous);
         Ok(Folder {
@@ -133,10 +152,14 @@ impl Folder {
     }
 
     /// Take the first line of the text.
+    ///
+    /// The rest begins with the prefix.  If the width has no room for more
+    /// than the prefix, the rest never becomes empty; [`Folder::chops`]
+    /// finds that and gives an error.
     pub fn fold(&self, text: &str) -> Folded {
         let mut rest = Rest::new(text);
         let width = self.columns(self.options.width).expect("checked by new");
-        let (line, _) = self.fold_rest(width, &mut rest);
+        let line = self.fold_rest(width, &mut rest);
         Folded {
             text: line.text,
             rest: rest.as_str().to_string(),
@@ -159,11 +182,10 @@ impl Folder {
         width + self.options.margin as i64 == UNLIMITED
     }
 
-    /// Take a line from the text.  `width` is that of `columns`.  Also
-    /// tells if there was anything but the prefix.
+    /// Take a line from the text.  `width` is that of `columns`.
     ///
     /// This is `fold` of `Text::ANSI::Fold`, in the same order.
-    pub(crate) fn fold_rest(&self, width: i64, rest: &mut Rest) -> (Line, bool) {
+    pub(crate) fn fold_rest(&self, width: i64, rest: &mut Rest) -> Line {
         let opt = &self.options;
         let ambiguous = opt.ambiguous;
         let unlimited = self.is_unlimited(width);
@@ -192,8 +214,8 @@ impl Folder {
         let mut room = width;
         let mut split = false;
         let mut state = State::default();
-        // bytes of the text put in the line, without sequences
-        let mut taken = 0;
+        // up to here the line has only sequences and form feeds
+        let mut blank = 0;
 
         'fold: while !rest.is_empty() {
             let s = rest.as_str();
@@ -208,27 +230,27 @@ impl Folder {
                     '\r' if cr == s.len() => cr,
                     '\r' => {
                         folded.push_str(&s[..cr]);
-                        taken += cr;
                         rest.consume(cr);
                         room = width;
                         continue;
                     }
                     '\x0c' => {
                         // It is at the beginning when no text is before it.
-                        let before = folded.strip_prefix(head).unwrap_or(&folded);
-                        if strip_sequences(before).contains(|c| c != '\x0c') {
+                        if folded.starts_with(head) {
+                            blank = blank.max(head.len());
+                        }
+                        if strip_sequences(&folded[blank..]).contains(|c| c != '\x0c') {
                             break;
                         }
                         let ff = span(s, |c| c == '\x0c');
                         folded.push_str(&s[..ff]);
-                        taken += ff;
+                        blank = folded.len();
                         rest.consume(ff);
                         continue;
                     }
                     _ => first.len_utf8(),
                 };
                 eol.push_str(&s[..len]);
-                taken += len;
                 rest.consume(len);
                 break;
             }
@@ -253,8 +275,7 @@ impl Folder {
                     if !opt.discard.el {
                         folded.push_str(seq);
                     }
-                    state.background = state.colors.clone();
-                    state.background.retain(|c| !is_erase(c));
+                    state.erased = Some(state.colors.len());
                     state.colors.push(seq.to_string());
                     let len = seq.len();
                     rest.consume(len);
@@ -265,6 +286,7 @@ impl Folder {
                     let erases = seq_span(&s[resets..], SeqKind::Erase);
                     if erases > 0 {
                         state.background.clear();
+                        state.erased = None;
                     }
                     state.reset = Some(s[..resets + erases].to_string());
                     rest.consume(resets + erases);
@@ -306,9 +328,8 @@ impl Folder {
             }
 
             // incomplete sequence
-            if span(s, |c| c == '\x1b') == s.len() || is_incomplete_csi(s) {
+            if rest.is_all_escapes() || is_incomplete_csi(s) {
                 folded.push_str(s);
-                taken += s.len();
                 rest.consume(s.len());
                 break;
             }
@@ -332,7 +353,6 @@ impl Folder {
                     break 'fold;
                 }
                 folded.push_str(&s[..len]);
-                taken += len;
                 rest.consume(len);
                 room -= w;
                 struck = true;
@@ -362,7 +382,6 @@ impl Folder {
             let w = w as i64;
             if len == run.len() && w <= room {
                 folded.push_str(run);
-                taken += run.len();
                 rest.consume(len);
                 room -= w;
                 continue;
@@ -374,7 +393,6 @@ impl Folder {
                 {
                     folded.push_str(&run[..len]);
                     folded.push(opt.lefthalf);
-                    taken += len + 1;
                     rest.consume(len + c.len_utf8());
                     rest.prepend(opt.righthalf.encode_utf8(&mut [0; 4]));
                     room -= w + 1;
@@ -387,7 +405,6 @@ impl Folder {
                         break;
                     }
                     folded.push(opt.lefthalf);
-                    taken += 1;
                     rest.consume(len);
                     rest.prepend(opt.righthalf.encode_utf8(&mut [0; 4]));
                     room -= w - 1;
@@ -398,7 +415,6 @@ impl Folder {
                 break;
             }
             folded.push_str(&run[..len]);
-            taken += len;
             rest.consume(len);
             room -= w;
         }
@@ -408,7 +424,7 @@ impl Folder {
         let is_folded = eol.is_empty();
 
         if is_folded
-            && let Some(next_word) = leading_word(rest.as_str(), opt.boundary)
+            && begins_with_word(rest.as_str(), opt.boundary)
             && let Some(at) = trailing_word(&folded, opt.boundary)
         {
             // Break the line before the word only when enough space will be
@@ -416,8 +432,9 @@ impl Folder {
             let l = pwidth(&folded[at..], ambiguous) as i64;
             let next = width - self.prefix_width as i64;
             if room + l < next
-                && l + pwidth(&rest.as_str()[..next_word], ambiguous) as i64 <= next
+                && l <= next
                 && pwidth(&folded[..at], ambiguous) as i64 > head_width
+                && word_fits(rest.as_str(), opt.boundary, (next - l) as usize, ambiguous)
             {
                 // The reset goes with the word.  Keep the colors, so that
                 // they are closed on this line and reopened before the word.
@@ -443,7 +460,7 @@ impl Folder {
                 // The reset goes with the characters, and so do the colors
                 // just before them.  Others are closed and reopened.
                 let keep = state.colors.len().saturating_sub(out.colors);
-                state.colors.truncate(keep);
+                state.truncate(keep);
                 rest.prepend(&state.reset.take().unwrap_or_default());
                 rest.prepend(&folded[out.start..]);
                 folded.truncate(out.start);
@@ -471,13 +488,12 @@ impl Folder {
                     state.colors.push(run.color.to_string());
                 }
                 if run.has_reset {
-                    state.colors.clear();
+                    state.truncate(0);
                 }
                 room -= w as i64;
                 found = true;
                 let len = run.len;
                 folded.push_str(&rest.as_str()[..len]);
-                taken += len;
                 rest.consume(len);
             }
             // colors with no visible text after them stay on this line
@@ -520,6 +536,7 @@ impl Folder {
             }
         }
         if opt.padding && !unlimited && room > 0 {
+            state.settle();
             let paint = !state.background.is_empty();
             folded.extend(state.background.iter().map(String::as_str));
             folded.extend(std::iter::repeat_n(opt.padchar, room as usize));
@@ -534,13 +551,10 @@ impl Folder {
 
         folded.push_str(&eol);
         let used = width + opt.margin as i64 - room;
-        (
-            Line {
-                text: folded,
-                width: used.max(0) as usize,
-            },
-            !more || taken > head.len(),
-        )
+        Line {
+            text: folded,
+            width: used.max(0) as usize,
+        }
     }
 
     fn wide(&self) -> tables::Ranges {
@@ -595,7 +609,7 @@ fn overstrike(s: &str) -> Option<(usize, usize)> {
 /// special handling and not overstruck, up to the limit and then to the
 /// end of the grapheme.
 fn run_length(s: &str, limit: usize, expand: bool) -> usize {
-    let escapes = span(s, |c| c == '\x1b');
+    let escapes = s.bytes().take(limit).take_while(|&b| b == 0x1b).count();
     if escapes > 0 {
         return escapes;
     }
@@ -626,7 +640,7 @@ fn run_length(s: &str, limit: usize, expand: bool) -> usize {
     end
 }
 
-fn is_grapheme_boundary(s: &str, at: usize) -> bool {
+pub(crate) fn is_grapheme_boundary(s: &str, at: usize) -> bool {
     GraphemeCursor::new(at, s.len(), true)
         .is_boundary(s, 0)
         .unwrap_or(true)
@@ -647,7 +661,7 @@ pub fn display_width(text: &str, ambiguous: Ambiguous, expand: Option<usize>) ->
         prefix_width: 0,
     };
     let mut rest = Rest::new(text);
-    folder.fold_rest(UNLIMITED, &mut rest).0.width
+    folder.fold_rest(UNLIMITED, &mut rest).width
 }
 
 #[cfg(test)]
