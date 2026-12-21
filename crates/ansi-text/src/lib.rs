@@ -1,4 +1,7 @@
 //! Fold, measure and cut text with ANSI sequences and East Asian characters.
+//!
+//! The results are those of the Perl module `Text::ANSI::Fold`.  See
+//! [`Folder`] first.
 
 #![forbid(unsafe_code)]
 
@@ -21,3 +24,8 @@ pub use substr::{replace_substr, substr};
 pub use tables::UNICODE_VERSION;
 pub use unfold::{LineEnd, UnfoldOptions, unfold};
 pub use width::Ambiguous;
+
+/// The examples in README.md
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+struct Readme;
