@@ -1,6 +1,6 @@
 # ansi-rs
 
-ANSI 制御列と東アジアの文字を含むテキストを、端末での表示幅で扱うための Rust のライブラリとコマンド。Perl の [Text::ANSI::Fold](https://metacpan.org/pod/Text::ANSI::Fold) 2.45 と [App::ansifold](https://metacpan.org/pod/App::ansifold) 1.43 と同じ結果を返す（違いは下の表）。
+ANSI 制御列と東アジアの文字を含むテキストを、端末での表示幅で扱うための Rust のライブラリとコマンド。Perl の [Text::ANSI::Fold](https://metacpan.org/pod/Text::ANSI::Fold) 2.4501 と [App::ansifold](https://metacpan.org/pod/App::ansifold) 1.43 と同じ結果を返す（違いは下の表）。
 
 | | 内容 |
 |---|---|
@@ -50,7 +50,6 @@ Perl 版との違い:
 | `--discard` | EL、OSC、CONTROL 以外はエラー（Perl 版は無視する） |
 | `--padchar`、`--lefthalf` など | 1 文字だけ。Perl 版は長い文字列も受け取る |
 | 結合文字の付いた文字の重ね打ち、`ESC[?1m` | 処理する（Perl 版は例外で終わることがある） |
-| `ESC[３m` のような全角数字の制御列 | 文字として扱う（Perl 版は色とみなす） |
 | 不正な UTF-8 | U+FFFD に置き換える |
 | `--prefix` の幅が行幅以上 | エラーで終わる（Perl 版は止まらないことがある） |
 
