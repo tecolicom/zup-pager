@@ -45,3 +45,47 @@ fn csi() {
     assert_eq!(csi_code("RIS", &[]).unwrap(), "\x1bc");
     assert!(csi_code("FOO", &[]).is_err());
 }
+
+fn code24(spec: &str) -> Result<String, SpecError> {
+    ansi_code(
+        spec,
+        &Config {
+            rgb24: true,
+            ..Config::default()
+        },
+    )
+}
+
+#[test]
+fn full_colors() {
+    assert_eq!(code("<gray>").unwrap(), "\x1b[38;5;250m");
+    assert_eq!(
+        code("<DarkSlateGray>").unwrap(),
+        code("<dark_slategray>").unwrap()
+    );
+    assert_eq!(code("<DarkSlateGray>").unwrap(), "\x1b[38;5;23m");
+    assert_eq!(code("ff0000").unwrap(), "\x1b[38;5;196m");
+    assert_eq!(code24("ff0000").unwrap(), "\x1b[38;2;255;0;0m");
+    assert_eq!(code24("#abc").unwrap(), "\x1b[38;2;170;187;204m");
+    assert_eq!(code24("<ff0000>").unwrap(), "\x1b[38;2;255;0;0m");
+    assert!(code("(256,0,0)").is_err());
+    assert!(code("(1.5,2,3)").is_err());
+    assert!(code("<nosuch>").is_err());
+    assert!(code("#12345").is_err());
+}
+
+#[test]
+fn numbers_of_256() {
+    let gray = Config {
+        linear_gray: true,
+        ..Config::default()
+    };
+    assert_eq!(rgb24_number(Rgb(128, 128, 128), &Config::default()), 244);
+    assert_eq!(rgb24_number(Rgb(128, 128, 128), &gray), 243);
+    assert_eq!(map_256_to_6(255, false), 5);
+    assert_eq!(map_256_to_6(74, false), 0);
+    assert_eq!(map_256_to_6(75, false), 1);
+    assert_eq!(map_256_to_6(51, true), 1);
+    assert_eq!(color_name("Gray"), Some(Rgb(190, 190, 190)));
+    assert_eq!(color_name("nosuch"), None);
+}

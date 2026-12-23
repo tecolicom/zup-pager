@@ -96,7 +96,7 @@ pub(crate) fn ansi_numbers(spec: &str, cfg: &Config) -> Result<Vec<Item>, SpecEr
             Token::Reset => target = FG,
             Token::Uline => target = UL,
             Token::Full(full, mods) => {
-                let (kind, values) = crate::rgb::rgb_seq(&full, mods, cfg)?;
+                let (kind, values) = crate::rgb::rgb_seq(spec, &full, mods, cfg)?;
                 color_numbers(target, kind, values, &mut out);
             }
             Token::C256(code) => {

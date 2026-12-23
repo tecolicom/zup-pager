@@ -42,12 +42,8 @@ fn config(opt: &Value) -> Config {
 }
 
 /// The specs the implementation does not handle yet.
-fn not_yet(spec: &str) -> bool {
-    spec.contains(['<', '#', '('])
-        || spec
-            .as_bytes()
-            .windows(6)
-            .any(|w| w.iter().all(u8::is_ascii_hexdigit))
+fn not_yet(_spec: &str) -> bool {
+    false
 }
 
 #[test]
