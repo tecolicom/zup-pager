@@ -118,3 +118,54 @@ fn color_spaces() {
     assert_eq!(color_object("<yellow>+r87+G").unwrap(), Rgb(31, 31, 31));
     assert_eq!(color_object("<red>=y30").unwrap(), Rgb(145, 9, 1));
 }
+
+#[test]
+fn background() {
+    assert!(has_background("\x1b[31;47m"));
+    assert!(has_background("\x1b[48:5:224m"));
+    assert!(has_background("\x1b[101m"));
+    assert!(!has_background("\x1b[31;49m"));
+    assert!(!has_background("\x1b[38;2;255;0;0m"));
+    assert!(!has_background("\x1b[38;5;48m"));
+    assert!(has_background("\x1b[38;5;1;41m"));
+}
+
+#[test]
+fn painting() {
+    let cfg = Config::default();
+    let p = Painter::new("R", &cfg).unwrap();
+    assert_eq!(p.paint("1\n2\n"), "\x1b[31m1\x1b[m\n\x1b[31m2\x1b[m\n");
+    assert_eq!(p.paint(""), "");
+    assert_eq!(
+        ansi_color("R/W", "a", &cfg).unwrap(),
+        "\x1b[31;47ma\x1b[m\x1b[K"
+    );
+    let off = Config {
+        no_color: true,
+        ..Config::default()
+    };
+    assert_eq!(ansi_color("R", "a\n", &off).unwrap(), "a\n");
+    assert!(Painter::new("L26", &cfg).is_err());
+}
+
+#[test]
+fn painting_is_linear() {
+    let text = "abc\x1b[mdef\n".repeat(1 << 20 >> 4);
+    for cumulative in [true, false] {
+        let cfg = Config {
+            cumulative,
+            ..Config::default()
+        };
+        for spec in ["R", "R/W", "DE"] {
+            let p = Painter::new(spec, &cfg).unwrap();
+            let t = std::time::Instant::now();
+            let out = p.paint(&text);
+            assert!(out.len() > text.len());
+            assert!(
+                t.elapsed().as_secs_f64() < 1.0,
+                "{spec} {cumulative}: {:?}",
+                t.elapsed()
+            );
+        }
+    }
+}

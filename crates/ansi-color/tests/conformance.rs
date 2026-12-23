@@ -251,3 +251,80 @@ fn object_approx() {
         },
     );
 }
+
+/// Compare the records of `op`: exact ones byte by byte, approx ones
+/// by `toks` and `diff`.
+fn compare(
+    op: &str,
+    f: impl Fn(&Value) -> Result<Vec<String>, SpecError>,
+    want: impl Fn(&Value) -> Vec<String>,
+) {
+    let (mut n, mut fail) = (0, vec![]);
+    for r in records(op) {
+        n += 1;
+        let spec = r["spec"].as_str().unwrap();
+        let ok = match (f(&r), r["err"] == true) {
+            (Err(_), true) => true,
+            (Ok(g), false) => {
+                let w = want(&r);
+                if r["class"] == "exact" {
+                    g == w
+                } else {
+                    g.iter().zip(&w).all(|(a, b)| matches!(diff(&toks(a), &toks(b)), Some((d24, d256)) if d24 <= 3 && d256 <= 1))
+                }
+            }
+            _ => false,
+        };
+        if !ok {
+            fail.push(format!(
+                "{}: {spec:?} {:?}: {:?} != {}",
+                r["id"],
+                r["text"],
+                f(&r),
+                r["out"]
+            ));
+        }
+    }
+    eprintln!("{op}: {n} compared, {} failed", fail.len());
+    assert!(
+        fail.is_empty(),
+        "{} failed:\n{}",
+        fail.len(),
+        fail[..fail.len().min(30)].join("\n")
+    );
+}
+
+#[test]
+fn pair_all() {
+    compare(
+        "pair",
+        |r| {
+            let p = ansi_pair(r["spec"].as_str().unwrap(), &config(&r["opt"]))?;
+            Ok(vec![p.start, p.end, (p.el as u8).to_string()])
+        },
+        |r| {
+            let o = &r["out"];
+            vec![
+                o["start"].as_str().unwrap().into(),
+                o["end"].as_str().unwrap().into(),
+                o["el"].to_string(),
+            ]
+        },
+    );
+}
+
+#[test]
+fn apply_all() {
+    compare(
+        "apply",
+        |r| {
+            ansi_color(
+                r["spec"].as_str().unwrap(),
+                r["text"].as_str().unwrap(),
+                &config(&r["opt"]),
+            )
+            .map(|s| vec![s])
+        },
+        |r| vec![r["out"].as_str().unwrap().into()],
+    );
+}
