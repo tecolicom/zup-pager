@@ -169,3 +169,69 @@ fn painting_is_linear() {
         }
     }
 }
+
+/// The SGR parameters of the sequences, in a set.
+#[cfg(feature = "anstyle")]
+fn sgr_set(s: &str) -> std::collections::BTreeSet<String> {
+    let mut set = std::collections::BTreeSet::new();
+    for seq in s.split("\x1b[").filter(|x| !x.is_empty()) {
+        let body = seq.strip_suffix('m').expect("SGR");
+        let p: Vec<&str> = body.split(';').collect();
+        let mut i = 0;
+        while i < p.len() {
+            let n = match (p[i], p.get(i + 1)) {
+                ("38" | "48", Some(&"5")) => 3,
+                ("38" | "48", Some(&"2")) => 5,
+                _ => 1,
+            };
+            set.insert(p[i..i + n].join(";"));
+            i += n;
+        }
+    }
+    set
+}
+
+#[cfg(feature = "anstyle")]
+#[test]
+fn anstyle() {
+    let cfg = Config::default();
+    let cfg24 = Config {
+        rgb24: true,
+        ..Config::default()
+    };
+    for (spec, cfg) in [
+        ("R/W", &cfg),
+        ("DUIb/544", &cfg),
+        ("<red>/L10", &cfg),
+        ("<red>/(1,2,3)", &cfg24),
+        ("SHXFP", &cfg),
+    ] {
+        let style = to_anstyle(spec, cfg)
+            .unwrap()
+            .unwrap_or_else(|| panic!("{spec}"));
+        assert_eq!(
+            sgr_set(&style.render().to_string()),
+            sgr_set(&ansi_code(spec, cfg).unwrap()),
+            "{spec}"
+        );
+    }
+    let ul = to_anstyle("_R", &cfg).unwrap().unwrap();
+    assert_eq!(
+        ul.get_underline_color(),
+        Some(anstyle::Ansi256Color(1).into())
+    );
+    for spec in ["DE", "{CUP(1,2)}", "V:5:1", "~D", "Z", "R/T", "U:3", "Q"] {
+        assert_eq!(to_anstyle(spec, &cfg).unwrap(), None, "{spec}");
+    }
+    assert!(to_anstyle("L26", &cfg).is_err());
+}
+
+#[test]
+fn types_are_send_and_sync() {
+    fn check<T: Send + Sync>() {}
+    check::<Config>();
+    check::<SpecError>();
+    check::<Rgb>();
+    check::<Pair>();
+    check::<Painter>();
+}

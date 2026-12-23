@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "anstyle")]
+mod anstyle;
 mod config;
 mod names;
 mod numbers;
@@ -11,6 +13,8 @@ mod rgb;
 mod space;
 mod spec;
 
+#[cfg(feature = "anstyle")]
+pub use anstyle::to_anstyle;
 pub use config::{Config, SpecError};
 pub use numbers::{ansi_code, csi_code};
 pub use paint::{Painter, Pair, ansi_color, ansi_pair, has_background};

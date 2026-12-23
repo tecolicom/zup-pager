@@ -15,5 +15,7 @@ unicode-segmentation = "=1.13.3"
 serde_json = "1"
 proptest = "1"
 ansi-text = { path = "crates/ansi-text" }
+ansi-color = { path = "crates/ansi-color" }
 fancy-regex = "0.21"
 terminal_size = "0.4"
+anstyle = "1.0.15"

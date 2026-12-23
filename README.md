@@ -5,6 +5,7 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 | | 内容 |
 |---|---|
 | `crates/ansi-text` | 折り返し、表示幅、切り出し、行の連結 |
+| `crates/ansi-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
 | `bins/ansifold` | 折り返しのコマンド |
 
 ## ライブラリ
@@ -30,6 +31,28 @@ assert_eq!(lines, ["\x1b[31mThe quick\x1b[m 茶", "色の「狐」"]);
 - 色とリンク（OSC 8）は行ごとに閉じ、次の行で開き直す。
 - 入力の内容で panic しない。幅に `prefix` しか入らないときは `FoldError::NoProgress` を返す。
 - 文字幅は Unicode 17.0。Perl 版に合わせ、`❤️`（U+2764 U+FE0F）などは 1 と数える。
+
+## ansi-color
+
+[Term::ANSIColor::Concise](https://metacpan.org/pod/Term::ANSIColor::Concise) 3.09 の色指定を読み、端末の制御列を作る。
+
+```rust
+use ansi_color::{Config, Painter, ansi_code};
+
+let cfg = Config::default();
+assert_eq!(ansi_code("R/W", &cfg)?, "\x1b[31;47m");
+assert_eq!(ansi_code("<gray>", &cfg)?, "\x1b[38;5;250m");
+let painter = Painter::new("DR", &cfg)?;
+assert_eq!(painter.paint("a\nb"), "\x1b[1;31ma\x1b[m\n\x1b[1;31mb\x1b[m");
+# Ok::<(), ansi_color::SpecError>(())
+```
+
+- 読める指定: 16 色、`000`〜`555`、`L00`〜`L25`、`RRGGBB`、`#RGB` など、`(r,g,b)`、`hsl()` `lch()` `lab()`、`<色名>`（X11 の色名）、修飾子（`<red>+l10`、`=y50` など）、効果、`E`、`{CUP(1,2)}` などの制御列、`V:`。
+- 設定は `Config` の値で渡す。`Config::from_env` は Concise と同じ環境変数（`ANSICOLOR_RGB24`、`COLORTERM`、`NO_COLOR` など）を読む。大域の状態はなく、ライブラリが自分で環境変数を読むことはない。
+- `Painter` は、文字列中の reset の後で色を付け直し、背景色があるときは reset の後に EL を付ける（`no_reset_el` で止める）。
+- 色空間と修飾子の計算は Graphics::ColorObject の式を移したもの。Concise の記録とは、24bit で各成分の差が 1 以内、256 色では同じ番号になる。
+- feature `anstyle` で `to_anstyle` が使える。anstyle の型で表せない指定（`E`、制御列、`~` の効果など）は `None` になる。
+- Perl 版との違いは、親リポジトリの `.superpowers/specs/2026-12-23-stage2-nup-design.md` の §9 にある。
 
 ## ansifold
 
@@ -57,11 +80,12 @@ Perl 版との違い:
 
 ```sh
 cargo test --workspace                          # 単体テストと適合テスト
+cargo test -p ansi-color --features anstyle     # anstyle への変換も
 cargo test --release -p ansi-text -- --ignored  # 長い行の速さ
 ./bench.sh file                                 # Perl 版と、速さと出力を比べる
 ```
 
-適合テストは、Perl 版の入出力の記録と 1 バイトずつ比べる。記録は環境変数 `ANSI_CONFORMANCE_DIR` の場所から読み、デフォルトは `../conformance`。記録がないときは飛ばすが、`ANSI_CONFORMANCE_REQUIRED=1` なら失敗する。
+適合テストは、Perl 版の入出力の記録と 1 バイトずつ比べる。記録（`data/lib.jsonl`、`data/color.jsonl` など）は環境変数 `ANSI_CONFORMANCE_DIR` の場所から読み、デフォルトは `../conformance`。記録がないときは飛ばすが、`ANSI_CONFORMANCE_REQUIRED=1` なら失敗する。
 
 ## 速さ
 

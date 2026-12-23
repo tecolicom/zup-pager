@@ -8,6 +8,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+anstyle = { workspace = true, optional = true }
+
+[features]
+# conversion to the types of anstyle
+anstyle = ["dep:anstyle"]
 
 [dev-dependencies]
 serde_json.workspace = true

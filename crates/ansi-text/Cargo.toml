@@ -11,5 +11,7 @@ publish.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
+# for the examples of the other crates in README.md
+ansi-color.workspace = true
 serde_json.workspace = true
 proptest.workspace = true
