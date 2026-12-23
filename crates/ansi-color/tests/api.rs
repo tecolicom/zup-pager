@@ -89,3 +89,32 @@ fn numbers_of_256() {
     assert_eq!(color_name("Gray"), Some(Rgb(190, 190, 190)));
     assert_eq!(color_name("nosuch"), None);
 }
+
+#[test]
+fn out_of_range() {
+    for spec in [
+        "hsl(720,200,-5)",
+        "<red>=y150",
+        "<red>*l1000",
+        "<red>%h99999",
+        "<red>-y1000",
+        "lab(100,500,-500)",
+    ] {
+        let c = color_object(spec).unwrap_or_else(|e| panic!("{spec}: {e}"));
+        let _ = c; // every component of Rgb is in 0..=255 by its type
+        assert!(code(spec).is_ok(), "{spec}");
+    }
+    assert!(color_object("R").is_err());
+    assert!(color_object("<red>+x10").is_err());
+}
+
+#[test]
+fn color_spaces() {
+    // a negative hue is taken as it is (Perl drops the minus)
+    assert_eq!(code24("hsl(-30,50,50)").unwrap(), "\x1b[38;2;191;64;128m");
+    assert_eq!(code24("hsl(330,50,50)").unwrap(), "\x1b[38;2;191;64;128m");
+    assert!(code("hsl(1.5,50,50)").is_err());
+    // the hue of the gray from out of the gamut, as Graphics::ColorObject
+    assert_eq!(color_object("<yellow>+r87+G").unwrap(), Rgb(31, 31, 31));
+    assert_eq!(color_object("<red>=y30").unwrap(), Rgb(145, 9, 1));
+}

@@ -65,23 +65,23 @@ pub fn color_name(name: &str) -> Option<Rgb> {
 }
 
 /// `RRGGBB`, or a multiple of three hex digits: a component of n
-/// digits is scaled from 16^n - 1 to 255, and cut to an integer.
-fn hex_rgb(hex: &str) -> Rgb {
+/// digits is scaled from 16^n - 1 to 255, and may be a fraction.
+fn hex_rgb(hex: &str) -> [f64; 3] {
     let n = hex.len() / 3;
-    let c = |i: usize| -> u8 {
-        let part = &hex[i * n..(i + 1) * n];
-        // more than 32 bits a component makes no difference
-        let (v, bits) = part.bytes().fold((0u64, 0u32), |(v, bits), d| {
-            if bits >= 32 {
-                (v, bits)
-            } else {
-                (v * 16 + (d as char).to_digit(16).unwrap() as u64, bits + 4)
-            }
-        });
-        let max = (1u64 << bits) - 1;
-        (v * 255 / max) as u8
+    // digits after the 13th make no difference in a double
+    let k = n.min(13);
+    let c = |i: usize| {
+        let part = &hex[i * n..i * n + k];
+        let v = u64::from_str_radix(part, 16).unwrap() as f64;
+        v * 255.0 / (16f64.powi(k as i32) - 1.0)
     };
-    Rgb(c(0), c(1), c(2))
+    [c(0), c(1), c(2)]
+}
+
+/// The components cut to integers.
+pub(crate) fn cut(v: [f64; 3]) -> Rgb {
+    let [r, g, b] = v.map(|x| x.clamp(0.0, 255.0) as u8);
+    Rgb(r, g, b)
 }
 
 /// The numbers of a triplet, which are to be integers.
@@ -94,18 +94,31 @@ pub(crate) fn triplet(s: &str) -> Option<[i64; 3]> {
 }
 
 /// The color of a full color spec, before the modifiers.
-pub(crate) fn full_rgb(spec: &str, full: &Full<'_>) -> Result<Rgb, SpecError> {
+pub(crate) fn full_rgb(spec: &str, full: &Full<'_>) -> Result<[f64; 3], SpecError> {
+    let f = |c: Rgb| [c.0, c.1, c.2].map(f64::from);
     match *full {
         Full::Hex(hex) => Ok(hex_rgb(hex)),
         Full::Dec(dec) => {
             let v = triplet(dec).ok_or_else(|| SpecError::new(spec, "not integers"))?;
-            let c = |x: i64| u8::try_from(x).map_err(|_| SpecError::new(spec, "out of 0..=255"));
-            Ok(Rgb(c(v[0])?, c(v[1])?, c(v[2])?))
+            if v.iter().any(|x| !(0..=255).contains(x)) {
+                return Err(SpecError::new(spec, "out of 0..=255"));
+            }
+            Ok(v.map(|x| x as f64))
         }
-        Full::Name(name) => {
-            color_name(name).ok_or_else(|| SpecError::new(spec, "unknown color name"))
-        }
-        Full::Hsl(_) | Full::Lch(_) | Full::Lab(_) => crate::space::space_rgb(spec, full),
+        Full::Name(name) => color_name(name)
+            .map(f)
+            .ok_or_else(|| SpecError::new(spec, "unknown color name")),
+        Full::Hsl(_) | Full::Lch(_) | Full::Lab(_) => crate::space::space_rgb(spec, full).map(f),
+    }
+}
+
+/// The color of a full color spec with its modifiers.
+pub(crate) fn full_color(spec: &str, full: &Full<'_>, mods: &str) -> Result<Rgb, SpecError> {
+    let v = full_rgb(spec, full)?;
+    if mods.is_empty() {
+        Ok(cut(v))
+    } else {
+        crate::space::transform(spec, mods, v)
     }
 }
 
@@ -117,10 +130,7 @@ pub(crate) fn rgb_seq(
     mods: &str,
     cfg: &Config,
 ) -> Result<(u32, Vec<String>), SpecError> {
-    let mut rgb = full_rgb(spec, full)?;
-    if !mods.is_empty() {
-        rgb = crate::space::transform(spec, mods, rgb)?;
-    }
+    let rgb = full_color(spec, full, mods)?;
     Ok(if cfg.rgb24 {
         (
             2,
