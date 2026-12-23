@@ -235,3 +235,27 @@ fn types_are_send_and_sync() {
     check::<Pair>();
     check::<Painter>();
 }
+
+#[test]
+fn review_fixes() {
+    // names are ASCII word characters only
+    assert!(code("<red²>").is_err());
+    assert!(code("<re\u{301}d>").is_err());
+    // the saturation and the lightness of hsl() are in 0..=100
+    assert_eq!(
+        code24("hsl(0,-50,50)").unwrap(),
+        code24("hsl(0,0,50)").unwrap()
+    );
+    assert_eq!(code24("hsl(0,100,-50)").unwrap(), "\x1b[38;2;0;0;0m");
+    // large amounts are reduced by the modulus, as Perl does
+    assert_eq!(code24("<red>+h1000000020").unwrap(), "\x1b[38;2;250;0;250m");
+    assert_eq!(code24("<red>+r1000000020").unwrap(), "\x1b[38;2;248;0;194m");
+    assert_eq!(code24("<red>%l1000000020").unwrap(), "\x1b[38;2;255;97;97m");
+    assert_eq!(
+        code24("hsl(1000000020,50,50)").unwrap(),
+        "\x1b[38;2;191;64;191m"
+    );
+    // numbers too large for i64 are out of range
+    let e = code("lab(50,99999999999999999999,0)").unwrap_err();
+    assert!(e.reason.contains("out of range"), "{e}");
+}

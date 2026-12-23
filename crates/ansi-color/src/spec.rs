@@ -159,10 +159,11 @@ fn full<'a>(t: &'a str) -> Option<(Full<'a>, usize)> {
             return Some((make(&t[4..2 + n]), 3 + n));
         }
     }
+    // `\w+`, of ASCII only
     if s.first() == Some(&b'<') {
         let n: usize = t[1..]
             .chars()
-            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
             .map(char::len_utf8)
             .sum();
         if n > 0 && s.get(1 + n) == Some(&b'>') {

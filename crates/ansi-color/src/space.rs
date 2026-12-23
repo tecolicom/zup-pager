@@ -227,7 +227,7 @@ impl Color {
 /// The `%` of Perl on integers: the sign of the result is that of the
 /// right operand.
 fn perl_mod(v: f64, base: f64) -> f64 {
-    (v.trunc() as i64).rem_euclid(base as i64) as f64
+    v.trunc().rem_euclid(base)
 }
 
 fn adjust(v: f64, amount: f64, mark: u8) -> f64 {
@@ -240,10 +240,9 @@ fn adjust(v: f64, amount: f64, mark: u8) -> f64 {
     }
 }
 
-/// The value of the integer of a spec: so large a number is the same as
-/// any other large one.
+/// The value of the digits of a modifier, 0 if there are none.
 fn amount(digits: &str) -> f64 {
-    digits.parse::<f64>().unwrap_or(0.0).min(1e9)
+    digits.parse::<f64>().unwrap_or(0.0)
 }
 
 /// The color with the modifiers, `[-+=*%][A-Za-z]\d*` each, applied.
@@ -303,10 +302,11 @@ pub(crate) fn space_rgb(spec: &str, full: &Full<'_>) -> Result<Rgb, SpecError> {
         unreachable!("not a color space");
     };
     let [x, y, z] = triplet(t)
-        .ok_or_else(|| SpecError::new(spec, "not integers"))?
-        .map(|v| (v as f64).clamp(-1e9, 1e9));
+        .map_err(|e| SpecError::new(spec, e))?
+        .map(|v| v as f64);
     let color = match full {
-        Full::Hsl(_) => Color::hsl(x, y, z),
+        // the saturation and the lightness are percentages
+        Full::Hsl(_) => Color::hsl(x, y.clamp(0.0, 100.0), z.clamp(0.0, 100.0)),
         Full::Lch(_) => Color::lch(x, y, z),
         _ => Color::lab(x, y, z),
     };

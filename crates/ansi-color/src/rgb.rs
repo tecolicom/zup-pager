@@ -84,13 +84,17 @@ pub(crate) fn cut(v: [f64; 3]) -> Rgb {
     Rgb(r, g, b)
 }
 
-/// The numbers of a triplet, which are to be integers.
-pub(crate) fn triplet(s: &str) -> Option<[i64; 3]> {
+/// The numbers of a triplet, which are to be integers, or the reason
+/// they are not.
+pub(crate) fn triplet(s: &str) -> Result<[i64; 3], &'static str> {
+    if s.contains('.') {
+        return Err("not integers");
+    }
     let v: Vec<i64> = s
         .split(',')
-        .map(|x| x.parse().ok())
-        .collect::<Option<_>>()?;
-    v.try_into().ok()
+        .map(|x| x.parse().map_err(|_| "out of range"))
+        .collect::<Result<_, _>>()?;
+    v.try_into().map_err(|_| "not three numbers")
 }
 
 /// The color of a full color spec, before the modifiers.
@@ -99,7 +103,7 @@ pub(crate) fn full_rgb(spec: &str, full: &Full<'_>) -> Result<[f64; 3], SpecErro
     match *full {
         Full::Hex(hex) => Ok(hex_rgb(hex)),
         Full::Dec(dec) => {
-            let v = triplet(dec).ok_or_else(|| SpecError::new(spec, "not integers"))?;
+            let v = triplet(dec).map_err(|e| SpecError::new(spec, e))?;
             if v.iter().any(|x| !(0..=255).contains(x)) {
                 return Err(SpecError::new(spec, "out of 0..=255"));
             }
