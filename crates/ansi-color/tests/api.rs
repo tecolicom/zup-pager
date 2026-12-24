@@ -259,3 +259,18 @@ fn review_fixes() {
     let e = code("lab(50,99999999999999999999,0)").unwrap_err();
     assert!(e.reason.contains("out of range"), "{e}");
 }
+
+#[test]
+fn luminance_of_lab() {
+    // the values of the luminance of Term::ANSIColor::Concise
+    for (spec, l) in [
+        ("#000000", 0.0),
+        ("#ffffff", 100.0),
+        ("#1e4d2b", 28.0),
+        ("#808080", 53.0),
+        ("#777777", 50.0),
+        ("#767676", 49.0),
+    ] {
+        assert_eq!(luminance(color_object(spec).unwrap()), l, "{spec}");
+    }
+}

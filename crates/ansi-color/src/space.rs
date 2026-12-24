@@ -313,6 +313,12 @@ pub(crate) fn space_rgb(spec: &str, full: &Full<'_>) -> Result<Rgb, SpecError> {
     Ok(color.get_rgb())
 }
 
+/// The luminance of a color: the L of Lab, cut to an integer, as the
+/// luminance of Term::ANSIColor::Concise::ColorObject.
+pub fn luminance(rgb: Rgb) -> f64 {
+    Color::rgb(rgb.0 as f64, rgb.1 as f64, rgb.2 as f64).get_luminance()
+}
+
 /// The color of a spec of one full color, with its modifiers:
 /// `color_object` of Term::ANSIColor::Concise.
 pub fn color_object(spec: &str) -> Result<Rgb, SpecError> {

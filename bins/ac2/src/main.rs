@@ -3,7 +3,7 @@
 use ansi_cli::CliError;
 use ansi_cli::column_opts::{Action, parse_column_opts, tabstyle_list};
 use ansi_cli::rc::Rc;
-use ansi_cli::{default_rc, term};
+use ansi_cli::{default_rc, highlight, term};
 use ansi_color::Config;
 use ansi_column::{Document, layout};
 use std::io::{self, Read, Write};
@@ -75,7 +75,16 @@ fn run() -> Result<u8, Error> {
             eprintln!("ac2: ignored in the rc file: {line}");
         }
     }
-    let settings = opts.settings(files.len(), &Config::from_env(env))?;
+    let config = Config::from_env(env);
+    let settings = opts.settings(files.len(), &config)?;
+    let highlighter = match &opts.highlight {
+        Some(name) => Some(highlight::highlighter(
+            name,
+            config.rgb24,
+            env("TERM_BGCOLOR").as_deref(),
+        )?),
+        None => None,
+    };
     let formfeed = settings.pagebreak && !settings.parallel;
     let names = if files.is_empty() {
         vec!["-".to_string()]
@@ -96,11 +105,14 @@ fn run() -> Result<u8, Error> {
             status = 1;
             continue;
         }
-        docs.push(Document::new(
-            name,
-            &String::from_utf8_lossy(&bytes),
-            formfeed,
-        ));
+        let mut text = String::from_utf8_lossy(&bytes).into_owned();
+        // not the standard input: Text::ANSI::Highlight reads only files
+        if let Some(h) = highlighter.as_ref().filter(|_| name != "-")
+            && let Some(colored) = highlight::highlight_file(h, name, &text)
+        {
+            text = colored;
+        }
+        docs.push(Document::new(name, &text, formfeed));
     }
     let l = layout(docs, &settings).map_err(|e| CliError::new(e.to_string(), 255))?;
     print(&l.render_all(&settings))?;
