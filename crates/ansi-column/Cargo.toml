@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ansi-text.workspace = true
+ansi-color.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

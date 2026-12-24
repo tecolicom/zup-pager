@@ -23,6 +23,8 @@ dependencies = [
 name = "ansi-column"
 version = "0.1.0"
 dependencies = [
+ "ansi-color",
+ "ansi-text",
  "serde_json",
 ]
 

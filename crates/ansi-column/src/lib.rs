@@ -3,8 +3,16 @@
 #![forbid(unsafe_code)]
 
 mod border;
+mod document;
 mod error;
+mod label;
+mod layout;
+mod settings;
 mod styles;
 
 pub use border::{Border, Place, border_styles};
+pub use document::Document;
 pub use error::ColumnError;
+pub use label::{Label, Labels, Marks};
+pub use layout::{Column, Group, Layout, layout};
+pub use settings::{Colors, Fillup, LineStyle, Settings};

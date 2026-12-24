@@ -15,6 +15,8 @@ pub enum ColumnError {
     NotEnoughSpace,
     /// The pages have no room for the text
     NotEnoughHeight,
+    /// A setting of the folding the width of the panes cannot take
+    Fold(ansi_text::FoldError),
 }
 
 impl fmt::Display for ColumnError {
@@ -26,6 +28,7 @@ impl fmt::Display for ColumnError {
             ColumnError::UnknownMark(s) => write!(f, "{s}: unknown mark"),
             ColumnError::NotEnoughSpace => write!(f, "Not enough space."),
             ColumnError::NotEnoughHeight => write!(f, "Not enough height."),
+            ColumnError::Fold(e) => write!(f, "{e}"),
         }
     }
 }
