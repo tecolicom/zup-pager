@@ -1,0 +1,188 @@
+//! The layout of the panes and the pager, as script/nup and the
+//! finalize of App::optex::up decide them for a terminal.
+
+use crate::args::NupOpts;
+use ansi_cli::CliError;
+use ansi_cli::term::Source;
+
+/// The panes of the width of a page in one row, with `-L`
+const LATERAL_PANES: usize = 10000;
+
+/// What is decided
+#[derive(Clone, Debug)]
+pub struct Plan {
+    /// The options of ansicolumn, before the files
+    pub ac_args: Vec<String>,
+    /// The pager, or none
+    pub pager: Option<String>,
+    /// The lines of `-d`
+    pub debug: Vec<String>,
+}
+
+fn invalid(message: String) -> CliError {
+    CliError::new(message, 2)
+}
+
+fn numbers(s: &str, seps: &[char]) -> Option<(usize, Option<usize>)> {
+    match s.split_once(seps) {
+        Some((c, r)) => Some((c.parse().ok()?, Some(r.parse().ok()?))),
+        None => Some((s.parse().ok()?, None)),
+    }
+}
+
+/// The plan for the options, the terminal and the environment.
+/// `highlight` is whether the highlighter can be used.
+pub fn plan(
+    o: &NupOpts,
+    term: (usize, usize),
+    source: Source,
+    get_env: &impl Fn(&str) -> Option<String>,
+    highlight: bool,
+) -> Result<Plan, CliError> {
+    let mut debug = vec![];
+    let mut pass = o.pass.clone();
+    let side_by_side = o.parallel || o.files.len() > 1;
+    let paginate = o.paginate && !side_by_side;
+    if side_by_side && o.page_number {
+        pass.extend(["--label".into(), "NW= %n @1".into()]);
+    }
+    // up.pm
+    let (mut pane, mut row) = (None, None);
+    if let Some(p) = &o.pane {
+        let (c, r) = numbers(p, &[','])
+            .filter(|(_, r)| p.contains(',') == r.is_some())
+            .ok_or_else(|| invalid(format!("Invalid pane format: {p} (expected C or C,R)")))?;
+        pane = Some(c);
+        row = r;
+    }
+    if let Some(r) = &o.row {
+        row = Some(
+            r.parse()
+                .map_err(|_| invalid(format!("{r}: invalid row")))?,
+        );
+    }
+    if let Some(g) = &o.grid {
+        let (c, r) = numbers(g, &['x', ','])
+            .and_then(|(c, r)| Some((c, r?)))
+            .ok_or_else(|| invalid(format!("Invalid grid format: {g} (expected CxR or C,R)")))?;
+        pane = pane.or(Some(c));
+        row = row.or(Some(r));
+    }
+    let mut lateral = o.lateral && o.output.is_none() && (paginate || side_by_side);
+    if lateral && row.is_some() {
+        return Err(invalid(
+            "--lateral cannot be used with the number of rows (-R, -C, -G).".into(),
+        ));
+    }
+    if lateral {
+        if side_by_side {
+            let n = if o.page_number { "%n" } else { "" };
+            pass.extend(["--label".into(), format!("NW= %L{n}%R @1")]);
+        } else if paginate {
+            let n = if o.page_number { "%n/%N" } else { "" };
+            pass.extend(["--label".into(), format!("S= %L{n}%R ")]);
+        }
+        for m in ["LEFT=◂ ", "LEFT_END=◃ ", "RIGHT= ▸", "RIGHT_END= ▹"] {
+            pass.extend(["--mark".into(), m.into()]);
+        }
+    }
+    let (term_width, term_height) = (o.width.unwrap_or(term.0), term.1);
+    debug.push(format!(
+        "term={}x{} ({}) width={} layout_width={term_width}",
+        term.0,
+        term.1,
+        source.name(),
+        o.width.map_or("-".into(), |w| w.to_string()),
+    ));
+    let cols = pane.unwrap_or((term_width / o.pane_width.max(1)).max(1));
+    let height = row.map(|r| term_height.saturating_sub(1) / r.max(1));
+    let show = |v: Option<usize>| v.map_or("-".into(), |v| v.to_string());
+    debug.push(format!(
+        "pane_width={} cols={cols} rows={} height={}",
+        o.pane_width,
+        show(row),
+        show(height)
+    ));
+    if lateral && o.auto_paginate && cols <= 1 {
+        lateral = false;
+        pass.extend([
+            "--mark".into(),
+            "LEFT_END=".into(),
+            "--mark".into(),
+            "RIGHT_END=".into(),
+        ]);
+    }
+    let single = o.auto_paginate && cols <= 1 && !lateral;
+    let no_page = !paginate || single;
+    let border: Vec<String> = match (&o.border_style, single) {
+        (Some(bs), _) => vec![format!("--bs={bs}")],
+        (None, true) => vec!["--bs=none".into(), "--inset=0".into()],
+        (None, false) => vec!["--bs=heavy-box".into()],
+    };
+    let env = |k: &str| get_env(k).filter(|v| !v.is_empty());
+    let mut pager = o.pager.clone().unwrap_or_else(|| {
+        (!no_page)
+            .then(|| env("NUP_PAGE_PAGER"))
+            .flatten()
+            .or_else(|| env("NUP_PAGER"))
+            .unwrap_or("less -F +Gg".into())
+    });
+    let lateral_width = (term_width / cols.max(1)).max(1);
+    debug.push(format!(
+        "paginate={} ({}) lateral={} lateral_width={lateral_width}",
+        u8::from(!no_page),
+        if !paginate && !o.paginate {
+            "--no-paginate"
+        } else if !paginate {
+            "side by side"
+        } else if no_page {
+            "-A with one column"
+        } else if lateral {
+            "--lateral"
+        } else {
+            "default"
+        },
+        u8::from(lateral),
+    ));
+    let is_less = pager
+        .split_whitespace()
+        .next()
+        .is_some_and(|c| c == "less" || c.ends_with("/less"));
+    if lateral && is_less {
+        pager = pager
+            .split(' ')
+            .filter(|w| *w != "+Gg")
+            .collect::<Vec<_>>()
+            .join(" ");
+        pager.push_str(&format!(" -S --shift={lateral_width} --rscroll=-"));
+    }
+    let mut ac_args = vec![];
+    if highlight && let Some(name) = &o.highlight {
+        ac_args.push(format!("--highlight={name}"));
+    }
+    ac_args.extend(border);
+    ac_args.extend(["--cm=BORDER=L13".into(), "-DBP".into()]);
+    if lateral {
+        ac_args.extend([
+            format!("-w{}", lateral_width * LATERAL_PANES),
+            format!("-S{lateral_width}"),
+        ]);
+    } else {
+        ac_args.extend([format!("-w{term_width}"), format!("-C{cols}")]);
+    }
+    if let Some(h) = height {
+        ac_args.push(format!("--height={h}"));
+    }
+    if no_page {
+        ac_args.push("--no-page".into());
+    }
+    ac_args.extend(pass);
+    ac_args.extend(o.column_args.iter().cloned());
+    let pager = (!o.no_pager && !pager.is_empty() && o.output.is_none()).then_some(pager);
+    debug.push(format!("pager={}", pager.as_deref().unwrap_or("-")));
+    Ok(Plan {
+        ac_args,
+        pager,
+        debug,
+    })
+}

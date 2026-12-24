@@ -1,0 +1,243 @@
+//! Tests of nup2.
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Output, Stdio};
+
+fn input_dir() -> PathBuf {
+    std::env::var_os("ANSI_CONFORMANCE_DIR")
+        .map_or_else(
+            || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../conformance"),
+            PathBuf::from,
+        )
+        .join("data/column-input")
+}
+
+/// nup2 in the input directory of the conformance data, without the
+/// settings of the user, the terminal and the pager
+fn nup2_with(
+    args: &[&str],
+    size: (usize, usize),
+    env: &[(&str, &str)],
+    input: Option<&[u8]>,
+) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_nup2"));
+    cmd.args(args)
+        .current_dir(input_dir())
+        .env("ANSI_RS_NO_TTY", "1")
+        .env("GETOPTEX_NO_USER_SETTINGS", "1")
+        .env("COLUMNS", size.0.to_string())
+        .env("LINES", size.1.to_string())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (k, _) in std::env::vars() {
+        if ["NUP", "LESS", "ANSICOLOR"]
+            .iter()
+            .any(|p| k.starts_with(p))
+            || ["COLORTERM", "TERM_BGCOLOR", "NO_COLOR"].contains(&k.as_str())
+        {
+            cmd.env_remove(k);
+        }
+    }
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd.spawn().unwrap();
+    if let Some(input) = input {
+        let _ = child.stdin.take().unwrap().write_all(input);
+    }
+    child.wait_with_output().unwrap()
+}
+
+fn nup2(args: &[&str], size: (usize, usize)) -> String {
+    let mut a = vec!["--no-pager"];
+    a.extend(args);
+    let out = nup2_with(&a, size, &[], None);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn strip(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(at) = rest.find('\x1b') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let end = after.find(|c: char| c.is_ascii_alphabetic()).unwrap();
+        rest = &after[end + 1..];
+    }
+    out + rest
+}
+
+/// The number of panes: the corners on the first line
+fn panes(out: &str) -> usize {
+    strip(out.lines().next().unwrap()).matches('┏').count()
+}
+
+#[test]
+fn default_layout() {
+    let want = std::fs::read_to_string(input_dir().join("../nup-default.out")).unwrap();
+    assert_eq!(nup2(&["--no-highlight", "en.txt"], (170, 24)), want);
+}
+
+#[test]
+fn columns_by_width() {
+    assert_eq!(panes(&nup2(&["en.txt"], (80, 40))), 1);
+    assert_eq!(panes(&nup2(&["en.txt"], (170, 40))), 2);
+    assert_eq!(panes(&nup2(&["-C3", "en.txt"], (170, 40))), 3);
+    assert_eq!(panes(&nup2(&["-4", "en.txt"], (170, 40))), 4);
+    let out = nup2(&["-G2x2", "en.txt"], (170, 40));
+    assert_eq!(panes(&out), 2);
+    // the height of a page is (LINES - 1) / 2
+    let lines: Vec<String> = out.lines().map(strip).collect();
+    assert!(lines[19].starts_with('┏'), "{:?}", &lines[17..21]);
+    assert!(!lines[18].starts_with('┏'));
+}
+
+#[test]
+fn auto_paginate() {
+    let out = strip(&nup2(&["-A", "en.txt"], (80, 40)));
+    assert!(!out.contains(['┏', '━', '┃', '\x0c']));
+    assert!(out.starts_with("# DESCRIPTION"));
+    // not with two panes
+    assert_eq!(panes(&nup2(&["-A", "en.txt"], (170, 40))), 2);
+}
+
+#[test]
+fn parallel() {
+    let out = nup2(&["en.txt", "yamanashi.txt"], (170, 40));
+    let first = strip(out.lines().find(|l| l.contains('┏')).unwrap());
+    assert!(first.starts_with("┏ 1 ━"), "{first}");
+    assert_eq!(first.matches('┏').count(), 2);
+}
+
+#[test]
+fn options_after_files() {
+    assert_eq!(panes(&nup2(&["en.txt", "-C3"], (170, 40))), 3);
+    assert_eq!(
+        nup2(&["en.txt", "-C3"], (170, 40)),
+        nup2(&["-C3", "en.txt"], (170, 40))
+    );
+}
+
+#[test]
+fn ac_passthrough() {
+    let out = strip(&nup2(&["--ac", "--bs=box", "--", "en.txt"], (170, 40)));
+    assert!(out.starts_with('┌'), "{}", out.lines().next().unwrap());
+    let out = strip(&nup2(&["--ac", "--cm=BORDER=R", "--", "en.txt"], (170, 40)));
+    assert!(out.starts_with('┏'));
+}
+
+#[test]
+fn nup_opts_and_rc() {
+    let run = |args: &[&str], env: &[(&str, &str)]| {
+        let mut a = vec!["--no-pager"];
+        a.extend(args);
+        strip(&String::from_utf8(nup2_with(&a, (80, 40), env, None).stdout).unwrap())
+    };
+    assert!(!run(&["en.txt"], &[("NUP_OPTS", "-A")]).contains('┏'));
+    assert!(run(&["--no-auto-paginate", "en.txt"], &[("NUP_OPTS", "-A")]).starts_with('┏'));
+    let dir = std::env::temp_dir().join(format!("nup2-rc-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("nup")).unwrap();
+    std::fs::write(dir.join("nup/nuprc"), "option default -A\n").unwrap();
+    let xdg = dir.to_str().unwrap();
+    assert!(
+        !run(
+            &["en.txt"],
+            &[("XDG_CONFIG_HOME", xdg), ("GETOPTEX_NO_USER_SETTINGS", "")]
+        )
+        .contains('┏')
+    );
+    assert!(run(&["en.txt"], &[("XDG_CONFIG_HOME", xdg)]).starts_with('┏'));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn unsupported() {
+    for args in [
+        &["-e", "ls"][..],
+        &["--textconv", "en.txt"],
+        &["--geometry", "en.txt"],
+        &["-o", "x.pdf", "en.txt"],
+        &["-T", "a4", "en.txt"],
+        &["ls"],
+    ] {
+        let out = nup2_with(args, (80, 24), &[], None);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("not supported"),
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
+fn stdin() {
+    let text = std::fs::read(input_dir().join("en.txt")).unwrap();
+    let out = nup2_with(&["--no-pager"], (170, 40), &[], Some(&text));
+    assert_eq!(out.status.code(), Some(0));
+    let from_stdin = String::from_utf8(out.stdout).unwrap();
+    let from_file = nup2(&["en.txt"], (170, 40));
+    assert!(from_stdin.contains("DESCRIPTION"));
+    let (a, b): (Vec<&str>, Vec<&str>) =
+        (from_stdin.lines().collect(), from_file.lines().collect());
+    assert_eq!(a.len(), b.len());
+    let differ: Vec<usize> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
+    assert!(
+        differ.iter().all(|&i| strip(b[i]).contains("en.txt")),
+        "{differ:?}"
+    );
+}
+
+#[test]
+fn pager_env() {
+    let dir = std::env::temp_dir().join(format!("nup2-pager-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("out");
+    let pager = format!("--pager=cat >{}", out.display());
+    let o = nup2_with(&[&pager, "en.txt"], (170, 40), &[], None);
+    assert_eq!(o.status.code(), Some(0));
+    assert!(o.stdout.is_empty());
+    assert!(
+        std::fs::read_to_string(&out)
+            .unwrap()
+            .contains("DESCRIPTION")
+    );
+    let env = dir.join("env");
+    let pager = format!("--pager=env >{}", env.display());
+    nup2_with(&[&pager, "en.txt"], (170, 40), &[], None);
+    let e = std::fs::read_to_string(&env).unwrap();
+    assert!(e.lines().any(|l| l == "LESS=-R"), "{e}");
+    assert!(e.lines().any(|l| l == "LESSANSIENDCHARS=mK"));
+    nup2_with(&[&pager, "en.txt"], (170, 40), &[("LESS", "-X")], None);
+    assert!(
+        std::fs::read_to_string(&env)
+            .unwrap()
+            .lines()
+            .any(|l| l == "LESS=-X")
+    );
+    // -o writes the file instead of the pager
+    let file = dir.join("o.txt");
+    let o = nup2_with(
+        &["-o", file.to_str().unwrap(), "en.txt"],
+        (170, 40),
+        &[],
+        None,
+    );
+    assert_eq!(o.status.code(), Some(0));
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        nup2(&["en.txt"], (170, 40))
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

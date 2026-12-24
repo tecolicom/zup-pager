@@ -1,0 +1,37 @@
+nup2 [ options ] file ...
+
+     -h  --help             show help
+         --version          show version
+     -d  --debug            show what is decided
+     -n  --dryrun           print the options of ansicolumn and the pager
+     -V  --parallel         parallel view mode
+     -D  --document         document mode (default: on)
+     -F  --no-paginate      disable page mode
+     -A  --auto-paginate    auto disable page mode for single column
+     -L  --lateral          pages or files in one row, scrolled sideways
+     -H  --filename         show filename headers (default: on)
+     -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
+     -G  --grid=#x#         number of columns and rows (e.g., 2x2)
+     -R  --row=#            number of rows
+     -1 .. -9               same as -C1 .. -C9
+     -P  --page=#           page height in lines
+     -S  --pane-width=#     pane width (default: 85)
+     -w  --width=#          output width
+    --ac --column-opts      options for ansicolumn, up to --
+    --bs --border-style=#   border style (default: heavy-box)
+    --ls --line-style=#     line style (none/truncate/wrap/wordwrap)
+         --runin=#          run-in width for line breaking
+         --runout=#         run-out width for line breaking
+         --runlen=#         set both run-in and run-out
+         --boundary=#       fold boundary: word, space or none
+    --cm --colormap=#       color mapping (LABEL=COLOR)
+         --[no-]page-number page number on border (default: on)
+    --hi --highlight[=#]    syntax highlight of files (default: on)
+         --no-highlight     disable syntax highlight (--no-hi)
+         --pager=#          pager command (empty to disable)
+         --no-pager         disable pager
+     -o  --output=FILE      output file
+         --white-board      black on white board
+         --black-board      white on black board
+         --green-board      white on green board
+         --slate-board      white on dark slate board

@@ -1,0 +1,237 @@
+//! The options of nup, as script/nup has them.
+
+use ansi_cli::CliError;
+use ansi_cli::getopt::{Item, Kind, Spec, parse};
+
+const fn spec(name: &'static str, aliases: &'static [&'static str], kind: Kind) -> Spec {
+    Spec {
+        name,
+        aliases,
+        kind,
+    }
+}
+
+const SPECS: &[Spec] = &[
+    spec("help", &["h"], Kind::Flag),
+    spec("version", &[], Kind::Flag),
+    spec("debug", &["d"], Kind::Incr),
+    spec("dryrun", &["n"], Kind::Flag),
+    spec("alias", &[], Kind::Hash),
+    spec("highlight", &["hi"], Kind::Attached),
+    spec("no_highlight", &["no-hi"], Kind::Flag),
+    spec("pager", &[], Kind::Required),
+    spec("no_pager", &[], Kind::Flag),
+    spec("output", &["o"], Kind::Required),
+    spec("parallel", &["V"], Kind::Negatable),
+    spec("document", &["D"], Kind::Negatable),
+    spec("paginate", &[], Kind::Negatable),
+    spec("fold", &["F"], Kind::Negatable),
+    spec("auto_paginate", &["A"], Kind::Negatable),
+    spec("lateral", &["L"], Kind::Negatable),
+    spec("filename", &["H"], Kind::Negatable),
+    spec("grid", &["G"], Kind::Required),
+    spec("pane", &["C"], Kind::Required),
+    spec("row", &["R"], Kind::Required),
+    spec("page", &["P"], Kind::Required),
+    spec("pane_width", &["S"], Kind::RequiredInt),
+    spec("width", &["w"], Kind::Required),
+    spec("border_style", &["bs"], Kind::Required),
+    spec("line_style", &["ls"], Kind::Required),
+    spec("runin", &[], Kind::Required),
+    spec("runout", &[], Kind::Required),
+    spec("runlen", &[], Kind::Required),
+    spec("boundary", &[], Kind::Required),
+    spec("colormap", &["cm"], Kind::Required),
+    spec("page_number", &[], Kind::Negatable),
+    spec("white_board", &[], Kind::Flag),
+    spec("black_board", &[], Kind::Flag),
+    spec("green_board", &[], Kind::Flag),
+    spec("slate_board", &[], Kind::Flag),
+    spec("1", &[], Kind::Flag),
+    spec("2", &[], Kind::Flag),
+    spec("3", &[], Kind::Flag),
+    spec("4", &[], Kind::Flag),
+    spec("5", &[], Kind::Flag),
+    spec("6", &[], Kind::Flag),
+    spec("7", &[], Kind::Flag),
+    spec("8", &[], Kind::Flag),
+    spec("9", &[], Kind::Flag),
+    // not supported
+    spec("exec", &["e"], Kind::Flag),
+    spec("textconv", &[], Kind::Attached),
+    spec("device", &["T"], Kind::Required),
+    spec("pdf_opts", &[], Kind::Required),
+    spec("geometry", &[], Kind::Flag),
+];
+
+/// The values of the options of nup
+#[derive(Clone, Debug)]
+pub struct NupOpts {
+    pub debug: usize,
+    pub dryrun: bool,
+    /// The highlighter: pandoc by default
+    pub highlight: Option<String>,
+    /// The pager of `--pager`
+    pub pager: Option<String>,
+    pub no_pager: bool,
+    pub output: Option<String>,
+    pub parallel: bool,
+    pub paginate: bool,
+    pub auto_paginate: bool,
+    pub lateral: bool,
+    pub grid: Option<String>,
+    pub pane: Option<String>,
+    pub row: Option<String>,
+    pub pane_width: usize,
+    /// The width of the layout, when it is a number
+    pub width: Option<usize>,
+    pub border_style: Option<String>,
+    pub page_number: bool,
+    /// The options for ansicolumn, in the order they are given
+    pub pass: Vec<String>,
+    /// The options of `--ac ... --`
+    pub column_args: Vec<String>,
+    pub files: Vec<String>,
+}
+
+impl Default for NupOpts {
+    fn default() -> NupOpts {
+        NupOpts {
+            debug: 0,
+            dryrun: false,
+            highlight: Some("pandoc".into()),
+            pager: None,
+            no_pager: false,
+            output: None,
+            parallel: false,
+            paginate: true,
+            auto_paginate: false,
+            lateral: false,
+            grid: None,
+            pane: None,
+            row: None,
+            pane_width: 85,
+            width: None,
+            border_style: None,
+            page_number: true,
+            // the file names are shown by default
+            pass: vec!["--filename".into()],
+            column_args: vec![],
+            files: vec![],
+        }
+    }
+}
+
+pub enum Action {
+    Run(Box<NupOpts>),
+    Help,
+    Version,
+}
+
+fn not_supported(what: &str) -> CliError {
+    CliError::new(format!("{what}: not supported"), 2)
+}
+
+/// Take the options of `--ac ... --` (`--column-opts`) out of the
+/// arguments, before the `--` which ends the options
+fn column_opts(argv: Vec<String>) -> (Vec<String>, Vec<String>) {
+    let (mut rest, mut column) = (vec![], vec![]);
+    let mut it = argv.into_iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--" => {
+                rest.push(a);
+                rest.extend(it.by_ref());
+            }
+            "--ac" | "--column-opts" => {
+                for b in it.by_ref() {
+                    if b == "--" {
+                        break;
+                    }
+                    column.push(b);
+                }
+            }
+            _ => rest.push(a),
+        }
+    }
+    (rest, column)
+}
+
+/// Read the arguments of nup: the options can follow the files
+pub fn parse_nup(argv: Vec<String>) -> Result<Action, CliError> {
+    let (argv, column_args) = column_opts(argv);
+    let mut o = NupOpts {
+        column_args,
+        ..NupOpts::default()
+    };
+    for item in parse(SPECS, &argv, true)? {
+        let (name, value, negated) = match item {
+            Item::Arg(a) => {
+                o.files.push(a);
+                continue;
+            }
+            Item::Opt {
+                name,
+                value,
+                negated,
+            } => (name, value, negated),
+        };
+        let on = !negated;
+        let v = value.unwrap_or_default();
+        let mut pass = |words: Vec<String>| o.pass.extend(words);
+        match name {
+            "help" => return Ok(Action::Help),
+            "version" => return Ok(Action::Version),
+            "debug" => o.debug += 1,
+            "dryrun" => o.dryrun = true,
+            "alias" => {}
+            "highlight" => o.highlight = Some(if v.is_empty() { "pandoc".into() } else { v }),
+            "no_highlight" => o.highlight = None,
+            "pager" => o.pager = Some(v),
+            "no_pager" => o.no_pager = true,
+            "output" if v.to_lowercase().ends_with(".pdf") => {
+                return Err(not_supported("PDF output"));
+            }
+            "output" => o.output = Some(v),
+            "parallel" => o.parallel = on,
+            "paginate" => o.paginate = on,
+            "fold" => o.paginate = !on,
+            "auto_paginate" => o.auto_paginate = on,
+            "lateral" => o.lateral = on,
+            "document" => pass(vec![if on { "-D" } else { "--no-document" }.into()]),
+            "filename" => pass(vec![if on { "--filename" } else { "--no-filename" }.into()]),
+            "grid" => o.grid = Some(v),
+            "pane" => o.pane = Some(v),
+            "row" => o.row = Some(v),
+            "page" => pass(vec![format!("--page={v}")]),
+            "pane_width" => o.pane_width = v.parse().unwrap_or(0),
+            // a number is the width of the layout; another is for ansicolumn
+            "width" if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
+                o.width = v.parse().ok()
+            }
+            "width" => pass(vec!["-w".into(), v]),
+            "border_style" => o.border_style = Some(v),
+            "line_style" => pass(vec![format!("--linestyle={v}")]),
+            "runin" | "runout" | "runlen" | "boundary" => pass(vec![format!("--{name}={v}")]),
+            "colormap" => pass(vec![format!("--cm={v}")]),
+            "page_number" => o.page_number = on,
+            "white_board" | "black_board" | "green_board" | "slate_board" => {
+                pass(vec![format!("--{}", name.replace('_', "-"))])
+            }
+            n if n.len() == 1 && n.as_bytes()[0].is_ascii_digit() => o.pane = Some(n.into()),
+            "exec" => return Err(not_supported("command mode (-e)")),
+            "textconv" => return Err(not_supported("--textconv")),
+            "device" => return Err(not_supported("--device")),
+            "pdf_opts" => return Err(not_supported("--pdf-opts")),
+            "geometry" => return Err(not_supported("--geometry")),
+            _ => unreachable!("{name}"),
+        }
+    }
+    if o.parallel {
+        o.pass.push("-V".into());
+    }
+    if o.page_number {
+        o.pass.extend(["--label".into(), "S= %n/%N ".into()]);
+    }
+    Ok(Action::Run(Box::new(o)))
+}

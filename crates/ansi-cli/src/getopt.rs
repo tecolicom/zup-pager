@@ -18,6 +18,8 @@ pub enum Kind {
     Optional,
     /// An integer which can be left out (`:i`)
     OptionalInt,
+    /// A value given only with `=` (`?` of getoptlong.sh)
+    Attached,
     /// `KEY=VALUE` (`=s%`)
     Hash,
     /// A value, more than once (`=s@`)
@@ -138,6 +140,7 @@ pub fn parse(specs: &[Spec], argv: &[String], permute: bool) -> Result<Vec<Item>
                     }
                     None => return Err(usage(format!("Option {name} requires an argument"))),
                 },
+                Kind::Attached => value,
                 Kind::Optional | Kind::OptionalInt => match value {
                     Some(v) => Some(v),
                     None if takes_next(spec.kind, argv.get(i)) => {
@@ -161,6 +164,7 @@ pub fn parse(specs: &[Spec], argv: &[String], permute: bool) -> Result<Vec<Item>
                 let rest = &bundle[at + c.len_utf8()..];
                 match spec.kind {
                     Kind::Flag | Kind::Negatable | Kind::Incr => out.push(opt(spec, None, false)),
+                    Kind::Attached => out.push(opt(spec, None, false)),
                     Kind::Required | Kind::RequiredInt | Kind::Hash | Kind::List => {
                         let value = if !rest.is_empty() {
                             rest.to_string()

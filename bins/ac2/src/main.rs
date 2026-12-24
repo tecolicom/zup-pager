@@ -2,11 +2,11 @@
 
 use ansi_cli::CliError;
 use ansi_cli::column_opts::{Action, parse_column_opts, tabstyle_list};
+use ansi_cli::output::column_output;
 use ansi_cli::rc::Rc;
-use ansi_cli::{default_rc, highlight, term};
+use ansi_cli::{default_rc, term};
 use ansi_color::Config;
-use ansi_column::{Document, layout};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 const USAGE: &str = include_str!("usage.txt");
@@ -76,45 +76,8 @@ fn run() -> Result<u8, Error> {
         }
     }
     let config = Config::from_env(env);
-    let settings = opts.settings(files.len(), &config)?;
-    let highlighter = match &opts.highlight {
-        Some(name) => Some(highlight::highlighter(
-            name,
-            config.rgb24,
-            env("TERM_BGCOLOR").as_deref(),
-        )?),
-        None => None,
-    };
-    let formfeed = settings.pagebreak && !settings.parallel;
-    let names = if files.is_empty() {
-        vec!["-".to_string()]
-    } else {
-        files
-    };
-    let mut status = 0;
-    let mut docs = vec![];
-    for name in &names {
-        let mut bytes = vec![];
-        let read = if name == "-" {
-            io::stdin().lock().read_to_end(&mut bytes)
-        } else {
-            std::fs::File::open(name).and_then(|mut f| f.read_to_end(&mut bytes))
-        };
-        if let Err(e) = read {
-            eprintln!("ac2: {name}: {e}");
-            status = 1;
-            continue;
-        }
-        let mut text = String::from_utf8_lossy(&bytes).into_owned();
-        // not the standard input: Text::ANSI::Highlight reads only files
-        if let Some(h) = highlighter.as_ref().filter(|_| name != "-")
-            && let Some(colored) = highlight::highlight_file(h, name, &text)
-        {
-            text = colored;
-        }
-        docs.push(Document::new(name, &text, formfeed));
-    }
-    let l = layout(docs, &settings).map_err(|e| CliError::new(e.to_string(), 255))?;
-    print(&l.render_all(&settings))?;
+    let bg = env("TERM_BGCOLOR");
+    let (text, status) = column_output("ac2", &opts, &files, &config, bg.as_deref())?;
+    print(&text)?;
     Ok(status)
 }

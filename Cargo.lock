@@ -290,6 +290,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nup2"
+version = "0.1.0"
+dependencies = [
+ "ansi-cli",
+ "ansi-color",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

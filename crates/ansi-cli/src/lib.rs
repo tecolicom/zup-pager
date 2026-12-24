@@ -8,6 +8,7 @@ pub mod column_opts;
 pub mod default_rc;
 pub mod getopt;
 pub mod highlight;
+pub mod output;
 pub mod rc;
 pub mod rpn;
 pub mod term;
