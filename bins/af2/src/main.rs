@@ -23,7 +23,7 @@ fn main() -> ExitCode {
         Ok(Action::Version) => print(concat!("Version: ", env!("CARGO_PKG_VERSION"), "\n")),
         Ok(Action::Run(config)) => run(&config),
         Err(e) => {
-            eprintln!("ansifold: {e}\nTry \"ansifold --help\".");
+            eprintln!("af2: {e}\nTry \"af2 --help\".");
             return ExitCode::from(2);
         }
     };
@@ -37,7 +37,7 @@ fn main() -> ExitCode {
         Err(RunError::Fold(e)) => e.to_string(),
         Err(RunError::Pattern(e)) => e,
     };
-    eprintln!("ansifold: {message}");
+    eprintln!("af2: {message}");
     ExitCode::from(2)
 }
 
@@ -75,7 +75,7 @@ fn files(
         };
         match result {
             // go on to the next file
-            Err(RunError::Read(e)) => eprintln!("ansifold: {file}: {e}"),
+            Err(RunError::Read(e)) => eprintln!("af2: {file}: {e}"),
             other => other?,
         }
     }

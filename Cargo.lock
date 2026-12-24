@@ -13,6 +13,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "af2"
+version = "0.1.0"
+dependencies = [
+ "ansi-text",
+ "fancy-regex",
+ "serde_json",
+ "terminal_size",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -57,16 +67,6 @@ dependencies = [
  "proptest",
  "serde_json",
  "unicode-segmentation",
-]
-
-[[package]]
-name = "ansifold"
-version = "0.1.0"
-dependencies = [
- "ansi-text",
- "fancy-regex",
- "serde_json",
- "terminal_size",
 ]
 
 [[package]]

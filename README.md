@@ -8,14 +8,14 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 | `crates/ansi-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
 | `crates/ansi-column` | ansicolumn 2.01 の段組、枠、ページ、ラベル |
 | `crates/ansi-cli` | ac2 と nup2 のオプション、設定ファイル、ハイライト |
-| `bins/ansifold` | 折り返しのコマンド |
+| `bins/af2` | ansifold 1.43 の折り返しのコマンド |
 | `bins/ac2` | ansicolumn 2.01 の段組のコマンド（表の形式などを除く） |
 | `bins/nup2` | nup 2.04 のファイル表示のコマンド |
 
 ## 作り方
 
 ```sh
-make                  # コマンドを作る（target/release/ に ansifold、ac2、nup2）
+make                  # コマンドを作る（target/release/ に af2、ac2、nup2）
 make test             # テスト
 make check            # テスト、clippy、rustfmt --check
 make install          # ~/.cargo/bin に入れる（PREFIX=/usr/local などで変えられる）
@@ -100,10 +100,10 @@ assert_eq!(out.lines().nth(1), Some("│ one         ││ three       │"));
 - 枠のスタイルは ansicolumn の `Border.pm` から生成した 75 種。`STYLE:DRAW:BLANK` と `+` の合成も読む。
 - `render_page` は段ごとに表示の開始位置（`Window`）を受ける。段を別々にスクロールするページャのため。
 
-## ansifold
+## af2
 
 ```sh
-cargo run --release -p ansifold -- -sw72 file
+cargo run --release -p af2 -- -sw72 file
 ```
 
 Perl 版との違い:
@@ -164,14 +164,14 @@ cargo test --release -p ansi-text -- --ignored  # 長い行の速さ
 
 | | Perl 版 | ansi-rs | |
 |---|---|---|---|
-| `ansifold -w72` | 1340 ms | 38 ms | 36 倍 |
-| `ansifold -sw72` | 1726 ms | 41 ms | 42 倍 |
+| `af2 -w72` | 1340 ms | 38 ms | 36 倍 |
+| `af2 -sw72` | 1726 ms | 41 ms | 42 倍 |
 
 2.7MB の日英混じりの Markdown（ANSI-Tools の `.md` を合わせたもの、2026-12-24、手元の Mac、`./bench.sh`、5 回の中央値。nup2 は先頭 5 行で 10 回の中央値）:
 
 | | Perl 版 | ansi-rs | |
 |---|---|---|---|
-| `ansifold -w72` | 891 ms | 27 ms | 33 倍 |
-| `ansifold -sw72` | 1218 ms | 30 ms | 41 倍 |
+| `af2 -w72` | 891 ms | 27 ms | 33 倍 |
+| `af2 -sw72` | 1218 ms | 30 ms | 41 倍 |
 | `ac2 -DBP -w160 -C2` | 2977 ms | 106 ms | 28 倍 |
 | `nup2 --no-pager --no-highlight`（5 行） | 182 ms | 3.8 ms | 48 倍 |

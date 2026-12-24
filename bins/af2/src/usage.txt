@@ -1,4 +1,4 @@
-Usage: ansifold [ options ] [ file ... ]
+Usage: af2 [ options ] [ file ... ]
 
     -w#    --width=#                Folding width (default 72)
            --boundary=word|space    Fold on word boundary

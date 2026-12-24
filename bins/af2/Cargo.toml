@@ -1,5 +1,5 @@
 [package]
-name = "ansifold"
+name = "af2"
 description = "Fold text with ANSI sequences and East Asian characters"
 version.workspace = true
 edition.workspace = true
