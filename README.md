@@ -7,7 +7,10 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 | `crates/ansi-text` | 折り返し、表示幅、切り出し、行の連結 |
 | `crates/ansi-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
 | `crates/ansi-column` | ansicolumn 2.01 の段組、枠、ページ、ラベル |
+| `crates/ansi-cli` | ac2 と nup2 のオプション、設定ファイル、ハイライト |
 | `bins/ansifold` | 折り返しのコマンド |
+| `bins/ac2` | ansicolumn 2.01 の段組のコマンド（表の形式などを除く） |
+| `bins/nup2` | nup 2.04 のファイル表示のコマンド |
 
 ## ライブラリ
 
@@ -104,6 +107,30 @@ Perl 版との違い:
 | 不正な UTF-8 | U+FFFD に置き換える |
 | `--prefix` の幅が行幅以上 | エラーで終わる（Perl 版は止まらないことがある） |
 
+## ac2
+
+ansicolumn の段組、ページ、枠、並列表示を行う。表の形式（`-t` など）、`-x`、`--intact`、`--pane-osc` などは「not supported」で終わる。
+
+```sh
+cargo run --release -p ac2 -- -DBP -C2 file
+cargo run --release -p ac2 -- --highlight=sky:pygments file.rs
+```
+
+ansicolumn と同じく、`~/.config/ansicolumn/ansicolumnrc`（なければ `~/.ansicolumnrc`）の `option` の行と、App::ansicolumn::default の `--white-board` などを読む。`define` などほかの行は読まない（`--debug` で一覧を出す）。`GETOPTEX_NO_USER_SETTINGS=1` で読まない。`--highlight` は `skylighting` コマンドで色を付ける。
+
+## nup2
+
+nup のファイル表示を行う。段数を端末の幅から決め、ページャ（デフォルトは `less -F +Gg`）に渡す。
+
+```sh
+cargo run --release -p nup2 -- file ...
+man ls | cargo run --release -p nup2 --
+```
+
+`NUP_OPTS` と `~/.config/nup/nuprc` を読み、`--ac ... --` の間は ansicolumn のオプションとして渡す。ハイライトはデフォルトで有効。コマンドモード（`-e`）、`--textconv`、PDF の出力、`--geometry` は「not supported」で終わる。
+
+ac2 と nup2 の、Perl 版との違いは設計書（`../.superpowers/specs/2026-12-23-stage2-nup-design.md` §9）の表にある。`./compare.sh` は nup と nup2、ansicolumn と ac2 を 20 の例で走らせ、出力を並べて見せる（ユーザーの設定を読む。`-q` で同じかどうかだけ）。
+
 ## テスト
 
 ```sh
@@ -111,6 +138,7 @@ cargo test --workspace                          # 単体テストと適合テス
 cargo test -p ansi-color --features anstyle     # anstyle への変換も
 cargo test --release -p ansi-text -- --ignored  # 長い行の速さ
 ./bench.sh file                                 # Perl 版と、速さと出力を比べる
+./compare.sh                                    # nup と nup2、ansicolumn と ac2 の出力を並べる
 ```
 
 適合テストは、Perl 版の入出力の記録と 1 バイトずつ比べる。記録（`data/lib.jsonl`、`data/color.jsonl` など）は環境変数 `ANSI_CONFORMANCE_DIR` の場所から読み、デフォルトは `../conformance`。記録がないときは飛ばすが、`ANSI_CONFORMANCE_REQUIRED=1` なら失敗する。
@@ -123,3 +151,12 @@ cargo test --release -p ansi-text -- --ignored  # 長い行の速さ
 |---|---|---|---|
 | `ansifold -w72` | 1340 ms | 38 ms | 36 倍 |
 | `ansifold -sw72` | 1726 ms | 41 ms | 42 倍 |
+
+2.7MB の日英混じりの Markdown（ANSI-Tools の `.md` を合わせたもの、2026-12-24、手元の Mac、`./bench.sh`、5 回の中央値。nup2 は先頭 5 行で 10 回の中央値）:
+
+| | Perl 版 | ansi-rs | |
+|---|---|---|---|
+| `ansifold -w72` | 891 ms | 27 ms | 33 倍 |
+| `ansifold -sw72` | 1218 ms | 30 ms | 41 倍 |
+| `ac2 -DBP -w160 -C2` | 2977 ms | 106 ms | 28 倍 |
+| `nup2 --no-pager --no-highlight`（5 行） | 182 ms | 3.8 ms | 48 倍 |
