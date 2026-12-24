@@ -53,10 +53,6 @@ fn skips() {
     assert_eq!(highlight_file(&h, "a.pl", "print \"\x1b[31mx\";\n"), None);
     let big = "#".repeat(256 * 1024 + 1);
     assert_eq!(highlight_file(&h, "a.pl", &big), None);
-    assert_eq!(
-        highlight_file(&h, "README.md", "```perl\nprint 1;\n```\n"),
-        None
-    );
 }
 
 fn have_skylighting() -> bool {

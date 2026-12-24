@@ -13,6 +13,11 @@ pub trait Highlighter: Send + Sync {
     fn language(&self, name: &str) -> Option<String>;
     /// The text in colors, or none when it is not colored
     fn highlight(&self, language: &str, text: &str) -> Option<String>;
+    /// Whether it colors the text around the code of Markdown, as
+    /// Markdown
+    fn markdown(&self) -> bool {
+        false
+    }
 }
 
 /// The number of colors of skylighting (`-C`)
@@ -173,6 +178,10 @@ impl Skylighting {
 }
 
 impl Highlighter for Skylighting {
+    fn markdown(&self) -> bool {
+        true
+    }
+
     fn language(&self, name: &str) -> Option<String> {
         LANGUAGES
             .split_whitespace()
@@ -446,18 +455,19 @@ fn accept(color: &str, text: &str, crlf: bool) -> Option<String> {
 }
 
 /// The content of a file in colors, without the colors of the
-/// background.  None when it is not colored: a Markdown file, an empty
-/// one, one larger than [`MAX_SIZE`], one with an escape character, one
-/// of a language which is not known, and one which the highlighter does
-/// not give back as it is.
+/// background; a Markdown file by [`markdown`].  None when it is not
+/// colored: an empty one, one larger than [`MAX_SIZE`], one with an
+/// escape character, one of a language which is not known, and one
+/// which the highlighter does not give back as it is.
 pub fn highlight_file(h: &dyn Highlighter, file: &str, content: &str) -> Option<String> {
-    if is_markdown(file) || content.is_empty() || content.len() > MAX_SIZE {
+    if content.is_empty() || content.len() > MAX_SIZE {
         return None;
     }
+    if is_markdown(file) {
+        return markdown(h, content);
+    }
     let lang = file_language(h, file, content)?;
-    let (text, crlf) = prepare(content)?;
-    let out = h.highlight(&lang, &text)?;
-    accept(&out, &text, crlf).map(|c| no_background(&c))
+    color(h, &lang, content)
 }
 
 /// Whether the background of `TERM_BGCOLOR` is dark: the L of Lab
@@ -495,4 +505,301 @@ pub fn highlighter(
         )),
         _ => Err(CliError::new(format!("{name}: no such highlighter"), 2)),
     }
+}
+
+/// A text in colors of a language, without the colors of the
+/// background; none when it is not colored
+fn color(h: &dyn Highlighter, lang: &str, text: &str) -> Option<String> {
+    let (text, crlf) = prepare(text)?;
+    let out = h.highlight(lang, &text)?;
+    accept(&out, &text, crlf).map(|c| no_background(&c))
+}
+
+/// The lines of a text: where each begins, and where it ends before
+/// its newline
+fn lines_from(text: &str, from: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let mut at = Some(from);
+    std::iter::from_fn(move || {
+        let start = at?;
+        let end = text[start..].find('\n').map(|i| start + i);
+        at = end.map(|e| e + 1);
+        Some((start, end.unwrap_or(text.len())))
+    })
+}
+
+/// The mark of a fence at the top of a line, after up to three spaces:
+/// where it begins, its character, and its length (three or more)
+fn fence_mark(line: &str) -> Option<(usize, u8, usize)> {
+    let indent = line.bytes().take_while(|b| *b == b' ').count();
+    let c = *line.as_bytes().get(indent)?;
+    if indent > 3 || !(c == b'`' || c == b'~') {
+        return None;
+    }
+    let run = line[indent..].bytes().take_while(|b| *b == c).count();
+    (run >= 3).then_some((indent, c, run))
+}
+
+/// A fenced code block of Markdown, by the byte offsets in the text
+struct Fence {
+    start: usize,
+    code: std::ops::Range<usize>,
+    end: usize,
+    info: String,
+}
+
+/// The first fenced code block from a line at or after `from`: the
+/// closing fence is of the same character as the opening one, and at
+/// least as long (CommonMark).  A fence which is not closed is not a
+/// block, but a shorter one of its marks can be, as the regex of
+/// Text::ANSI::Highlight takes it.
+fn find_fence(text: &str, from: usize) -> Option<Fence> {
+    let first = if from == 0 || text.as_bytes()[from - 1] == b'\n' {
+        from
+    } else {
+        text[from..].find('\n').map(|i| from + i + 1)?
+    };
+    for (start, eol) in lines_from(text, first) {
+        if eol == text.len() {
+            // the opening fence needs its newline
+            return None;
+        }
+        let Some((indent, c, run)) = fence_mark(&text[start..eol]) else {
+            continue;
+        };
+        let code_start = eol + 1;
+        for len in (3..=run).rev() {
+            let closing = lines_from(text, code_start).find(|&(s, e)| {
+                fence_mark(&text[s..e]).is_some_and(|(_, cc, r)| cc == c && r >= len) && {
+                    let line = &text[s..e];
+                    let rest = line.trim_start_matches(' ').trim_start_matches(c as char);
+                    rest.bytes().all(|b| b == b' ' || b == b'\t')
+                }
+            });
+            if let Some((s, e)) = closing {
+                return Some(Fence {
+                    start,
+                    code: code_start..s,
+                    end: e,
+                    info: text[start + indent + len..eol].to_string(),
+                });
+            }
+        }
+    }
+    None
+}
+
+/// Whether a line of the text begins a fence (not a block of code
+/// with it)
+fn has_fence(text: &str) -> bool {
+    text.split('\n').any(|l| fence_mark(l).is_some())
+}
+
+/// Front matter at the top of the text which is not closed: `---` and
+/// no line of `---` or `...` after it
+fn open_front_matter(text: &str) -> bool {
+    let Some((first, rest)) = text.split_once('\n') else {
+        return false;
+    };
+    let is_end = |l: &str, marks: &[&str]| {
+        marks.iter().any(|m| {
+            l.strip_prefix(m)
+                .is_some_and(|r| r.bytes().all(|b| b == b' ' || b == b'\t'))
+        })
+    };
+    is_end(first, &["---"]) && !rest.split('\n').any(|l| is_end(l, &["---", "..."]))
+}
+
+/// The name of the language of a fence: its first word, or the first
+/// class in braces as in ```` ```{.perl .numberLines} ````
+fn fence_language(info: &str) -> &str {
+    let s = info.trim_start_matches([' ', '\t']);
+    let s = s
+        .strip_prefix('{')
+        .map(|r| r.trim_start_matches([' ', '\t']))
+        .and_then(|r| r.strip_prefix('.'))
+        .unwrap_or(s);
+    let len = s
+        .find(|c: char| !(c.is_ascii_alphanumeric() || "_+#.-".contains(c)))
+        .unwrap_or(s.len());
+    &s[..len]
+}
+
+/// The code of a fence in colors, by the language of the fence; Markdown
+/// in a fence is colored as Markdown, and a block which has a module
+/// for its name by the parts of it
+fn fence_code(h: &dyn Highlighter, info: &str, code: &str) -> Option<String> {
+    let name = fence_language(info);
+    if ["markdown", "md", "mkd"].contains(&name.to_lowercase().as_str()) {
+        return markdown(h, code);
+    }
+    let mut colored = false;
+    let mut out = String::with_capacity(code.len() * 2);
+    for (lang, text) in block_parts(info, code) {
+        let c = lang
+            .and_then(|l| language(h, l))
+            .and_then(|l| color(h, &l, text));
+        colored |= c.is_some();
+        out.push_str(c.as_deref().unwrap_or(text));
+    }
+    colored.then_some(out)
+}
+
+/// A Markdown text in colors (`markdown` of Text::ANSI::Highlight): the
+/// code in the fences, each by the language of its fence, and the text
+/// around them as Markdown, when the highlighter knows Markdown.  The
+/// lines of the fences are as they are.  The text around the code is
+/// given in pieces which have no fence in them; a piece which has one,
+/// one which is not closed, is left as it is, and so is front matter at
+/// the top which is not closed.  None when nothing is colored.
+pub fn markdown(h: &dyn Highlighter, text: &str) -> Option<String> {
+    // the fences are found in a text of LF; CR comes back at the end,
+    // when every line has it
+    let crlf = text.contains("\r\n") && !text.replace("\r\n", "").contains('\n');
+    let text = if crlf {
+        text.replace("\r\n", "\n")
+    } else {
+        text.to_string()
+    };
+    let mut out = String::with_capacity(text.len() * 2);
+    let mut colored = false;
+    let mut put = |piece: &str, color: Option<String>| {
+        colored |= color.is_some();
+        out.push_str(color.as_deref().unwrap_or(piece));
+    };
+    let prose = |piece: &str, first: bool| {
+        (h.markdown() && !has_fence(piece) && !(first && open_front_matter(piece)))
+            .then(|| color(h, "markdown", piece))
+            .flatten()
+    };
+    let mut pos = 0;
+    while let Some(f) = find_fence(&text, pos) {
+        let piece = &text[pos..f.start];
+        put(piece, prose(piece, pos == 0));
+        put(&text[f.start..f.code.start], None);
+        let code = &text[f.code.clone()];
+        put(code, fence_code(h, &f.info, code));
+        put(&text[f.code.end..f.end], None);
+        pos = f.end;
+    }
+    let piece = &text[pos..];
+    put(piece, prose(piece, pos == 0));
+    colored.then(|| if crlf { out.replace('\n', "\r\n") } else { out })
+}
+
+/// The parts of the text of a block, by the line of its fence: the
+/// language and the text of each, whose texts are that of the block
+/// when they are put together (`parts` of Text::ANSI::Highlight).  It
+/// is one part with the name of the fence for the language, when there
+/// is no module for a block of that name; the module here is that of
+/// pandoc-embedz.
+pub fn block_parts<'a>(info: &'a str, text: &'a str) -> Vec<(Option<&'a str>, &'a str)> {
+    let name = fence_language(info);
+    if name == "embedz" {
+        let parts = embedz_parts(info, text);
+        if parts.iter().map(|(_, t)| *t).collect::<String>() == text {
+            return parts;
+        }
+    }
+    vec![(Some(name), text)]
+}
+
+/// The names of the attributes of a fence: the words before `=`
+fn attributes(info: &str) -> Vec<&str> {
+    let word = |c: char| c.is_ascii_alphanumeric() || "_.-".contains(c);
+    info.match_indices('=')
+        .filter_map(|(i, _)| {
+            let start = info[..i].rfind(|c: char| !word(c)).map_or(0, |j| j + 1);
+            (start < i).then(|| &info[start..i])
+        })
+        .collect()
+}
+
+/// The word after `format=` in the attributes, or `format:` in YAML
+fn format_after<'a>(s: &'a str, key: &str) -> Option<&'a str> {
+    let w = s.strip_prefix(key)?.trim_start_matches([' ', '\t']);
+    let w = w.strip_prefix(['"', '\'']).unwrap_or(w);
+    let len = w
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(w.len());
+    (len > 0).then(|| &w[..len])
+}
+
+/// The language of the data of embedz by its format: CSV has none, as
+/// its colors, one for each column, mean nothing in the data
+fn embedz_data(format: Option<&str>) -> Option<&'static str> {
+    match format?.to_lowercase().as_str() {
+        "json" => Some("json"),
+        "yaml" => Some("yaml"),
+        "toml" => Some("toml"),
+        _ => None,
+    }
+}
+
+/// The parts of a block of pandoc-embedz (Text::ANSI::Highlight::Block::
+/// embedz): `---`, YAML, `---`, the template of Jinja2, `---`, and the
+/// data.  A block without the line of `---` at the top is one part, and
+/// what it is depends on the attributes of the fence.
+fn embedz_parts<'a>(info: &'a str, text: &'a str) -> Vec<(Option<&'a str>, &'a str)> {
+    if text.is_empty() {
+        return vec![];
+    }
+    let attr = attributes(info);
+    let has = |n: &str| attr.contains(&n);
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.';
+    let mut format = info
+        .match_indices("format=")
+        .find(|(i, _)| !info[..*i].ends_with(word))
+        .and_then(|(i, _)| format_after(&info[i..], "format="));
+    let mut as_ = has("as") || has("template");
+    if !text.starts_with("---") {
+        let lang = if has("define") {
+            Some("jinja")
+        } else if as_ && has("data") {
+            Some("yaml")
+        } else if as_ {
+            embedz_data(format)
+        } else {
+            Some("jinja")
+        };
+        return vec![(lang, text)];
+    }
+    // the lines of --- and the sections between them: the third and the
+    // following are in the data
+    let mut lines = text.split_inclusive('\n');
+    let first = lines.next().unwrap_or("");
+    let is_sep = |l: &str| l.trim_end_matches('\n').trim_matches([' ', '\t']) == "---";
+    let mut section: Vec<std::ops::Range<usize>> =
+        std::iter::once(first.len()..first.len()).collect();
+    let mut at = first.len();
+    for l in lines {
+        if section.len() < 5 && is_sep(l) {
+            section.push(at..at + l.len());
+            section.push(at + l.len()..at + l.len());
+        } else {
+            section.last_mut().unwrap().end = at + l.len();
+        }
+        at += l.len();
+    }
+    let s = |i: usize| section.get(i).map(|r| &text[r.clone()]);
+    let yaml = s(0).unwrap_or("");
+    for l in yaml.split('\n') {
+        if format.is_none() {
+            format = format_after(l, "format:");
+        }
+        as_ |= l.starts_with("as:") || l.starts_with("template:");
+    }
+    let middle = if as_ && s(3).is_none() {
+        embedz_data(format)
+    } else {
+        Some("jinja")
+    };
+    let mut parts = vec![(None, first), (Some("yaml"), yaml)];
+    if let (Some(sep), Some(t)) = (s(1), s(2)) {
+        parts.extend([(None, sep), (middle, t)]);
+    }
+    if let (Some(sep), Some(d)) = (s(3), s(4)) {
+        parts.extend([(None, sep), (embedz_data(format), d)]);
+    }
+    parts.retain(|(_, t)| !t.is_empty());
+    parts
 }
