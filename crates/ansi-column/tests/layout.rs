@@ -247,3 +247,20 @@ fn parallel_groups() {
     assert_eq!((l.groups[0].total_pages, l.groups[0].total_panes), (2, 3));
     assert_eq!(l.groups[0].height, None);
 }
+
+#[test]
+fn many_blank_lines_in_linear_time() {
+    // the blank lines at the top of the panes are removed at once
+    let s = doc_settings(80, 1, 23);
+    let text = format!("x\n{}y\n", "\n".repeat(200_000));
+    let start = std::time::Instant::now();
+    let l = layout(vec![Document::new("a", &text, true)], &s).unwrap();
+    let got: Vec<&str> = l.groups[0].columns[0]
+        .lines
+        .iter()
+        .map(|l| l.trim_end())
+        .filter(|l| !l.is_empty())
+        .collect();
+    assert_eq!(got, ["x", "y"]);
+    assert!(start.elapsed().as_secs_f64() < 3.0, "{:?}", start.elapsed());
+}

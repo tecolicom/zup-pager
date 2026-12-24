@@ -241,3 +241,34 @@ fn pager_env() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn interrupt_while_paging() {
+    // ^C goes to the pager (less stops a search by it): nup2 waits for it
+    let dir = std::env::temp_dir().join(format!("nup2-int-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("out");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nup2"))
+        .arg(format!("--pager=sleep 1; cat >{}", out.display()))
+        .arg("en.txt")
+        .current_dir(input_dir())
+        .env("ANSI_RS_NO_TTY", "1")
+        .env("GETOPTEX_NO_USER_SETTINGS", "1")
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let kill = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(kill.success());
+    let status = child.wait().unwrap();
+    assert_eq!(status.code(), Some(0), "{status:?}");
+    assert!(
+        std::fs::read_to_string(&out)
+            .unwrap()
+            .contains("DESCRIPTION")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -169,34 +169,46 @@ fn contents(doc: &mut Document, span: usize, s: &Settings) -> Result<(), ColumnE
     Ok(())
 }
 
-/// The line before the bottom of a pane is the first of a paragraph
-/// which goes on in the next pane
-fn isolated(dp: &[String], bottom: usize, s: &Settings) -> bool {
-    !s.isolation
-        && bottom >= 2
-        && bottom < dp.len()
-        && is_blank(&dp[bottom - 2])
-        && !is_blank(&dp[bottom - 1])
-        && !is_blank(&dp[bottom])
-}
-
-/// Move the lines of a part among the panes (Perl's space_layout)
+/// Move the lines of a part among the panes (Perl's space_layout): a
+/// line before the bottom of a pane which is the first of a paragraph
+/// going on in the next pane is moved there, and the blank lines at the
+/// top of a pane are removed.  The lines are copied once, in order, so
+/// that the time is in proportion to their number.
 fn space_layout(dp: &mut Vec<String>, height: usize, s: &Settings) {
+    if height == 0 {
+        return;
+    }
+    let mut rest = std::mem::take(dp).into_iter().peekable();
+    let mut out: Vec<String> = Vec::with_capacity(rest.len());
     let mut page = 0;
-    while page * height < dp.len() {
+    loop {
         let top = page * height;
-        let mut moved = false;
-        if height >= 4 && top > 2 && isolated(dp, top, s) {
-            dp.insert(top - 1, String::new());
-            moved = true;
-        }
-        if !moved && !s.white_space {
-            while top < dp.len() && is_blank(&dp[top]) {
-                dp.remove(top);
+        while out.len() < top {
+            match rest.next() {
+                Some(line) => out.push(line),
+                None => break,
             }
+        }
+        // the top of the page is the next line, if there is one
+        let Some(next) = rest.peek() else { break };
+        if out.len() < top {
+            break;
+        }
+        let isolated = !s.isolation
+            && height >= 4
+            && top > 2
+            && is_blank(&out[top - 2])
+            && !is_blank(&out[top - 1])
+            && !is_blank(next);
+        if isolated {
+            out.insert(top - 1, String::new());
+        } else if !s.white_space {
+            while rest.next_if(|l| is_blank(l)).is_some() {}
         }
         page += 1;
     }
+    out.extend(rest);
+    *dp = out;
 }
 
 fn fill(dp: &mut Vec<String>, len: usize, s: &str) {

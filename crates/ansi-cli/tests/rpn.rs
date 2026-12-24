@@ -31,4 +31,9 @@ fn invalid() {
     assert_eq!(rpn_calc(1.0, "2,-", 80.0, 24.0), None);
     assert_eq!(rpn_calc(1.0, "0,/", 80.0, 24.0), None);
     assert_eq!(rpn_calc(1.0, "SIN", 80.0, 24.0), None);
+    // i64::MIN % -1, without a panic
+    assert_eq!(
+        rpn_calc(0.0, "POP,0,99999999999999999999,-,0,1,-,%", 80.0, 24.0),
+        Some(0.0)
+    );
 }

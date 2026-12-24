@@ -49,7 +49,8 @@ fn modulo(a: f64, b: f64) -> Option<f64> {
     if b == 0 {
         return None;
     }
-    let r = a % b;
+    // i64::MIN % -1 is 0, not an overflow
+    let r = a.wrapping_rem(b);
     Some(if r != 0 && (r < 0) != (b < 0) {
         r + b
     } else {
