@@ -248,8 +248,13 @@ fn interrupt_while_paging() {
     let dir = std::env::temp_dir().join(format!("nup2-int-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join("out");
+    let started = dir.join("started");
     let mut child = Command::new(env!("CARGO_BIN_EXE_nup2"))
-        .arg(format!("--pager=sleep 1; cat >{}", out.display()))
+        .arg(format!(
+            "--pager=touch {}; sleep 1; cat >{}",
+            started.display(),
+            out.display()
+        ))
         .arg("en.txt")
         .current_dir(input_dir())
         .env("ANSI_RS_NO_TTY", "1")
@@ -257,7 +262,15 @@ fn interrupt_while_paging() {
         .stdin(Stdio::null())
         .spawn()
         .unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(400));
+    // after the pager starts, however busy the machine is
+    for _ in 0..500 {
+        if started.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(started.exists());
+    std::thread::sleep(std::time::Duration::from_millis(100));
     let kill = Command::new("kill")
         .args(["-INT", &child.id().to_string()])
         .status()
