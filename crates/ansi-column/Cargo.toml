@@ -1,0 +1,13 @@
+[package]
+name = "ansi-column"
+description = "Lay out text with ANSI sequences and wide characters in columns, with borders, pages and labels"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+serde_json.workspace = true
