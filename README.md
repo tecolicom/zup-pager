@@ -12,6 +12,21 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 | `bins/ac2` | ansicolumn 2.01 の段組のコマンド（表の形式などを除く） |
 | `bins/nup2` | nup 2.04 のファイル表示のコマンド |
 
+## 作り方
+
+```sh
+make                  # コマンドを作る（target/release/ に ansifold、ac2、nup2）
+make test             # テスト
+make check            # テスト、clippy、rustfmt --check
+make install          # ~/.cargo/bin に入れる（PREFIX=/usr/local などで変えられる）
+make uninstall        # make install で入れたものを消す
+make bench FILE=file  # Perl 版と速さと出力を比べる（bench.sh）
+make compare          # Perl 版と出力を並べて見る（compare.sh）
+make clean            # 作ったものを消す
+```
+
+`make install` は `cargo install --path` で、`$(PREFIX)/bin` に入れる。入れずに使うときは `target/release/nup2` のようにパスで呼ぶ。
+
 ## ライブラリ
 
 ```rust

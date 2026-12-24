@@ -1,0 +1,44 @@
+# Build, test and install the commands of ansi-rs.
+#
+#   make              build the commands (release)
+#   make test         run the tests
+#   make check        run the tests, clippy and rustfmt --check
+#   make install      install the commands into $(PREFIX)/bin
+#   make uninstall    remove them
+#   make bench FILE=x compare the speed with the Perl version
+#   make compare      compare the outputs with the Perl version
+#   make clean        remove the build
+
+CARGO  ?= cargo
+PREFIX ?= $(HOME)/.cargo
+BINS    = ansifold ac2 nup2
+
+.PHONY: all build test check install uninstall bench compare clean
+
+all: build
+
+build:
+	$(CARGO) build --release --workspace
+
+test:
+	$(CARGO) test --workspace
+
+check: test
+	$(CARGO) clippy --workspace --all-targets --all-features -- -D warnings
+	$(CARGO) fmt --all --check
+
+install:
+	for b in $(BINS); do $(CARGO) install --locked --path bins/$$b --root $(PREFIX) || exit; done
+
+uninstall:
+	for b in $(BINS); do $(CARGO) uninstall --root $(PREFIX) $$b || exit; done
+
+bench:
+	@test -n "$(FILE)" || { echo "usage: make bench FILE=file" >&2; exit 2; }
+	./bench.sh $(FILE)
+
+compare:
+	./compare.sh
+
+clean:
+	$(CARGO) clean
