@@ -33,6 +33,7 @@ name = "ansi-text"
 version = "0.1.0"
 dependencies = [
  "ansi-color",
+ "ansi-column",
  "proptest",
  "serde_json",
  "unicode-segmentation",

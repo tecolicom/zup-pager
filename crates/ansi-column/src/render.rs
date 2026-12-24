@@ -1,0 +1,404 @@
+//! Rendering the layout: the panes in rows, with the border and labels.
+
+use crate::border::Place;
+use crate::label::{Label, Labels};
+use crate::layout::{Group, Layout};
+use crate::settings::Settings;
+use ansi_color::Painter;
+use ansi_text::{FoldOptions, Width, display_width, replace_substr};
+
+/// Where a pane starts: the line `start` of the column `column`
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window {
+    pub column: usize,
+    pub start: usize,
+}
+
+fn paint(p: &Option<Painter>, text: &str) -> String {
+    match p {
+        Some(p) => p.paint(text),
+        None => text.to_string(),
+    }
+}
+
+/// What a label has besides the numbers of the pane and the page
+struct More<'a> {
+    panes: usize,
+    pages: usize,
+    left: &'a str,
+    right: &'a str,
+    up: &'a str,
+    down: &'a str,
+}
+
+/// The values of a label
+struct Values<'a> {
+    n: usize,
+    p: usize,
+    file: &'a str,
+    more: More<'a>,
+}
+
+fn basename(file: &str) -> &str {
+    let f = file.trim_end_matches('/');
+    match f.rfind('/') {
+        Some(i) => &f[i + 1..],
+        None if f.is_empty() && !file.is_empty() => "/",
+        None => f,
+    }
+}
+
+/// Expand `%n %p %f %F %N %P %L %R %U %D` and `%%`
+fn expand(format: &str, v: &Values, n: usize, p: usize) -> String {
+    let mut out = String::new();
+    let mut it = format.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        let m = &v.more;
+        match it.peek() {
+            Some('n') => out.push_str(&n.to_string()),
+            Some('p') => out.push_str(&p.to_string()),
+            Some('f') => out.push_str(basename(v.file)),
+            Some('F') => out.push_str(v.file),
+            Some('N') => out.push_str(&m.panes.to_string()),
+            Some('P') => out.push_str(&m.pages.to_string()),
+            Some('L') => out.push_str(m.left),
+            Some('R') => out.push_str(m.right),
+            Some('U') => out.push_str(m.up),
+            Some('D') => out.push_str(m.down),
+            Some('%') => out.push('%'),
+            _ => {
+                out.push('%');
+                continue;
+            }
+        }
+        it.next();
+    }
+    out
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Spot {
+    Left,
+    Center,
+    Right,
+}
+
+impl Settings {
+    fn width_of(&self, s: &str) -> usize {
+        display_width(s, self.fold.ambiguous, None)
+    }
+
+    fn border_get(&self, place: Place, row: usize) -> String {
+        self.border
+            .as_ref()
+            .map_or_else(String::new, |b| b.get(place, row))
+    }
+
+    /// Put the labels on a line of the border, between the columns `fs`
+    /// and `fe`; `ml` and `mr` are the margins `@0` reaches
+    #[allow(clippy::too_many_arguments)]
+    fn overlay(
+        &self,
+        mut line: String,
+        (fs, fe): (usize, usize),
+        (ml, mr): (usize, usize),
+        v: &Values,
+        labels: [&Option<Label>; 3],
+    ) -> String {
+        let (fs, fe, ml, mr) = (fs as isize, fe as isize, ml as isize, mr as isize);
+        let pos = |spot: Spot, offset: Option<usize>, lw: isize| match spot {
+            Spot::Left => fs - ml + offset.map_or(ml, |o| o as isize),
+            Spot::Right => fe + mr - offset.map_or(mr, |o| o as isize) - lw,
+            Spot::Center => fs + (fe - fs - lw) / 2,
+        };
+        let mut o = FoldOptions::new(Width::Unlimited);
+        o.ambiguous = self.fold.ambiguous;
+        for (spot, label) in [
+            (Spot::Left, labels[0]),
+            (Spot::Right, labels[2]),
+            (Spot::Center, labels[1]),
+        ] {
+            let Some(label) = label else { continue };
+            if label.format.is_empty() {
+                continue;
+            }
+            let text = expand(&label.format, v, v.n, v.p);
+            if label.marked && text.chars().all(char::is_whitespace) {
+                continue;
+            }
+            let lw = self.width_of(&text) as isize;
+            let mut at = pos(spot, label.offset, lw);
+            // a label in the middle grows to the left first
+            if spot == Spot::Center && label.format.contains('%') {
+                let narrow = self.width_of(&expand(&label.format, v, 1, 1)) as isize;
+                if lw > narrow {
+                    at = pos(spot, label.offset, narrow) - (lw - narrow + 1) / 2;
+                }
+            }
+            let colored = paint(&self.colors.border_label, &text);
+            if let Ok(Some(l)) = replace_substr(&line, at, Some(lw as usize), &colored, &o) {
+                line = l;
+            }
+        }
+        line
+    }
+}
+
+fn labels_at(l: &Labels, top: bool) -> [&Option<Label>; 3] {
+    if top {
+        [&l.nw, &l.n, &l.ne]
+    } else {
+        [&l.sw, &l.s, &l.se]
+    }
+}
+
+fn has_labels(l: &Labels, top: bool) -> bool {
+    labels_at(l, top).iter().any(|l| l.is_some())
+}
+
+/// A row of panes to be drawn
+struct Row<'a> {
+    panes: Vec<&'a [String]>,
+    spans: Vec<usize>,
+    names: Vec<&'a str>,
+    /// The page, from 1
+    page: usize,
+    total_pages: usize,
+    total_panes: usize,
+}
+
+impl Layout {
+    fn draw(&self, s: &Settings, row: &Row) -> Vec<String> {
+        let mut out = vec![];
+        let top = s.border_get(Place::Top, 0);
+        let bottom = s.border_get(Place::Bottom, 0);
+        let border = |place, pos| paint(&s.colors.border, &s.border_get(place, pos));
+        let n0 = (row.page - 1) * self.panes;
+        let npanes = row.panes.len();
+        let bw = |place| s.width_of(&s.border_get(place, 0));
+        let (bw_l, bw_c, bw_r) = (bw(Place::Left), bw(Place::Center), bw(Place::Right));
+        let more = |i: Option<usize>| {
+            let m = &s.marks;
+            More {
+                panes: row.total_panes,
+                pages: row.total_pages,
+                left: match i {
+                    None => "",
+                    Some(i) if i > 0 => &m.left,
+                    _ => &m.left_end,
+                },
+                right: match i {
+                    None => "",
+                    Some(i) if i + 1 < npanes => &m.right,
+                    _ => &m.right_end,
+                },
+                up: if row.page > 1 { &m.up } else { &m.up_end },
+                down: if row.page < row.total_pages {
+                    &m.down
+                } else {
+                    &m.down_end
+                },
+            }
+        };
+        let line_of = |side: &str, pos: usize, is_top: bool| {
+            let fill: Vec<String> = row.spans[..npanes.min(row.spans.len())]
+                .iter()
+                .map(|&w| paint(&s.colors.border, &side.repeat(w)))
+                .collect();
+            let mut line = [
+                border(Place::Left, pos),
+                fill.join(&border(Place::Center, pos)),
+                border(Place::Right, pos),
+            ]
+            .concat();
+            if has_labels(&s.labels, is_top) {
+                let mut fp = bw_l;
+                for i in 0..npanes {
+                    let v = Values {
+                        n: n0 + i + 1,
+                        p: row.page,
+                        file: row.names.get(i).copied().unwrap_or(""),
+                        more: more(Some(i)),
+                    };
+                    line = s.overlay(
+                        line,
+                        (fp, fp + self.span),
+                        (bw_l, bw_r),
+                        &v,
+                        labels_at(&s.labels, is_top),
+                    );
+                    fp += self.span + bw_c;
+                }
+            }
+            if has_labels(&s.page_labels, is_top) {
+                let w = s.width_of(&line);
+                let v = Values {
+                    n: n0 + 1,
+                    p: row.page,
+                    file: row.names.first().copied().unwrap_or(""),
+                    more: more(None),
+                };
+                line = s.overlay(
+                    line,
+                    (1, w.saturating_sub(1)),
+                    (1, 1),
+                    &v,
+                    labels_at(&s.page_labels, is_top),
+                );
+            }
+            line
+        };
+        if !top.is_empty() {
+            out.push(line_of(&top, 0, true));
+        }
+        let max = row.panes.iter().map(|p| p.len()).max().unwrap_or(0);
+        for i in 0..max {
+            let pos = if top.is_empty() && i == 0 {
+                0
+            } else if bottom.is_empty() && i + 1 == max {
+                2
+            } else {
+                1
+            };
+            let mut spans = row.spans.iter();
+            let panes: Vec<String> = row
+                .panes
+                .iter()
+                .filter_map(|p| {
+                    let line = p.get(i)?;
+                    let w = *spans.next().unwrap_or(&self.span);
+                    let pad = w.saturating_sub(s.width_of(line));
+                    Some(paint(&s.colors.text, &format!("{line}{}", " ".repeat(pad))))
+                })
+                .collect();
+            out.push(
+                [
+                    border(Place::Left, pos),
+                    panes.join(&border(Place::Center, pos)),
+                    border(Place::Right, pos),
+                ]
+                .concat(),
+            );
+        }
+        if !bottom.is_empty() {
+            out.push(line_of(&bottom, 2, false));
+        }
+        out
+    }
+
+    fn page_row<'a>(&self, g: &'a Group, windows: &[Window], page: usize) -> Row<'a> {
+        let mut row = Row {
+            panes: vec![],
+            spans: vec![],
+            names: vec![],
+            page,
+            total_pages: g.total_pages,
+            total_panes: g.total_panes,
+        };
+        for w in windows {
+            let Some(c) = g.columns.get(w.column) else {
+                continue;
+            };
+            let end = g
+                .height
+                .map_or(c.lines.len(), |h| (w.start + h).min(c.lines.len()));
+            let lines = c.lines.get(w.start..end).unwrap_or(&[]);
+            if lines.is_empty() {
+                continue;
+            }
+            row.panes.push(lines);
+            row.spans
+                .push(g.spans.get(w.column).copied().unwrap_or(self.span));
+            row.names.push(&c.name);
+        }
+        row
+    }
+
+    /// Draw the windows of the group as one screen: the pane `i` shows
+    /// the lines of `windows[i]`, the height of the group from its start
+    /// (all the rest with no height).  `page` is the page of the labels,
+    /// from 1.  The lines have no newline.
+    pub fn render_page(
+        &self,
+        s: &Settings,
+        group: usize,
+        windows: &[Window],
+        page: usize,
+    ) -> Vec<String> {
+        let Some(g) = self.groups.get(group) else {
+            return vec![];
+        };
+        self.draw(s, &self.page_row(g, windows, page.max(1)))
+    }
+
+    /// All the output of ansicolumn: the pages of each file, or the files
+    /// side by side with the names above them; a newline after each line
+    pub fn render_all(&self, s: &Settings) -> String {
+        let mut out = String::new();
+        let mut push = |lines: Vec<String>| {
+            for l in lines {
+                out.push_str(&l);
+                out.push('\n');
+            }
+        };
+        let bw_c = s.border_width(Place::Center);
+        for (gi, g) in self.groups.iter().enumerate() {
+            match g.height {
+                Some(h) => {
+                    let len = g.columns.first().map_or(0, |c| c.lines.len());
+                    let pages = len.div_ceil(self.panes * h.max(1));
+                    for p in 0..pages {
+                        let windows: Vec<Window> = (0..self.panes)
+                            .map(|i| Window {
+                                column: 0,
+                                start: (p * self.panes + i) * h,
+                            })
+                            .collect();
+                        push(self.render_page(s, gi, &windows, p + 1));
+                    }
+                }
+                None => {
+                    if s.filename {
+                        let mut header = String::new();
+                        let last = g.columns.len().saturating_sub(1);
+                        for (i, c) in g.columns.iter().enumerate() {
+                            let name = s.filename_format.replace("%s", &c.name).replace("%%", "%");
+                            if i < last {
+                                header.push_str(&fit(&name, g.spans[i] + bw_c, s));
+                            } else {
+                                header.push_str(&name);
+                            }
+                        }
+                        push(vec![header]);
+                    }
+                    let windows: Vec<Window> = (0..g.columns.len())
+                        .map(|i| Window {
+                            column: i,
+                            start: 0,
+                        })
+                        .collect();
+                    push(self.render_page(s, gi, &windows, gi + 1));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The text cut or padded to the width (`%-W.Ws`)
+fn fit(text: &str, width: usize, s: &Settings) -> String {
+    let mut o = FoldOptions::new(Width::Columns(width.max(1)));
+    o.ambiguous = s.fold.ambiguous;
+    let mut t = if width == 0 {
+        String::new()
+    } else {
+        ansi_text::Folder::new(o).map_or_else(|_| text.to_string(), |f| f.fold(text).text)
+    };
+    let pad = width.saturating_sub(s.width_of(&t));
+    t.push_str(&" ".repeat(pad));
+    t
+}

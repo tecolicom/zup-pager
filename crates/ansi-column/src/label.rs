@@ -69,3 +69,44 @@ impl Marks {
         Ok(())
     }
 }
+
+impl Labels {
+    /// The labels of `--label POS=FORMAT`: the positions are nw, n, ne,
+    /// sw, s and se in any case, and a later one wins.  `@N` at the end
+    /// of the format is the column from the edge.  An empty format is
+    /// no label.
+    pub fn parse(pairs: &[(String, String)]) -> Labels {
+        let mut l = Labels::default();
+        for (key, format) in pairs {
+            let slot = match key.to_ascii_lowercase().as_str() {
+                "nw" => &mut l.nw,
+                "n" => &mut l.n,
+                "ne" => &mut l.ne,
+                "sw" => &mut l.sw,
+                "s" => &mut l.s,
+                "se" => &mut l.se,
+                _ => continue,
+            };
+            if format.is_empty() {
+                *slot = None;
+                continue;
+            }
+            let mut format = format.as_str();
+            let mut offset = None;
+            if let Some(at) = format.rfind('@') {
+                let digits = &format[at + 1..];
+                if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                    offset = digits.parse().ok();
+                    format = &format[..at];
+                }
+            }
+            let marked = ["%L", "%R", "%U", "%D"].iter().any(|m| format.contains(m));
+            *slot = Some(Label {
+                offset,
+                format: format.to_string(),
+                marked,
+            });
+        }
+        l
+    }
+}

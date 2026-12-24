@@ -6,6 +6,7 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 |---|---|
 | `crates/ansi-text` | 折り返し、表示幅、切り出し、行の連結 |
 | `crates/ansi-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
+| `crates/ansi-column` | ansicolumn 2.01 の段組、枠、ページ、ラベル |
 | `bins/ansifold` | 折り返しのコマンド |
 
 ## ライブラリ
@@ -53,6 +54,33 @@ assert_eq!(painter.paint("a\nb"), "\x1b[1;31ma\x1b[m\n\x1b[1;31mb\x1b[m");
 - 色空間と修飾子の計算は Graphics::ColorObject の式を移したもの。Concise の記録とは、24bit で各成分の差が 1 以内、256 色では同じ番号になる。
 - feature `anstyle` で `to_anstyle` が使える。anstyle の型で表せない指定（`E`、制御列、`~` の効果など）は `None` になる。
 - Perl 版との違いは、親リポジトリの `.superpowers/specs/2026-12-23-stage2-nup-design.md` の §9 にある。
+
+## ansi-column
+
+ansicolumn の段組（文書モード、枠、ページ、ラベル、並列表示）を描く。割り付け（`layout`）と描画（`render_all`、`render_page`）の 2 段に分かれる。
+
+```rust
+use ansi_column::{Border, Document, Fillup, LineStyle, Settings, layout};
+
+let s = Settings {
+    width: 30,
+    panes: Some(2),
+    widen: true,
+    height: 4,
+    border: Some(Border::parse("box")?),
+    fillup: Fillup::Pane,
+    linestyle: LineStyle::Wrap,
+    ..Settings::default()
+};
+let doc = Document::new("a.txt", "one\ntwo\nthree\n", true);
+let out = layout(vec![doc], &s)?.render_all(&s);
+assert_eq!(out.lines().nth(1), Some("│ one         ││ three       │"));
+# Ok::<(), ansi_column::ColumnError>(())
+```
+
+- 設定は `Settings` の値で渡す。ansicolumn の `-D` や `-P` は、それが決める値（`height`、`linestyle` など）にして渡す。端末、環境変数、標準入出力には触らない。
+- 枠のスタイルは ansicolumn の `Border.pm` から生成した 75 種。`STYLE:DRAW:BLANK` と `+` の合成も読む。
+- `render_page` は段ごとに表示の開始位置（`Window`）を受ける。段を別々にスクロールするページャのため。
 
 ## ansifold
 
