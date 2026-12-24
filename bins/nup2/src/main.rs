@@ -110,7 +110,7 @@ fn run() -> Result<u8, CliError> {
     }
     let (size, source) = term::term_size_source(env);
     let skylighting = is_command("skylighting");
-    let plan = geometry::plan(&o, size, source, &env, skylighting)?;
+    let plan = geometry::plan(&o, size, source, &env, skylighting, pager::less_features)?;
     if o.debug > 0 {
         for a in &args {
             eprintln!("args: '{a}'");
@@ -168,7 +168,8 @@ fn run() -> Result<u8, CliError> {
     if let Some(file) = &o.output {
         std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
     } else if let Some(p) = &plan.pager {
-        pager::page(p, &text).map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
+        pager::page(p, &text, plan.lesskey.as_deref())
+            .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
     } else {
         print(&text)?;
     }

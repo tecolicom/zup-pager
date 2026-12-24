@@ -39,9 +39,21 @@ impl Drop for IgnoreInterrupt {
 }
 
 /// Give the text to the pager, run by `sh -c`, and wait for it
-pub fn page(command: &str, text: &str) -> io::Result<()> {
+/// with the keys for less after those of the user in LESSKEY_CONTENT
+pub fn page(command: &str, text: &str, lesskey: Option<&str>) -> io::Result<()> {
     let mut cmd = Command::new("sh");
     cmd.arg("-c").arg(command).stdin(Stdio::piped());
+    if let Some(keys) = lesskey {
+        let user = std::env::var("LESSKEY_CONTENT").unwrap_or_default();
+        cmd.env(
+            "LESSKEY_CONTENT",
+            if user.is_empty() {
+                keys.to_string()
+            } else {
+                format!("{user}\n#command\n{keys}")
+            },
+        );
+    }
     for (k, v) in LESS_ENV {
         if std::env::var_os(k).is_none() {
             cmd.env(k, v);
@@ -59,4 +71,39 @@ pub fn page(command: &str, text: &str) -> io::Result<()> {
     drop(stdin);
     child.wait()?;
     Ok(())
+}
+
+/// The version of less, and whether it takes --align-shift and
+/// --align-record, by its --version with them; 0 and false when it does
+/// not run
+pub fn less_features(less: &str) -> (u32, bool, bool) {
+    let Ok(out) = Command::new(less)
+        .args(["--align-shift", "--align-record=-1", "--version"])
+        .stdin(Stdio::null())
+        .output()
+    else {
+        return (0, false, false);
+    };
+    let text =
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    let version = text.lines().find_map(|l| {
+        let digits: String = l
+            .strip_prefix("less ")?
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        digits.parse::<u32>().ok()
+    });
+    let Some(version) = version else {
+        return (0, false, false);
+    };
+    // "There is no --align-shift option"
+    let has = |name: &str| {
+        !text.lines().any(|l| {
+            l.split_once("There is no ").is_some_and(|(_, r)| {
+                r.trim_start_matches('-').starts_with(name) && r.contains(" option")
+            })
+        })
+    };
+    (version, has("align-shift"), has("align-record"))
 }

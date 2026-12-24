@@ -272,3 +272,118 @@ fn interrupt_while_paging() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// What nup2 gives to less: a less in PATH which writes its arguments
+/// and LESSKEY_CONTENT, and answers --version as less 716 (or an old
+/// one without --align-shift and --align-record, with FAKE_LESS_OLD)
+fn to_less(args: &[&str], env: &[(&str, &str)]) -> (String, String) {
+    let dir = std::env::temp_dir().join(format!(
+        "nup2-less-{}-{}",
+        std::process::id(),
+        args.join("_").replace('/', "")
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let less = dir.join("less");
+    std::fs::write(
+        &less,
+        r#"#!/bin/sh
+case "$*" in
+*--version*)
+    echo "less 716 (POSIX regular expressions)"
+    if [ -n "${FAKE_LESS_OLD:-}" ]; then
+        echo "There is no --align-shift option"
+        echo "There is no --align-record option"
+    fi
+    exit 0 ;;
+esac
+printf '%s\n' "$*" > "$FAKE_LESS_OUT.args"
+printf '%s' "${LESSKEY_CONTENT:-}" > "$FAKE_LESS_OUT.keys"
+cat > /dev/null
+"#,
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&less, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = dir.join("out");
+    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let mut e = vec![
+        ("PATH", path.as_str()),
+        ("FAKE_LESS_OUT", out.to_str().unwrap()),
+    ];
+    e.extend(env);
+    let o = nup2_with(args, (170, 24), &e, None);
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let read =
+        |ext: &str| std::fs::read_to_string(format!("{}.{ext}", out.display())).unwrap_or_default();
+    let got = (read("args").trim_end().to_string(), read("keys"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    got
+}
+
+// the keys and the options of less, as nup (App::optex::up) gives them
+const PAGE_KEYS: &str = r"j forw-screen;k back-screen;\kd forw-screen;\ku back-screen;d forw-screen;u back-screen;^D forw-screen;^U back-screen;\r forw-screen;\n forw-screen;J goto-end;K goto-line";
+const LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G noaction 2L;< no-scroll;> noaction 2L;\  noaction 2\e);f noaction 2\e);b noaction 2\e(;j noaction 2\e);k noaction 2\e(;\kd noaction 2\e);\ku noaction 2\e(;d noaction 2\e);u noaction 2\e(;^D noaction 2\e);^U noaction 2\e(;\r noaction 2\e);\n noaction 2\e);J noaction 2L;K no-scroll";
+const SIDE_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;< no-scroll;> end-scroll";
+const OLD_LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G end-scroll;< no-scroll;> end-scroll;\  noaction \e)\e);f noaction \e)\e);b noaction \e(\e(;j noaction \e)\e);k noaction \e(\e(;\kd noaction \e)\e);\ku noaction \e(\e(;d noaction \e)\e);u noaction \e(\e(;^D noaction \e)\e);^U noaction \e(\e(;\r noaction \e)\e);\n noaction \e)\e);J end-scroll;K no-scroll";
+
+#[test]
+fn less_keys_and_options() {
+    let to = |args: &[&str], env: &[(&str, &str)]| to_less(args, env);
+    assert_eq!(
+        to(&["en.txt"], &[]),
+        ("-F +Gg --align-record=-1".into(), PAGE_KEYS.into())
+    );
+    assert_eq!(
+        to(&["-L", "en.txt"], &[]),
+        (
+            "-F --align-record=-1 -S --shift=85 --rscroll=- --align-shift".into(),
+            LATERAL_KEYS.into()
+        )
+    );
+    assert_eq!(
+        to(&["-L", "en.txt", "yamanashi.txt"], &[]),
+        (
+            "-F -S --shift=85 --rscroll=- --align-shift".into(),
+            SIDE_KEYS.into()
+        )
+    );
+    assert_eq!(
+        to(&["-L", "en.txt"], &[("FAKE_LESS_OLD", "1")]),
+        (
+            "-F -S --shift=85 --rscroll=-".into(),
+            OLD_LATERAL_KEYS.into()
+        )
+    );
+    assert_eq!(
+        to(&["en.txt"], &[("FAKE_LESS_OLD", "1")]),
+        ("-F +Gg".into(), PAGE_KEYS.into())
+    );
+    // no pages: no keys
+    assert_eq!(to(&["-F", "en.txt"], &[]), ("-F +Gg".into(), String::new()));
+    assert_eq!(
+        to(&["en.txt", "yamanashi.txt"], &[]),
+        ("-F +Gg".into(), String::new())
+    );
+    // the keys of the user come first
+    assert_eq!(
+        to(&["en.txt"], &[("LESSKEY_CONTENT", "x y")]).1,
+        format!("x y\n#command\n{PAGE_KEYS}")
+    );
+    // NUP_LESSKEY: the keys of -L, and no keys of the pages
+    assert_eq!(
+        to(&["en.txt"], &[("NUP_LESSKEY", "z")]),
+        ("-F +Gg --align-record=-1".into(), String::new())
+    );
+    assert_eq!(to(&["-L", "en.txt"], &[("NUP_LESSKEY", "z")]).1, "z");
+    // --align-record of the user is kept
+    assert_eq!(to(&["en.txt"], &[("LESS", "--align-record=2")]).0, "-F +Gg");
+    assert_eq!(
+        to(&["en.txt"], &[("NUP_PAGER", "less -X")]).0,
+        "-X --align-record=-1"
+    );
+}

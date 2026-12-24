@@ -120,7 +120,7 @@ ansicolumn と同じく、`~/.config/ansicolumn/ansicolumnrc`（なければ `~/
 
 ## nup2
 
-nup のファイル表示を行う。段数を端末の幅から決め、ページャ（デフォルトは `less -F +Gg`）に渡す。
+nup のファイル表示を行う。段数を端末の幅から決め、ページャ（デフォルトは `less -F +Gg`）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` では横の移動）を足す。`NUP_LESSKEY` も同じに使う。
 
 ```sh
 cargo run --release -p nup2 -- file ...

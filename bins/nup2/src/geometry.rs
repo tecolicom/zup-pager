@@ -8,6 +8,16 @@ use ansi_cli::term::Source;
 /// The panes of the width of a page in one row, with `-L`
 const LATERAL_PANES: usize = 10000;
 
+/// The keys of less for the pages, as App::optex::up has them
+const PAGE_KEYS: &str = concat!(
+    "j forw-screen;k back-screen;",
+    r"\kd forw-screen;\ku back-screen;",
+    "d forw-screen;u back-screen;",
+    "^D forw-screen;^U back-screen;",
+    r"\r forw-screen;\n forw-screen;",
+    "J goto-end;K goto-line",
+);
+
 /// What is decided
 #[derive(Clone, Debug)]
 pub struct Plan {
@@ -15,6 +25,8 @@ pub struct Plan {
     pub ac_args: Vec<String>,
     /// The pager, or none
     pub pager: Option<String>,
+    /// The keys of less, for LESSKEY_CONTENT
+    pub lesskey: Option<String>,
     /// The lines of `-d`
     pub debug: Vec<String>,
 }
@@ -38,6 +50,7 @@ pub fn plan(
     source: Source,
     get_env: &impl Fn(&str) -> Option<String>,
     highlight: bool,
+    less_features: impl Fn(&str) -> (u32, bool, bool),
 ) -> Result<Plan, CliError> {
     let mut debug = vec![];
     let mut pass = o.pass.clone();
@@ -144,17 +157,79 @@ pub fn plan(
         },
         u8::from(lateral),
     ));
-    let is_less = pager
-        .split_whitespace()
-        .next()
-        .is_some_and(|c| c == "less" || c.ends_with("/less"));
-    if lateral && is_less {
+    // less, by the name of the command, and what it can do: only when
+    // it pages, or scrolls sideways
+    let less = (!o.no_pager && o.output.is_none())
+        .then(|| pager.split_whitespace().next())
+        .flatten()
+        .filter(|c| *c == "less" || c.ends_with("/less"))
+        .map(String::from);
+    let (version, align_shift, align_record) = match &less {
+        Some(l) if lateral || !no_page => less_features(l),
+        _ => (0, false, false),
+    };
+    let user_less = get_env("LESS").unwrap_or_default();
+    if align_record
+        && !no_page
+        && ![&pager, &user_less]
+            .iter()
+            .any(|s| s.contains("--align-record"))
+    {
+        pager.push_str(" --align-record=-1");
+    }
+    let mut lesskey = None;
+    if lateral && less.is_some() {
         pager = pager
             .split(' ')
             .filter(|w| *w != "+Gg")
             .collect::<Vec<_>>()
             .join(" ");
         pager.push_str(&format!(" -S --shift={lateral_width} --rscroll=-"));
+        if align_shift {
+            pager.push_str(" --align-shift");
+        }
+        let right = if version >= 710 {
+            "right-limit-scroll"
+        } else {
+            "right-scroll"
+        };
+        let n = (term.0 / lateral_width).max(1);
+        let (fwd, back) = if align_shift {
+            (format!("{n}\\e)"), format!("{n}\\e("))
+        } else {
+            ("\\e)".repeat(n), "\\e(".repeat(n))
+        };
+        let end = if align_shift {
+            format!("noaction {n}L")
+        } else {
+            "end-scroll".into()
+        };
+        let mut keys = vec![
+            format!("h left-scroll;l {right};, left-scroll;. {right}"),
+            format!("\\kl left-scroll;\\kr {right};\\e( left-scroll;\\e) {right}"),
+            "H no-scroll;L end-scroll".into(),
+        ];
+        if paginate {
+            keys.extend([
+                format!("g no-scroll;G {end};< no-scroll;> {end}"),
+                format!("\\  noaction {fwd};f noaction {fwd};b noaction {back}"),
+                format!("j noaction {fwd};k noaction {back}"),
+                format!("\\kd noaction {fwd};\\ku noaction {back}"),
+                format!("d noaction {fwd};u noaction {back}"),
+                format!("^D noaction {fwd};^U noaction {back}"),
+                format!("\\r noaction {fwd};\\n noaction {fwd}"),
+                format!("J {end};K no-scroll"),
+            ]);
+        } else {
+            keys.push("< no-scroll;> end-scroll".into());
+        }
+        lesskey = Some(get_env("NUP_LESSKEY").unwrap_or_else(|| keys.join(";")));
+    } else if !lateral && !no_page && get_env("NUP_LESSKEY").is_none() && less.is_some() {
+        lesskey = Some(PAGE_KEYS.to_string());
+    }
+    let lesskey = lesskey.filter(|k| !k.is_empty());
+    if let Some(k) = &lesskey {
+        debug.push(format!("lesskey={k}"));
     }
     let mut ac_args = vec![];
     if highlight && let Some(name) = &o.highlight {
@@ -179,8 +254,14 @@ pub fn plan(
     ac_args.extend(pass);
     ac_args.extend(o.column_args.iter().cloned());
     let pager = (!o.no_pager && !pager.is_empty() && o.output.is_none()).then_some(pager);
-    debug.push(format!("pager={}", pager.as_deref().unwrap_or("-")));
+    debug.push(format!(
+        "pager={} less={version} align_shift={} align_record={}",
+        pager.as_deref().unwrap_or("-"),
+        u8::from(align_shift),
+        u8::from(align_record)
+    ));
     Ok(Plan {
+        lesskey,
         ac_args,
         pager,
         debug,
