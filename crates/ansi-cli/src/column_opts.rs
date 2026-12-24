@@ -469,7 +469,7 @@ fn colormap(params: &[String]) -> [String; 3] {
 }
 
 fn column_error(e: ColumnError) -> CliError {
-    CliError::new(e.to_string(), 2)
+    CliError::new(e.to_string(), 255)
 }
 
 impl ColumnOpts {

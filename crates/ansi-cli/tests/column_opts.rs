@@ -55,6 +55,7 @@ fn errors() {
     let (o, files) = opts(&["--bs=nosuch", "-B"]);
     let e = o.settings(files.len(), &Default::default()).unwrap_err();
     assert_eq!(e.message, "nosuch: Unknown style.");
+    assert_eq!(e.status, 255);
     let (o, _) = opts(&["--inset=x", "-B"]);
     assert_eq!(
         o.settings(1, &Default::default()).unwrap_err().message,

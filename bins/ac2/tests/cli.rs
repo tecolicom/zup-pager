@@ -1,0 +1,95 @@
+//! Tests of the command.
+
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
+
+fn ac2(args: &[&str], input: &[u8], env: &[(&str, &str)]) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ac2"));
+    cmd.args(args)
+        .env("ANSI_RS_NO_TTY", "1")
+        .env_remove("GETOPTEX_NO_USER_SETTINGS")
+        .env_remove("XDG_CONFIG_HOME")
+        .env("HOME", "/nonexistent")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd.spawn().unwrap();
+    let _ = child.stdin.take().unwrap().write_all(input);
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn invalid_utf8_and_crlf() {
+    let out = ac2(&["-w20"], b"a\xffb\r\nc\r\n", &[]);
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    // two short lines side by side, as ansicolumn does
+    assert_eq!(lines, ["a\u{fffd}b     c"]);
+    assert!(!text.contains('\r'));
+}
+
+#[test]
+fn unsupported_options() {
+    for opt in ["-t", "--fillrows", "--intact"] {
+        let out = ac2(&[opt], b"", &[]);
+        assert_eq!(out.status.code(), Some(2), "{opt}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("not supported"),
+            "{opt}"
+        );
+    }
+}
+
+#[test]
+fn reads_rc() {
+    let dir = std::env::temp_dir().join(format!("ac2-rc-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("ansicolumn")).unwrap();
+    std::fs::write(
+        dir.join("ansicolumn/ansicolumnrc"),
+        "option default --bs=round-box\n",
+    )
+    .unwrap();
+    let xdg = dir.to_str().unwrap();
+    let first = |o: Output| {
+        String::from_utf8(o.stdout)
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let with = first(ac2(&["-B", "-w20"], b"x\n", &[("XDG_CONFIG_HOME", xdg)]));
+    assert!(with.starts_with('╭'), "{with}");
+    let without = first(ac2(
+        &["-B", "-w20"],
+        b"x\n",
+        &[("XDG_CONFIG_HOME", xdg), ("GETOPTEX_NO_USER_SETTINGS", "1")],
+    ));
+    assert!(without.starts_with('┌'), "{without}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn files_and_errors() {
+    let out = ac2(
+        &["-w20", "--no-parallel", "/nonexistent/f", "-"],
+        b"x\n",
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).starts_with("ac2: /nonexistent/f: "));
+    assert_eq!(String::from_utf8(out.stdout).unwrap().trim_end(), "x");
+    let out = ac2(&["--version"], b"", &[]);
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "Version: 0.1.0\n");
+    let out = ac2(&["-h"], b"", &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .starts_with("ac2 [options]")
+    );
+}
