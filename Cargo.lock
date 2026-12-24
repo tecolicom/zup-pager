@@ -12,6 +12,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ansi-cli"
+version = "0.1.0"
+dependencies = [
+ "ansi-color",
+ "ansi-column",
+ "ansi-text",
+ "terminal_size",
+]
+
+[[package]]
 name = "ansi-color"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,14 @@
+[package]
+name = "ansi-cli"
+description = "The options of ansicolumn and nup, their rc files, and highlighting, for ac2 and nup2"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ansi-text.workspace = true
+ansi-color.workspace = true
+ansi-column = { path = "../ansi-column" }
+terminal_size.workspace = true
