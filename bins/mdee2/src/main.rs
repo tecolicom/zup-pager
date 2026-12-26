@@ -78,8 +78,13 @@ fn parse(args: Vec<String>) -> Result<Option<Opts>, CliError> {
                 Some((n, v)) => (n.to_string(), Some(v.to_string())),
                 None => (long.to_string(), None),
             },
-            None if a.len() > 2 => (a[1..2].to_string(), Some(a[2..].to_string())),
-            None => (a[1..].to_string(), None),
+            None => {
+                // the first character, and the rest as its value
+                let rest = &a[1..];
+                let n = rest.chars().next().map_or(0, char::len_utf8);
+                let value = (rest.len() > n).then(|| rest[n..].to_string());
+                (rest[..n].to_string(), value)
+            }
         };
         let mut value = |name: &str| -> Result<String, CliError> {
             match value.clone() {

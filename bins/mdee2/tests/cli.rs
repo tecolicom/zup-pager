@@ -85,4 +85,9 @@ fn unknown_option() {
     let out = mdee2(&["--image", "x.md"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("not supported"));
+    // a short option of a character which is not ASCII
+    for opt in ["-あ", "-wあ"] {
+        let out = mdee2(&[opt]);
+        assert_eq!(out.status.code(), Some(2), "{opt}");
+    }
 }
