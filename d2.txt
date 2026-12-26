@@ -1,4 +1,0 @@
-table カタカナ	日本語の文
-zzz [31mred[m	abcd world abc
-world	「括弧」 、。
-、。 abcdefghij [1mbold text[m 、。	[31mred[m

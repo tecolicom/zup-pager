@@ -1,4 +1,0 @@
-abcdef	a ab 日本
-ab	zzz [31mred[m 日本 日本
-「括弧」	、。 日本 abcdef [1mbold text[m
-hello abc	world

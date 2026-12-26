@@ -1,4 +1,0 @@
-abcdefghij 日本 zzz	abcdefghij abc world	zzz
-[1mbold text[m ab yy	world	「括弧」 abcdefghij abcd abc
-abcdefghij table	[1mbold text[m abc 、。	日本 [1mbold text[m
-ab 「括弧」 table	[1mbold text[m 、。 「括弧」 abcdef	abcd
