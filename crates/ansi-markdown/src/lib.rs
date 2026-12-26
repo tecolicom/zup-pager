@@ -6,6 +6,7 @@
 mod colormap;
 mod fold;
 mod inline;
+mod keep;
 mod parse;
 mod refill;
 mod render;
@@ -17,4 +18,4 @@ pub use colormap::{Colormap, HIDE, LABELS, Mode};
 pub use parse::{Block, BlockKind, Document, ParseOptions, Span};
 pub use render::{Highlight, NoHighlight, render};
 pub use role::Role;
-pub use settings::{Keep, Level, Omit, RefillMode, Settings, SettingsError, TableStyle};
+pub use settings::{Keep, KeepTable, Level, Omit, RefillMode, Settings, SettingsError, TableStyle};

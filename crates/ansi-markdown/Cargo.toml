@@ -12,3 +12,6 @@ comrak.workspace = true
 ansi-color.workspace = true
 ansi-column = { path = "../ansi-column" }
 ansi-text.workspace = true
+
+[dev-dependencies]
+fancy-regex.workspace = true

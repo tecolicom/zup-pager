@@ -22,5 +22,10 @@ fn main() {
         s.fold_width = w;
         s.table_width = w;
     }
+    if std::env::var_os("KEEP").is_some() {
+        s.keep.heading_with = 1;
+        s.keep.item_with = 1;
+        s.intact = "table".into();
+    }
     print!("{}", render(&doc, &s, level, &NoHighlight));
 }

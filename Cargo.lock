@@ -67,6 +67,7 @@ dependencies = [
  "ansi-column",
  "ansi-text",
  "comrak",
+ "fancy-regex",
 ]
 
 [[package]]

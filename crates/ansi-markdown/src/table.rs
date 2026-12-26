@@ -4,7 +4,7 @@
 use crate::inline::Inline;
 use crate::parse::{Block, Document};
 use crate::role::Role;
-use crate::settings::TableStyle;
+use crate::settings::{KeepTable, TableStyle};
 use ansi_column::table::{Align, TableOptions, format};
 use ansi_text::{Boundary, Linebreak, display_width, strip_sequences};
 use std::ops::Range;
@@ -147,6 +147,7 @@ pub(crate) fn format_table(inline: &Inline, cells: &Cells) -> String {
         cell_mark: s.table_cell_mark.clone(),
         wrap_mark: s.table_wrap_mark.clone(),
         head: 2,
+        group: s.is_intact("table") && s.keep.table != KeepTable::None,
         ..TableOptions::default()
     };
     opts.fold.boundary = Boundary::Word;
@@ -168,9 +169,7 @@ pub(crate) fn format_table(inline: &Inline, cells: &Cells) -> String {
         // as wide as it is, when it fits
         let wide = run(2, None);
         let fits = match (width, wide.first()) {
-            (Some(w), Some(first)) => {
-                display_width(&strip_sequences(first), Default::default(), None) <= w
-            }
+            (Some(w), Some(first)) => first_width(first) <= w,
             _ => true,
         };
         if fits {
@@ -196,9 +195,7 @@ pub(crate) fn format_table(inline: &Inline, cells: &Cells) -> String {
         }
         let is_rule = |l: &str| !l.is_empty() && l.chars().all(|c| c == '\u{2500}' || c == ' ');
         if s.table_style == TableStyle::ThreeLine {
-            let w = lines.first().map_or(0, |l| {
-                display_width(&strip_sequences(l), Default::default(), None)
-            });
+            let w = lines.first().map_or(0, |l| first_width(l));
             let rule = "\u{2500}".repeat(w);
             lines.insert(0, rule.clone());
             lines.push(rule);
@@ -214,12 +211,55 @@ pub(crate) fn format_table(inline: &Inline, cells: &Cells) -> String {
         }
     }
     let mut out = String::new();
+    if s.is_intact("table") {
+        // joined into one line by US, and by GS what is kept in one pane
+        // (keep.table): the lines of a row, which come so from
+        // ansi-column (group), and with "head" the head, the rule under
+        // it and the first row, and a rule under the table with the last
+        // row; with "all" the whole table
+        let last = lines.len().saturating_sub(1);
+        let head = (1..lines.len()).find(|&i| {
+            !lines[i].is_empty()
+                && lines[i].chars().all(|c| {
+                    matches!(
+                        c,
+                        '\u{2500}' | '\u{253c}' | '\u{251c}' | '\u{2524}' | '|' | '-' | ' '
+                    )
+                })
+        });
+        let glue = |i: usize| match s.keep.table {
+            KeepTable::All => true,
+            KeepTable::Head => i <= (head.unwrap_or(0) + 1).min(last) || (open && i == last),
+            _ => false,
+        };
+        let gs = format!("{GROUP_SEP}{prefix}");
+        for (i, line) in lines.iter().enumerate() {
+            if i > 0 {
+                out.push(if glue(i) { GROUP_SEP } else { INTACT_SEP });
+            }
+            out.push_str(if i == 0 { &head_prefix } else { &prefix });
+            out.push_str(&line.replace(GROUP_SEP, &gs));
+        }
+        out.push('\n');
+        return out;
+    }
     for (i, line) in lines.iter().enumerate() {
         out.push_str(if i == 0 { &head_prefix } else { &prefix });
         out.push_str(line);
         out.push('\n');
     }
     out
+}
+
+/// What joins the lines of a table kept intact into one line
+const INTACT_SEP: char = '\x1f';
+/// What joins the lines kept in one pane
+const GROUP_SEP: char = '\x1d';
+
+/// The width of the first line, up to GS
+fn first_width(line: &str) -> usize {
+    let first = line.split(GROUP_SEP).next().unwrap_or("");
+    display_width(&strip_sequences(first), Default::default(), None)
 }
 
 /// The prefix of the lines after the first: the marks of the quotes

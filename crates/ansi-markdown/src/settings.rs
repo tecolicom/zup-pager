@@ -76,25 +76,43 @@ pub enum TableStyle {
     Simple,
 }
 
-/// What of a block is kept in one pane (md.pm `keep`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Keep {
-    /// `head`: the head of a table with its first row; `all`: the table.
-    pub table: String,
-    /// A heading with the line after it.
-    pub heading_with: bool,
-    /// An item of a list with the line after it.
-    pub item_with: bool,
+/// What of a table kept intact is kept in one pane (md.pm `keep.table`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeepTable {
+    None,
+    /// The lines of a row.
+    Row,
+    /// Also the head, the rule under it and the first row, and the rule
+    /// under the table with the last row.
+    #[default]
+    Head,
+    /// The whole table.
+    All,
 }
 
-impl Default for Keep {
-    fn default() -> Self {
-        Keep {
-            table: "head".into(),
-            heading_with: false,
-            item_with: false,
-        }
+impl KeepTable {
+    /// The names of md.pm: none, row, head and all.
+    pub fn from_name(name: &str) -> Option<KeepTable> {
+        Some(match name {
+            "none" => KeepTable::None,
+            "row" => KeepTable::Row,
+            "head" => KeepTable::Head,
+            "all" => KeepTable::All,
+            _ => return None,
+        })
     }
+}
+
+/// What of a block is kept in one pane (md.pm `keep`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Keep {
+    /// What of a table is kept, when it is kept intact.
+    pub table: KeepTable,
+    /// The lines of text kept with a heading before them (0: none).
+    pub heading_with: usize,
+    /// The same for a list item of one line and its description, and a
+    /// term and its definition, after an empty line.
+    pub item_with: usize,
 }
 
 /// The settings of the drawing.  The default is that of md.pm.
@@ -128,6 +146,9 @@ pub struct Settings {
     pub table_cell_mark: String,
     pub table_wrap_mark: String,
     pub keep: Keep,
+    /// The parts kept intact by ansicolumn --intact, separated by colons:
+    /// `table` joins the lines of a table by US, and by GS what is kept
+    /// in one pane.
     pub intact: String,
 }
 
@@ -193,6 +214,11 @@ impl Settings {
         self.colormap
             .set(label, spec)
             .unwrap_or_else(|e| panic!("a default color: {e}"));
+    }
+
+    /// Whether the part (`table`) is kept intact.
+    pub fn is_intact(&self, name: &str) -> bool {
+        self.intact.split(':').any(|n| n == name)
     }
 
     /// The marks of a heading are repeated at its end.

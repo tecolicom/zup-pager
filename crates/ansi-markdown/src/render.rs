@@ -2,6 +2,7 @@
 
 use crate::fold::LineFolder;
 use crate::inline::Inline;
+use crate::keep;
 use crate::parse::{Block, BlockKind, Document};
 use crate::refill;
 use crate::role::Role;
@@ -89,9 +90,21 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
     }
     regions.sort_by_key(|r| r.0.start);
     let foldable = foldable_lines(doc, s);
-    // the lines, and whether each is folded
+    let source_marks = keep::source_marks(doc, s);
+    // the lines, whether each is folded, and its mark
     let mut lines: Vec<(String, bool)> = Vec::new();
-    let paint_lines = |lines: &mut Vec<(String, bool)>, from: usize, to: usize| {
+    let mut marks: Vec<keep::Mark> = Vec::new();
+    let mut mark = |marks: &mut Vec<keep::Mark>, src: Option<usize>| {
+        marks.push(
+            src.and_then(|i| source_marks.get(i).copied())
+                .unwrap_or_default(),
+        );
+    };
+    let paint_lines = |lines: &mut Vec<(String, bool)>,
+                       marks: &mut Vec<keep::Mark>,
+                       mark: &mut dyn FnMut(&mut Vec<keep::Mark>, Option<usize>),
+                       from: usize,
+                       to: usize| {
         if from >= to {
             return;
         }
@@ -101,6 +114,7 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
                 line.to_string(),
                 foldable.get(from + k).copied().unwrap_or(false),
             ));
+            mark(marks, Some(from + k));
         }
     };
     let mut at = 0;
@@ -108,24 +122,32 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
         if range.start < at || range.is_empty() {
             continue;
         }
-        paint_lines(&mut lines, at, range.start);
+        paint_lines(&mut lines, &mut marks, &mut mark, at, range.start);
         match region {
             Region::Table(cells) => {
                 let t = table::format_table(inline, cells);
-                lines.extend(t.lines().map(|l| (l.to_string(), false)));
+                for l in t.lines() {
+                    lines.push((l.to_string(), false));
+                    mark(&mut marks, None);
+                }
             }
             Region::Paragraph(block) => {
-                let fold = s.fold;
-                lines.extend(
-                    refill::refill(inline, block, s.refill)
-                        .into_iter()
-                        .map(|l| (l, fold)),
-                );
+                for (l, src) in refill::refill(inline, block, s.refill) {
+                    lines.push((l, s.fold));
+                    mark(&mut marks, Some(src));
+                }
             }
         }
         at = range.end;
     }
-    paint_lines(&mut lines, at, doc.line_count());
+    paint_lines(&mut lines, &mut marks, &mut mark, at, doc.line_count());
+    if s.keep.heading_with > 0 || s.keep.item_with > 0 {
+        let mut texts: Vec<String> = lines.iter().map(|l| l.0.clone()).collect();
+        keep::keep_needs(&mut texts, &marks, s);
+        for (l, t) in lines.iter_mut().zip(texts) {
+            l.0 = t;
+        }
+    }
     let folder = s.fold.then(|| LineFolder::new(s));
     let mut out = String::new();
     for (i, (line, fold)) in lines.iter().enumerate() {

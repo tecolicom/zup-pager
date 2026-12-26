@@ -92,17 +92,20 @@ fn is_hard(line: &str) -> bool {
     backslashes % 2 == 1 || line.ends_with("  ")
 }
 
-/// The lines of the paragraph, joined by the mode, with their colors.
-pub(crate) fn refill(inline: &Inline, block: &Block, mode: RefillMode) -> Vec<String> {
+/// The lines of the paragraph, joined by the mode, with their colors,
+/// and the line of the source each begins with.
+pub(crate) fn refill(inline: &Inline, block: &Block, mode: RefillMode) -> Vec<(String, usize)> {
     let doc = inline.doc;
     let lines = block.lines.clone();
     let range = doc.line_range(lines.start).start..doc.line_range(lines.end - 1).end;
+    let each = |text: String| -> Vec<(String, usize)> {
+        text.split('\n')
+            .enumerate()
+            .map(|(k, l)| (l.to_string(), lines.start + k))
+            .collect()
+    };
     if mode != RefillMode::Commonmark {
-        return inline
-            .paint(range)
-            .split('\n')
-            .map(str::to_string)
-            .collect();
+        return each(inline.paint(range));
     }
     let first = doc.line(lines.start);
     let depth = first[..block.column.min(first.len())].matches('>').count();
@@ -120,11 +123,7 @@ pub(crate) fn refill(inline: &Inline, block: &Block, mode: RefillMode) -> Vec<St
         .map(str::to_string)
         .collect();
     if painted.len() != lines.len() {
-        return inline
-            .paint(range)
-            .split('\n')
-            .map(str::to_string)
-            .collect();
+        return each(inline.paint(range));
     }
     // the ends of the lines which end with a <br>
     let br = |n: usize| {
@@ -139,7 +138,7 @@ pub(crate) fn refill(inline: &Inline, block: &Block, mode: RefillMode) -> Vec<St
             .iter()
             .any(|s| s.role == Role::BrMark && s.range.end == end)
     };
-    let mut groups: Vec<Vec<String>> = Vec::new();
+    let mut groups: Vec<(Vec<String>, usize)> = Vec::new();
     for (k, n) in lines.clone().enumerate() {
         let line = doc.line(n);
         let new = k == 0
@@ -150,13 +149,13 @@ pub(crate) fn refill(inline: &Inline, block: &Block, mode: RefillMode) -> Vec<St
             || is_definition(line)
             || is_note(line, depth);
         match groups.last_mut() {
-            Some(g) if !new => g.push(painted[k].clone()),
-            _ => groups.push(vec![painted[k].clone()]),
+            Some((g, _)) if !new => g.push(painted[k].clone()),
+            _ => groups.push((vec![painted[k].clone()], n)),
         }
     }
     groups
         .into_iter()
-        .map(|g| unfold(&g.join("\n"), &UnfoldOptions::default()))
+        .map(|(g, n)| (unfold(&g.join("\n"), &UnfoldOptions::default()), n))
         .collect()
 }
 
