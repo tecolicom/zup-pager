@@ -351,7 +351,7 @@ impl Document {
             let r = self.line_range(line);
             let bytes = &self.text.as_bytes()[r.clone()];
             let mut at = column.min(bytes.len());
-            let mut marks = Vec::new();
+            let mut marks: Vec<Range<usize>> = Vec::new();
             loop {
                 let spaces = bytes[at..]
                     .iter()
@@ -362,14 +362,20 @@ impl Document {
                     break;
                 }
                 at += spaces;
-                marks.push(r.start + at);
+                let start = r.start + at;
                 at += 1;
-                if bytes.get(at) == Some(&b' ') {
+                if matches!(bytes.get(at), Some(b' ' | b'\t')) {
                     at += 1;
+                }
+                // a mark just after a mark is one with it, as md.pm
+                // colors (?:>\h?)+
+                match marks.last_mut() {
+                    Some(m) if spaces == 0 && m.end == start => m.end = r.start + at,
+                    _ => marks.push(start..r.start + at),
                 }
             }
             for m in marks {
-                self.span(m..m + 1, Role::Blockquote);
+                self.span(m, Role::Blockquote);
             }
         }
     }

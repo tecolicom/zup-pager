@@ -30,6 +30,15 @@ fn nested_quote_list_fold() {
 }
 
 #[test]
+fn nested_quote_fold() {
+    // the marks of both quotes are repeated (mdee --style=cat -w 30)
+    assert_eq!(
+        fold("> > one two three four five six seven eight nine\n", 30),
+        "> > one two three four five\n> > six seven eight nine\n"
+    );
+}
+
+#[test]
 fn paragraph_joined_and_folded() {
     assert_eq!(
         fold("one two three four five six seven\neight\n", 20),

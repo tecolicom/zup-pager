@@ -125,3 +125,12 @@ fn code_span_spaces() {
     assert_eq!(level2("a `` ` `` b\n", &settings()), "a ` b\n");
     assert_eq!(level2("a ` ` b\n", &settings()), "a   b\n");
 }
+
+#[test]
+fn escaped_pipe() {
+    // \| in a cell is a pipe, in code too (GFM)
+    assert_eq!(
+        level2("|a|b|\n|-|-|\n|x \\| y|`c\\|d`|\n", &settings()),
+        " a     │ b   \n───────┼─────\n x | y │ c|d \n"
+    );
+}

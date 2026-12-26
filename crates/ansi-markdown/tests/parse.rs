@@ -91,7 +91,9 @@ fn code_block() {
 #[test]
 fn quote_and_rule() {
     let d = parse("> a\n> > b\n\n---\n");
-    assert_eq!(texts(&d, Role::Blockquote), [">", ">", ">"]);
+    // the marks of the nested quotes are one, with the spaces after
+    // them, as md.pm colors (?:>\h?)+
+    assert_eq!(texts(&d, Role::Blockquote), ["> ", "> > "]);
     assert_eq!(texts(&d, Role::HorizontalRule), ["---"]);
 }
 

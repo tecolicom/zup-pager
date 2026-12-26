@@ -132,7 +132,11 @@ pub(crate) fn format_table(inline: &Inline, cells: &Cells) -> String {
         .rows
         .iter()
         .map(|row| match row {
-            Some(cells) => cells.iter().map(|c| inline.paint(c.clone())).collect(),
+            // \| in a cell is a pipe, in code too (GFM)
+            Some(cells) => cells
+                .iter()
+                .map(|c| inline.paint(c.clone()).replace("\\|", "|"))
+                .collect(),
             None => vec!["-".to_string(); cells.align.len()],
         })
         .collect();
