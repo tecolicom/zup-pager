@@ -289,7 +289,8 @@ impl Document {
                     },
                     lines.clone(),
                 );
-                self.code_block(lines, c.fenced, c.fence_char, c.closed);
+                let column = node.data().sourcepos.start.column.saturating_sub(1);
+                self.code_block(lines, column, c.fenced, c.fence_char, c.closed);
             }
             NodeValue::Strong(_) => self.emphasis(range, Role::Bold, Role::BoldMark, 2),
             NodeValue::Emph(_) => self.emphasis(range, Role::Italic, Role::ItalicMark, 1),
@@ -416,14 +417,48 @@ impl Document {
         }
     }
 
-    fn code_block(&mut self, lines: Range<usize>, fenced: bool, fence: u8, closed: bool) {
+    /// The head of a line of a code block which is not code: the marks
+    /// of the quotes and the indent of the items it is in, up to the
+    /// column of the block.  For an indented code block, which keeps its
+    /// indent, only up to the last mark of a quote and a space after it.
+    fn code_head(&self, line: usize, column: usize, fenced: bool) -> usize {
+        let text = self.line(line);
+        let n = text
+            .bytes()
+            .take(column)
+            .take_while(|b| matches!(b, b'>' | b' ' | b'\t'))
+            .count();
+        if fenced {
+            return n;
+        }
+        match text[..n].rfind('>') {
+            Some(q) => q + 1 + usize::from(matches!(text.as_bytes().get(q + 1), Some(b' '))),
+            None => 0,
+        }
+    }
+
+    fn code_block(
+        &mut self,
+        lines: Range<usize>,
+        column: usize,
+        fenced: bool,
+        fence: u8,
+        closed: bool,
+    ) {
         let mut content = lines.clone();
         if fenced {
             let first = self.line_range(lines.start);
-            let text = &self.text[first.clone()];
-            let at = text.len() - text.trim_start().len();
-            let n = text[at..].bytes().take_while(|&b| b == fence).count();
-            let info = &text[at + n..];
+            // the fence is at the column of the block
+            let head = if self.text.as_bytes().get(first.start + column) == Some(&fence) {
+                column
+            } else {
+                self.code_head(lines.start, column, true)
+            };
+            let text = &self.text[first.start + head..first.end];
+            let at = head + text.len() - text.trim_start().len();
+            let text = &self.text[first.start + at..first.end];
+            let n = text.bytes().take_while(|&b| b == fence).count();
+            let info = &text[n..];
             let lead = info.len() - info.trim_start().len();
             let info_start = first.start + at + n + lead;
             let info_end = info_start + info.trim().len();
@@ -433,15 +468,20 @@ impl Document {
             if closed && lines.end > content.start {
                 content.end -= 1;
                 let last = self.line_range(lines.end - 1);
-                let text = &self.text[last.clone()];
-                let at = text.len() - text.trim_start().len();
-                let n = text[at..].bytes().take_while(|&b| b == fence).count();
+                let head = self.code_head(lines.end - 1, column, true);
+                let text = &self.text[last.start + head..last.end];
+                let at = head + text.len() - text.trim_start().len();
+                let n = self.text[last.start + at..last.end]
+                    .bytes()
+                    .take_while(|&b| b == fence)
+                    .count();
                 self.span(last.start + at..last.start + at + n, Role::CodeMark);
             }
         }
         for line in content {
             let r = self.line_range(line);
-            self.span(r, Role::CodeBlock);
+            let head = self.code_head(line, column, fenced);
+            self.span(r.start + head..r.end, Role::CodeBlock);
         }
     }
 

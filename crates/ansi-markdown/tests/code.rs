@@ -82,3 +82,19 @@ fn blank_line_in_code() {
         "\x1b[48;5;255m\x1b[K\x1b[K\x1b[m"
     );
 }
+
+/// It takes only code without the marks of a quote
+struct NoQuote;
+
+impl Highlight for NoQuote {
+    fn highlight(&self, _: &str, code: &str) -> Option<String> {
+        (!code.contains('>')).then(|| code.replace("print", "PRINT"))
+    }
+}
+
+#[test]
+fn highlighted_in_quote() {
+    // the highlighter is given the code without the marks of the quote
+    let out = draw("> ```perl\n> print 1;\n> ```\n", &NoQuote);
+    assert_eq!(strip_sequences(&out), "> ```perl\n> PRINT 1;\n> ```\n");
+}

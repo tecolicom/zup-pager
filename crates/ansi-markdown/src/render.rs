@@ -8,7 +8,7 @@ use crate::refill;
 use crate::role::Role;
 use crate::settings::{Level, RefillMode, Settings};
 use crate::table;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 
 /// The highlighter of the code of a fenced block.
@@ -228,8 +228,8 @@ fn is_list_marker(m: &str) -> bool {
 /// after it, as md.pm does.
 fn highlighted(doc: &Document, highlight: &dyn Highlight) -> HashMap<usize, String> {
     let mut replaced = HashMap::new();
-    // the starts of the lines of code which have a span
-    let mut code_lines: Option<HashSet<Range<usize>>> = None;
+    // the spans of code, by the ends of their lines
+    let mut code_lines: Option<HashMap<usize, Range<usize>>> = None;
     for block in doc.blocks() {
         let BlockKind::CodeBlock { info } = &block.kind else {
             continue;
@@ -237,20 +237,22 @@ fn highlighted(doc: &Document, highlight: &dyn Highlight) -> HashMap<usize, Stri
         let Some(lang) = info.split_whitespace().next() else {
             continue;
         };
-        let lines: Vec<_> = block
+        let code_lines = code_lines.get_or_insert_with(|| {
+            doc.spans()
+                .iter()
+                .filter(|s| s.role == Role::CodeBlock)
+                .map(|s| (s.range.end, s.range.clone()))
+                .collect()
+        });
+        let lines: Vec<Range<usize>> = block
             .lines
             .clone()
-            .map(|n| doc.line_range(n))
-            .filter(|r| {
+            .filter_map(|n| {
+                let r = doc.line_range(n);
                 code_lines
-                    .get_or_insert_with(|| {
-                        doc.spans()
-                            .iter()
-                            .filter(|s| s.role == Role::CodeBlock)
-                            .map(|s| s.range.clone())
-                            .collect()
-                    })
-                    .contains(r)
+                    .get(&r.end)
+                    .filter(|c| c.start >= r.start)
+                    .cloned()
             })
             .collect();
         if lines.is_empty() {

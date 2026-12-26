@@ -140,3 +140,17 @@ fn code_span_spaces() {
     assert_eq!(texts(&d, Role::CodeInline), ["`", " "]);
     assert_eq!(texts(&d, Role::CodeTick), ["`` ", " ``", "`", "`"]);
 }
+
+#[test]
+fn code_block_in_containers() {
+    // the marks of the quote and the indent of the item are not code
+    for text in [
+        "> ```perl\n> print 1;\n> ```\n",
+        "- ```perl\n  print 1;\n  ```\n",
+    ] {
+        let d = parse(text);
+        assert_eq!(texts(&d, Role::CodeMark), ["```", "```"], "{text:?}");
+        assert_eq!(texts(&d, Role::CodeInfo), ["perl"], "{text:?}");
+        assert_eq!(texts(&d, Role::CodeBlock), ["print 1;"], "{text:?}");
+    }
+}
