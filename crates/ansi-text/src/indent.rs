@@ -1,8 +1,18 @@
 //! The indent of the later lines (--autoindent, --keepindent).
 
-use crate::args::Keep;
-use ansi_text::{Ambiguous, Width, display_width};
+use crate::{Ambiguous, Width, display_width};
 use fancy_regex::Regex;
+
+/// What is repeated at the head of the later lines, of the string matched
+/// by the pattern.  The rest becomes the fill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeepIndent {
+    All,
+    Group,
+    Named,
+}
+
+use KeepIndent as Keep;
 
 pub struct Indent {
     regex: Regex,

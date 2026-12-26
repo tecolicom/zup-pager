@@ -1,7 +1,6 @@
 //! Fold text with ANSI sequences and East Asian characters.
 
 mod args;
-mod indent;
 mod run;
 mod widths;
 

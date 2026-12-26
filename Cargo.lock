@@ -64,6 +64,7 @@ version = "0.1.0"
 dependencies = [
  "ansi-color",
  "ansi-column",
+ "fancy-regex",
  "proptest",
  "serde_json",
  "unicode-segmentation",

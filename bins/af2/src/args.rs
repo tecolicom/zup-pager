@@ -5,12 +5,7 @@ use ansi_text::{Ambiguous, Boundary, FoldOptions, Folder, Linebreak, Width};
 
 /// What is repeated at the head of the later lines, of the string matched
 /// by --autoindent.  The rest becomes spaces.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Keep {
-    All,
-    Group,
-    Named,
-}
+pub use ansi_text::KeepIndent as Keep;
 
 #[derive(Clone, Debug)]
 pub struct Config {

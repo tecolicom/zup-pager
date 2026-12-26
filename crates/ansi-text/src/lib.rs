@@ -8,6 +8,7 @@
 mod buffer;
 mod chops;
 mod fold;
+mod indent;
 mod kinsoku;
 mod options;
 mod seq;
@@ -18,6 +19,7 @@ mod width;
 
 pub use chops::Chops;
 pub use fold::{Folded, Folder, Line, display_width};
+pub use indent::{Indent, KeepIndent};
 pub use options::{Boundary, Discard, FoldError, FoldOptions, Linebreak, Width};
 pub use seq::{SeqKind, Token, leading_seq, strip_sequences, tokens};
 pub use substr::{replace_substr, substr};

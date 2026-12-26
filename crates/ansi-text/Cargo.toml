@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 unicode-segmentation.workspace = true
+fancy-regex.workspace = true
 
 [dev-dependencies]
 # for the examples of the other crates in README.md
