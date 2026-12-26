@@ -1,9 +1,11 @@
 //! The drawing of a document at a level.
 
+use crate::fold::LineFolder;
 use crate::inline::Inline;
-use crate::parse::{BlockKind, Document};
+use crate::parse::{Block, BlockKind, Document};
+use crate::refill;
 use crate::role::Role;
-use crate::settings::{Level, Settings};
+use crate::settings::{Level, RefillMode, Settings};
 use crate::table;
 use std::collections::HashMap;
 
@@ -51,24 +53,151 @@ pub fn render(
             .iter()
             .flat_map(|(_, c)| table::breaks(doc, c))
             .collect(),
+        tables: tables
+            .iter()
+            .map(|(b, _)| doc.line_range(b.lines.start).start..doc.line_range(b.lines.end - 1).end)
+            .collect(),
     };
-    let text = doc.text();
-    let mut out = String::new();
+    if level == Level::Color {
+        return inline.paint(0..doc.text().len());
+    }
+    format(&inline, &tables)
+}
+
+/// What takes the place of some lines at level 2.
+enum Region<'a> {
+    Table(&'a table::Cells),
+    Paragraph(&'a Block),
+}
+
+/// Level 2: the tables formatted, the paragraphs joined, and the lines
+/// folded.
+fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
+    let doc = inline.doc;
+    let s = inline.settings;
+    let mut regions: Vec<(std::ops::Range<usize>, Region)> = tables
+        .iter()
+        .map(|(b, c)| (b.lines.clone(), Region::Table(c)))
+        .collect();
+    if s.refill != RefillMode::Off {
+        regions.extend(
+            doc.blocks()
+                .iter()
+                .filter(|b| b.kind == BlockKind::Paragraph)
+                .map(|b| (b.lines.clone(), Region::Paragraph(b))),
+        );
+    }
+    regions.sort_by_key(|r| r.0.start);
+    let foldable = foldable_lines(doc, s);
+    // the lines, and whether each is folded
+    let mut lines: Vec<(String, bool)> = Vec::new();
+    let paint_lines = |lines: &mut Vec<(String, bool)>, from: usize, to: usize| {
+        if from >= to {
+            return;
+        }
+        let range = doc.line_range(from).start..doc.line_range(to - 1).end;
+        for (k, line) in inline.paint(range).split('\n').enumerate() {
+            lines.push((
+                line.to_string(),
+                foldable.get(from + k).copied().unwrap_or(false),
+            ));
+        }
+    };
     let mut at = 0;
-    for (block, cells) in &tables {
-        let start = doc.line_range(block.lines.start).start;
-        let end = doc.line_range(block.lines.end - 1).end;
-        // the newline of the last line goes with the table
-        let end = (end + 1).min(text.len());
-        if start < at {
+    for (range, region) in &regions {
+        if range.start < at || range.is_empty() {
             continue;
         }
-        out.push_str(&inline.paint(at..start));
-        out.push_str(&table::format_table(&inline, cells));
-        at = end;
+        paint_lines(&mut lines, at, range.start);
+        match region {
+            Region::Table(cells) => {
+                let t = table::format_table(inline, cells);
+                lines.extend(t.lines().map(|l| (l.to_string(), false)));
+            }
+            Region::Paragraph(block) => {
+                let fold = s.fold;
+                lines.extend(
+                    refill::refill(inline, block, s.refill)
+                        .into_iter()
+                        .map(|l| (l, fold)),
+                );
+            }
+        }
+        at = range.end;
     }
-    out.push_str(&inline.paint(at..text.len()));
+    paint_lines(&mut lines, at, doc.line_count());
+    let folder = s.fold.then(|| LineFolder::new(s));
+    let mut out = String::new();
+    for (i, (line, fold)) in lines.iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        match &folder {
+            Some(f) if *fold => out.push_str(&f.fold(line).join("\n")),
+            _ => out.push_str(line),
+        }
+    }
+    if doc.text().ends_with('\n') {
+        out.push('\n');
+    }
     out
+}
+
+/// The lines which `--fold-by` of md.pm folds, but the paragraphs
+/// joined: the lines of the list items, the definitions and the quotes,
+/// out of the code blocks, the comments, the front matter and the tables.
+fn foldable_lines(doc: &Document, s: &Settings) -> Vec<bool> {
+    let n = doc.line_count();
+    if !s.fold {
+        return vec![false; n];
+    }
+    let mut out: Vec<bool> = (0..n)
+        .map(|i| {
+            let line = doc.line(i);
+            let t = line.trim_start_matches([' ', '\t']);
+            let item = t
+                .split_once([' ', '\t'])
+                .is_some_and(|(m, rest)| is_list_marker(m) && !rest.trim().is_empty());
+            let lead = line.len() - line.trim_start_matches(' ').len();
+            let quote = lead <= 3 && line[lead..].starts_with('>');
+            item || quote
+        })
+        .collect();
+    for b in doc.blocks() {
+        let excluded = match &b.kind {
+            BlockKind::CodeBlock { .. } | BlockKind::FrontMatter | BlockKind::Table => true,
+            BlockKind::Html => doc.line(b.lines.start).trim_start().starts_with("<!--"),
+            BlockKind::Definition => {
+                for i in b.lines.clone() {
+                    let line = doc.line(i);
+                    let t = line.trim_start_matches(' ');
+                    if line.len() - t.len() <= 2
+                        && t.strip_prefix([':', '~'])
+                            .is_some_and(|r| r.starts_with([' ', '\t']))
+                    {
+                        out[i] = true;
+                    }
+                }
+                false
+            }
+            _ => false,
+        };
+        if excluded {
+            for i in b.lines.clone() {
+                if let Some(f) = out.get_mut(i) {
+                    *f = false;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `[*+-]|(?:\d+|#)[.)]`
+fn is_list_marker(m: &str) -> bool {
+    matches!(m, "*" | "+" | "-")
+        || m.strip_suffix(['.', ')'])
+            .is_some_and(|n| n == "#" || (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
 }
 
 /// The lines of the code of the blocks with a language, highlighted, by

@@ -111,3 +111,17 @@ fn ticks_at_level2() {
     s.colormap.set("code_tick", "L15/L23").unwrap();
     assert_eq!(level2("a `c`\n", &s), "a `c\u{b4}\n");
 }
+
+#[test]
+fn images_at_level2() {
+    // as md.pm shows them: the ! and the text, the URL by OSC 8
+    assert_eq!(level2("![alt](p.png) x\n", &settings()), "!alt x\n");
+    assert_eq!(level2("[![alt](p.png)](http://x)\n", &settings()), "!alt\n");
+}
+
+#[test]
+fn code_span_spaces() {
+    // a space at each end goes with the ticks (CommonMark)
+    assert_eq!(level2("a `` ` `` b\n", &settings()), "a ` b\n");
+    assert_eq!(level2("a ` ` b\n", &settings()), "a   b\n");
+}

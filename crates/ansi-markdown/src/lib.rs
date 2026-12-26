@@ -4,8 +4,10 @@
 #![forbid(unsafe_code)]
 
 mod colormap;
+mod fold;
 mod inline;
 mod parse;
+mod refill;
 mod render;
 mod role;
 mod settings;

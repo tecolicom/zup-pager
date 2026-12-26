@@ -17,8 +17,10 @@ fn main() {
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).unwrap();
     let doc = Document::parse(&text, &ParseOptions::default());
-    print!(
-        "{}",
-        render(&doc, &Settings::mdee_default(mode), level, &NoHighlight)
-    );
+    let mut s = Settings::mdee_default(mode);
+    if let Some(w) = std::env::var("WIDTH").ok().and_then(|w| w.parse().ok()) {
+        s.fold_width = w;
+        s.table_width = w;
+    }
+    print!("{}", render(&doc, &s, level, &NoHighlight));
 }

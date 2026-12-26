@@ -45,8 +45,9 @@ fn inline_code() {
 fn link() {
     let d = parse("[t](http://x) and ![i](p.png)\n");
     assert_eq!(texts(&d, Role::Link), ["[t](http://x)"]);
-    assert_eq!(texts(&d, Role::LinkMark), ["[", "]"]);
-    assert_eq!(texts(&d, Role::LinkUrl), ["(http://x)"]);
+    // the image has them too
+    assert_eq!(texts(&d, Role::LinkMark), ["[", "]", "[", "]"]);
+    assert_eq!(texts(&d, Role::LinkUrl), ["(http://x)", "(p.png)"]);
     assert_eq!(d.link_url(d.spans()[0].range.start), Some("http://x"));
     assert_eq!(texts(&d, Role::Image), ["![i](p.png)"]);
 }
@@ -120,4 +121,20 @@ fn labels() {
     assert_eq!(Role::H1.label(), "h1");
     assert_eq!(Role::EmphasisMark.label(), "emphasis_mark");
     assert_eq!(Role::CodeTick.label(), "code_tick");
+}
+
+#[test]
+fn image_marks() {
+    let d = parse("![i](p.png)\n");
+    assert_eq!(texts(&d, Role::Image), ["![i](p.png)"]);
+    assert_eq!(texts(&d, Role::LinkMark), ["[", "]"]);
+    assert_eq!(texts(&d, Role::LinkUrl), ["(p.png)"]);
+    assert_eq!(d.link_url(0), Some("p.png"));
+}
+
+#[test]
+fn code_span_spaces() {
+    let d = parse("`` ` `` and ` ` \n");
+    assert_eq!(texts(&d, Role::CodeInline), ["`", " "]);
+    assert_eq!(texts(&d, Role::CodeTick), ["`` ", " ``", "`", "`"]);
 }

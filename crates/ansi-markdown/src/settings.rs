@@ -49,6 +49,21 @@ pub enum RefillMode {
     Breaks,
 }
 
+impl RefillMode {
+    /// The mode of a name (md.pm `refill_mode`): `qiita` and `zenn` are
+    /// `breaks`; `1` and the empty name are `commonmark`.
+    pub fn from_name(name: &str) -> Result<RefillMode, SettingsError> {
+        match name {
+            "" | "1" | "commonmark" => Ok(RefillMode::Commonmark),
+            "breaks" | "qiita" | "zenn" => Ok(RefillMode::Breaks),
+            "0" | "none" => Ok(RefillMode::Off),
+            _ => Err(SettingsError(format!(
+                "refill: commonmark, breaks, qiita, zenn or none expected: {name}"
+            ))),
+        }
+    }
+}
+
 /// The look of a table (md.pm `table_style`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TableStyle {

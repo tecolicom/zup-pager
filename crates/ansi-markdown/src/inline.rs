@@ -18,18 +18,46 @@ pub(crate) struct Inline<'a> {
     pub replaced: HashMap<usize, String>,
     /// The ends of the `<br>` which break the cells of tables.
     pub breaks: HashSet<usize>,
+    /// The bytes of the tables formatted: a `<br>` elsewhere is shown as
+    /// it is written.
+    pub tables: Vec<Range<usize>>,
 }
 
 impl Inline<'_> {
     /// The text of `range` with the colors of the spans in it.
     pub fn paint(&self, range: Range<usize>) -> String {
-        let spans = self.doc.spans();
-        let mut i = spans.partition_point(|s| s.range.start < range.start);
-        self.paint_in(range, spans, &mut i)
+        self.paint_skipping(range, &[])
     }
 
-    fn paint_in(&self, range: Range<usize>, spans: &[Span], i: &mut usize) -> String {
+    /// The text of `range` with the colors, without the bytes of
+    /// `skips` (the marks of the quotes at the head of the lines which
+    /// are joined), in order.
+    pub fn paint_skipping(&self, range: Range<usize>, skips: &[Range<usize>]) -> String {
+        let spans = self.doc.spans();
+        let mut i = spans.partition_point(|s| s.range.start < range.start);
+        self.paint_in(range, spans, &mut i, skips)
+    }
+
+    fn push_raw(&self, out: &mut String, range: Range<usize>, skips: &[Range<usize>]) {
         let text = self.doc.text();
+        let mut at = range.start;
+        for s in skips {
+            if s.end <= at || s.start >= range.end {
+                continue;
+            }
+            out.push_str(&text[at..s.start.max(at)]);
+            at = s.end.min(range.end);
+        }
+        out.push_str(&text[at..range.end]);
+    }
+
+    fn paint_in(
+        &self,
+        range: Range<usize>,
+        spans: &[Span],
+        i: &mut usize,
+        skips: &[Range<usize>],
+    ) -> String {
         let mut out = String::new();
         let mut at = range.start;
         while let Some(span) = spans.get(*i) {
@@ -40,9 +68,16 @@ impl Inline<'_> {
             if span.range.start < at {
                 continue;
             }
-            out.push_str(&text[at..span.range.start]);
+            self.push_raw(&mut out, at..span.range.start, skips);
             let end = span.range.end.min(range.end);
-            let inner = self.paint_in(span.range.start..end, spans, i);
+            if skips
+                .iter()
+                .any(|s| s.start <= span.range.start && end <= s.end)
+            {
+                at = end;
+                continue;
+            }
+            let inner = self.paint_in(span.range.start..end, spans, i, skips);
             let inner = match self.replaced.get(&span.range.start) {
                 Some(text) if span.role == Role::CodeBlock => text.clone(),
                 _ => inner,
@@ -53,7 +88,7 @@ impl Inline<'_> {
             }
             at = end;
         }
-        out.push_str(&text[at..range.end]);
+        self.push_raw(&mut out, at..range.end, skips);
         out
     }
 
@@ -71,6 +106,16 @@ impl Inline<'_> {
             }
             // md.pm takes the URL away, and gives it by OSC 8
             Role::LinkUrl if format => return String::new(),
+            // a <br> out of the tables is shown as written
+            Role::BrMark
+                if format
+                    && !self
+                        .tables
+                        .iter()
+                        .any(|t| t.start <= span.range.start && span.range.end <= t.end) =>
+            {
+                return inner;
+            }
             // the ticks of md.pm, which are not those of the source
             Role::CodeTick if format => {
                 inner = if self.opens_code(span) {
@@ -117,7 +162,7 @@ impl Inline<'_> {
             None => inner,
         };
         match role {
-            Role::Link if s.osc8 => match self.doc.link_url(span.range.start) {
+            Role::Link | Role::Image if s.osc8 => match self.doc.link_url(span.range.start) {
                 Some(url) => osc8(url, &painted),
                 None => painted,
             },

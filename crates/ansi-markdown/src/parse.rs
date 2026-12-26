@@ -198,15 +198,27 @@ impl Document {
         });
     }
 
+    /// A block of a node, with the column where it starts.
+    fn node_block<'a>(&mut self, kind: BlockKind, node: &'a AstNode<'a>) {
+        let column = node.data().sourcepos.start.column.saturating_sub(1);
+        self.blocks.push(Block {
+            kind,
+            lines: self.lines(node),
+            column,
+        });
+    }
+
     fn visit<'a>(&mut self, node: &'a AstNode<'a>) {
         let value = node.data().value.clone();
         let range = self.range(node);
         match value {
             NodeValue::FrontMatter(_) => self.front_matter(),
-            NodeValue::Paragraph => self.block(BlockKind::Paragraph, self.lines(node)),
-            NodeValue::List(_) => self.block(BlockKind::List, self.lines(node)),
-            NodeValue::Item(_) | NodeValue::TaskItem(_) => {
-                self.block(BlockKind::Item, self.lines(node))
+            NodeValue::Paragraph => self.node_block(BlockKind::Paragraph, node),
+            NodeValue::List(_) => self.node_block(BlockKind::List, node),
+            NodeValue::Item(_) | NodeValue::TaskItem(_) => self.node_block(BlockKind::Item, node),
+            // the backslash of a hard line break, which omit=escape takes
+            NodeValue::LineBreak if self.text[range.clone()].starts_with('\\') => {
+                self.span(range.start..range.start + 1, Role::Escape)
             }
             NodeValue::Table(_) => {
                 self.block(BlockKind::Table, self.lines(node));
@@ -265,16 +277,32 @@ impl Document {
             NodeValue::Code(c) => {
                 let n = c.num_backticks;
                 if range.len() >= 2 * n {
-                    self.span(range.start..range.start + n, Role::CodeTick);
-                    self.span(range.start + n..range.end - n, Role::CodeInline);
-                    self.span(range.end - n..range.end, Role::CodeTick);
+                    // a space at each end goes with the ticks, when the
+                    // code is not all spaces (CommonMark)
+                    let inner = &self.text[range.start + n..range.end - n];
+                    let pad = usize::from(
+                        inner.len() >= 2
+                            && inner.starts_with(' ')
+                            && inner.ends_with(' ')
+                            && inner.bytes().any(|b| b != b' '),
+                    );
+                    let open = range.start + n + pad;
+                    let close = range.end - n - pad;
+                    self.span(range.start..open, Role::CodeTick);
+                    self.span(open..close, Role::CodeInline);
+                    self.span(close..range.end, Role::CodeTick);
                 }
             }
             NodeValue::Link(link) => {
                 self.links.push((range.start, link.url.clone()));
-                self.link(node, range);
+                self.span(range.clone(), Role::Link);
+                self.link_marks(node, range, 0);
             }
-            NodeValue::Image(_) => self.span(range, Role::Image),
+            NodeValue::Image(link) => {
+                self.links.push((range.start, link.url.clone()));
+                self.span(range.clone(), Role::Image);
+                self.link_marks(node, range, 1);
+            }
             NodeValue::HtmlInline(html) => {
                 let lower = html.to_ascii_lowercase();
                 let tag = lower.trim_end_matches(['/', '>', ' ']);
@@ -297,20 +325,21 @@ impl Document {
         }
     }
 
-    /// `[`, `]` and `(...)` of an inline link.  An autolink has no marks.
-    fn link<'a>(&mut self, node: &'a AstNode<'a>, range: Range<usize>) {
-        self.span(range.clone(), Role::Link);
-        if !self.text[range.clone()].starts_with('[') {
+    /// `[`, `]` and `(...)` of an inline link, or of an image after its
+    /// `!` (`skip` 1).  An autolink has no marks.
+    fn link_marks<'a>(&mut self, node: &'a AstNode<'a>, range: Range<usize>, skip: usize) {
+        let open = range.start + skip;
+        if !self.text[open.min(range.end)..range.end].starts_with('[') {
             return;
         }
         let text_end = match node.last_child() {
             Some(last) => self.range(last).end,
-            None => range.start + 1,
+            None => open + 1,
         };
         let close = self.text[text_end..range.end]
             .find(']')
             .map_or(range.end, |i| text_end + i);
-        self.span(range.start..range.start + 1, Role::LinkMark);
+        self.span(open..open + 1, Role::LinkMark);
         self.span(close..(close + 1).min(range.end), Role::LinkMark);
         self.span(close + 1..range.end, Role::LinkUrl);
     }
