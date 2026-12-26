@@ -10,6 +10,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+comrak = { version = "=1.4.0", default-features = false }
 # 1.13 is for Unicode 17.0, as perl 5.44 is
 unicode-segmentation = "=1.13.3"
 serde_json = "1"
