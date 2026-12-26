@@ -110,12 +110,14 @@ fn split_cells(text: &str, range: Range<usize>) -> Vec<Range<usize>> {
 /// cell.
 pub(crate) fn breaks(doc: &Document, cells: &Cells) -> Vec<usize> {
     let mut out = Vec::new();
+    let spans = doc.spans();
     for cell in cells.rows.iter().flatten().flatten() {
-        for span in doc.spans() {
-            if span.role == Role::BrMark
-                && span.range.start >= cell.start
-                && span.range.end < cell.end
-            {
+        let first = spans.partition_point(|s| s.range.start < cell.start);
+        for span in spans[first..]
+            .iter()
+            .take_while(|s| s.range.start < cell.end)
+        {
+            if span.role == Role::BrMark && span.range.end < cell.end {
                 out.push(span.range.end);
             }
         }

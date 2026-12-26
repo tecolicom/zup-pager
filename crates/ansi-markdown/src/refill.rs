@@ -7,6 +7,7 @@ use crate::parse::Block;
 use crate::role::Role;
 use crate::settings::RefillMode;
 use ansi_text::{UnfoldOptions, unfold};
+use std::collections::HashSet;
 
 /// Perl's `\h`
 fn is_h(c: char) -> bool {
@@ -109,10 +110,45 @@ pub(crate) fn refill(inline: &Inline, block: &Block, mode: RefillMode) -> Vec<(S
     }
     let first = doc.line(lines.start);
     let depth = first[..block.column.min(first.len())].matches('>').count();
+    // the ends of the <br> in the paragraph
+    let brs: HashSet<usize> = doc
+        .spans()
+        .iter()
+        .take_while(|s| s.range.start < range.end)
+        .filter(|s| s.role == Role::BrMark && s.range.start >= range.start)
+        .map(|s| s.range.end)
+        .collect();
+    let br = |n: usize| {
+        let r = doc.line_range(n);
+        let end = r.start
+            + doc
+                .line(n)
+                .trim_end_matches(is_h)
+                .trim_end_matches('\r')
+                .len();
+        brs.contains(&end)
+    };
+    // whether each line begins a group: a line which does not is joined
+    // to the line before, without the marks of the quotes at its head
+    let new: Vec<bool> = lines
+        .clone()
+        .enumerate()
+        .map(|(k, n)| {
+            let line = doc.line(n);
+            k == 0
+                || is_hard(doc.line(n - 1))
+                || br(n - 1)
+                || is_marker(line)
+                || is_rule(line)
+                || is_definition(line)
+                || is_note(line, depth)
+        })
+        .collect();
     let skips: Vec<_> = lines
         .clone()
-        .skip(1)
-        .map(|n| {
+        .zip(&new)
+        .filter(|(_, new)| !**new)
+        .map(|(n, _)| {
             let r = doc.line_range(n);
             r.start..r.start + prefix_len(doc.line(n), depth)
         })
@@ -125,31 +161,10 @@ pub(crate) fn refill(inline: &Inline, block: &Block, mode: RefillMode) -> Vec<(S
     if painted.len() != lines.len() {
         return each(inline.paint(range));
     }
-    // the ends of the lines which end with a <br>
-    let br = |n: usize| {
-        let r = doc.line_range(n);
-        let end = r.start
-            + doc
-                .line(n)
-                .trim_end_matches(is_h)
-                .trim_end_matches('\r')
-                .len();
-        doc.spans()
-            .iter()
-            .any(|s| s.role == Role::BrMark && s.range.end == end)
-    };
     let mut groups: Vec<(Vec<String>, usize)> = Vec::new();
     for (k, n) in lines.clone().enumerate() {
-        let line = doc.line(n);
-        let new = k == 0
-            || is_hard(doc.line(n - 1))
-            || br(n - 1)
-            || is_marker(line)
-            || is_rule(line)
-            || is_definition(line)
-            || is_note(line, depth);
         match groups.last_mut() {
-            Some((g, _)) if !new => g.push(painted[k].clone()),
+            Some((g, _)) if !new[k] => g.push(painted[k].clone()),
             _ => groups.push((vec![painted[k].clone()], n)),
         }
     }

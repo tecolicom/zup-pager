@@ -63,3 +63,15 @@ fn mode_names() {
     }
     assert!(RefillMode::from_name("x").is_err());
 }
+
+#[test]
+fn hard_break_keeps_prefix() {
+    // the line after a hard break keeps the marks of the quote and the
+    // indent of the item (mdee --style=cat)
+    assert_eq!(level2("> - x  \n>   y\n", CM), "> - x  \n>   y\n");
+    assert_eq!(level2("- a  \n  b\n", CM), "- a  \n  b\n");
+    assert_eq!(level2("> - a<br>\n>   b\n", CM), "> - a<br>\n>   b\n");
+    assert_eq!(level2("> a\\\n> b\n", CM), "> a\n> b\n");
+    // and a line joined after it does not
+    assert_eq!(level2("> a\\\n> b\n> c\n", CM), "> a\n> b c\n");
+}

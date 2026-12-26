@@ -41,9 +41,11 @@ impl Inline<'_> {
     fn push_raw(&self, out: &mut String, range: Range<usize>, skips: &[Range<usize>]) {
         let text = self.doc.text();
         let mut at = range.start;
-        for s in skips {
-            if s.end <= at || s.start >= range.end {
-                continue;
+        // the skips are in order, and do not overlap
+        let first = skips.partition_point(|s| s.end <= at);
+        for s in &skips[first..] {
+            if s.start >= range.end {
+                break;
             }
             out.push_str(&text[at..s.start.max(at)]);
             at = s.end.min(range.end);
@@ -70,9 +72,10 @@ impl Inline<'_> {
             }
             self.push_raw(&mut out, at..span.range.start, skips);
             let end = span.range.end.min(range.end);
+            let k = skips.partition_point(|s| s.end < end);
             if skips
-                .iter()
-                .any(|s| s.start <= span.range.start && end <= s.end)
+                .get(k)
+                .is_some_and(|s| s.start <= span.range.start && end <= s.end)
             {
                 at = end;
                 continue;

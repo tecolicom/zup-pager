@@ -8,7 +8,8 @@ use crate::refill;
 use crate::role::Role;
 use crate::settings::{Level, RefillMode, Settings};
 use crate::table;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 /// The highlighter of the code of a fenced block.
 pub trait Highlight {
@@ -34,7 +35,7 @@ pub fn render(
     highlight: &dyn Highlight,
 ) -> String {
     if level == Level::Source {
-        return doc.text().to_string();
+        return doc.source().to_string();
     }
     let tables: Vec<_> = if level >= Level::Format && settings.table {
         doc.blocks()
@@ -227,6 +228,8 @@ fn is_list_marker(m: &str) -> bool {
 /// after it, as md.pm does.
 fn highlighted(doc: &Document, highlight: &dyn Highlight) -> HashMap<usize, String> {
     let mut replaced = HashMap::new();
+    // the starts of the lines of code which have a span
+    let mut code_lines: Option<HashSet<Range<usize>>> = None;
     for block in doc.blocks() {
         let BlockKind::CodeBlock { info } = &block.kind else {
             continue;
@@ -239,9 +242,15 @@ fn highlighted(doc: &Document, highlight: &dyn Highlight) -> HashMap<usize, Stri
             .clone()
             .map(|n| doc.line_range(n))
             .filter(|r| {
-                doc.spans()
-                    .iter()
-                    .any(|s| s.role == Role::CodeBlock && s.range == *r)
+                code_lines
+                    .get_or_insert_with(|| {
+                        doc.spans()
+                            .iter()
+                            .filter(|s| s.role == Role::CodeBlock)
+                            .map(|s| s.range.clone())
+                            .collect()
+                    })
+                    .contains(r)
             })
             .collect();
         if lines.is_empty() {

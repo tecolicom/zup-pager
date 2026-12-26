@@ -101,3 +101,37 @@ fn unclosed_fence_and_emphasis() {
     let h1 = ansi_color::ansi_color(&spec, "# H", &Default::default()).unwrap();
     assert_eq!(out.split('\n').nth(1).unwrap(), h1);
 }
+
+#[test]
+fn carriage_returns() {
+    // a CR alone ends a line, as comrak takes it; the source stays
+    let s = Settings::mdee_default(Mode::Light);
+    for text in ["```\rabc\r```", "**abc**\r**日**", "a\r\rb\r", "- a\r  b\r"] {
+        assert_eq!(draw(text, &s, Level::Source), text);
+        draw(text, &s, Level::Color);
+        draw(text, &s, Level::Format);
+    }
+    let out = draw("**abc**\r**日**", &s, Level::Format);
+    // the lines are joined, as with LF
+    assert_eq!(strip_sequences(&out), "abc 日");
+}
+
+#[test]
+fn long_documents_are_linear() {
+    // four times the lines take about four times as long, not sixteen
+    let s = Settings::mdee_default(Mode::Light);
+    let time = |text: String| {
+        let doc = Document::parse(&text, &ParseOptions::default());
+        let t = std::time::Instant::now();
+        render(&doc, &s, Level::Format, &NoHighlight);
+        t.elapsed().as_secs_f64()
+    };
+    for unit in ["**x**\n", "> - a  \n>   b\n", "|a|b<br>c|\n"] {
+        let small = |n| match unit {
+            u if u.starts_with('|') => format!("|h|h|\n|-|-|\n{}", u.repeat(n)),
+            u => u.repeat(n),
+        };
+        let (a, b) = (time(small(1500)), time(small(6000)));
+        assert!(b < a * 10.0 + 0.05, "{unit:?}: {a} s, then {b} s");
+    }
+}

@@ -61,6 +61,10 @@ pub struct Span {
 /// at another level or width.
 #[derive(Clone, Debug)]
 pub struct Document {
+    /// The source as it was given
+    source: String,
+    /// The source with a CR alone made LF, as comrak takes it for the
+    /// end of a line: the positions are those of the source
     text: String,
     line_starts: Vec<usize>,
     blocks: Vec<Block>,
@@ -69,10 +73,27 @@ pub struct Document {
 }
 
 impl Document {
-    pub fn parse(text: &str, opts: &ParseOptions) -> Document {
+    pub fn parse(source: &str, opts: &ParseOptions) -> Document {
+        let text: String = if source.contains('\r') {
+            let b = source.as_bytes();
+            source
+                .char_indices()
+                .map(|(i, c)| {
+                    if c == '\r' && b.get(i + 1) != Some(&b'\n') {
+                        '\n'
+                    } else {
+                        c
+                    }
+                })
+                .collect()
+        } else {
+            source.to_string()
+        };
+        let text = text.as_str();
         let mut line_starts = vec![0];
         line_starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
         let mut doc = Document {
+            source: source.to_string(),
             text: text.to_string(),
             line_starts,
             blocks: Vec::new(),
@@ -103,7 +124,12 @@ impl Document {
         doc
     }
 
-    /// The text that was parsed.
+    /// The source as it was given.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// The text that was parsed: the source with a CR alone made LF.
     pub fn text(&self) -> &str {
         &self.text
     }
