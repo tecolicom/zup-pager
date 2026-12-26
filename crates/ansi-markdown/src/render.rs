@@ -4,6 +4,7 @@ use crate::inline::Inline;
 use crate::parse::{BlockKind, Document};
 use crate::role::Role;
 use crate::settings::{Level, Settings};
+use crate::table;
 use std::collections::HashMap;
 
 /// The highlighter of the code of a fenced block.
@@ -32,13 +33,42 @@ pub fn render(
     if level == Level::Source {
         return doc.text().to_string();
     }
+    let tables: Vec<_> = if level >= Level::Format && settings.table {
+        doc.blocks()
+            .iter()
+            .filter(|b| b.kind == BlockKind::Table)
+            .map(|b| (b, table::cells(doc, b, settings.table_trim)))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let inline = Inline {
         doc,
         settings,
         level,
         replaced: highlighted(doc, highlight),
+        breaks: tables
+            .iter()
+            .flat_map(|(_, c)| table::breaks(doc, c))
+            .collect(),
     };
-    inline.paint(0..doc.text().len())
+    let text = doc.text();
+    let mut out = String::new();
+    let mut at = 0;
+    for (block, cells) in &tables {
+        let start = doc.line_range(block.lines.start).start;
+        let end = doc.line_range(block.lines.end - 1).end;
+        // the newline of the last line goes with the table
+        let end = (end + 1).min(text.len());
+        if start < at {
+            continue;
+        }
+        out.push_str(&inline.paint(at..start));
+        out.push_str(&table::format_table(&inline, cells));
+        at = end;
+    }
+    out.push_str(&inline.paint(at..text.len()));
+    out
 }
 
 /// The lines of the code of the blocks with a language, highlighted, by

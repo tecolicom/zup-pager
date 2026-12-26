@@ -168,6 +168,7 @@ impl Settings {
         s.table_cell_mark = "\u{2023}".into();
         s.set_color("h4", "${base}U:2;D");
         s.fold = true;
+        s.table_width = s.fold_width;
         s.refill = RefillMode::Commonmark;
         s.table = true;
         s

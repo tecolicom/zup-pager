@@ -10,6 +10,5 @@ publish.workspace = true
 [dependencies]
 comrak.workspace = true
 ansi-color.workspace = true
-[dev-dependencies]
+ansi-column = { path = "../ansi-column" }
 ansi-text.workspace = true
-

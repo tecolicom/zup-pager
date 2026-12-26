@@ -6,7 +6,7 @@ use crate::parse::{Document, Span};
 use crate::role::Role;
 use crate::settings::{Level, Omit, Settings};
 use ansi_color::Painter;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 pub(crate) struct Inline<'a> {
@@ -16,6 +16,8 @@ pub(crate) struct Inline<'a> {
     /// The text put in the place of a span, by its start: the lines of
     /// highlighted code.
     pub replaced: HashMap<usize, String>,
+    /// The ends of the `<br>` which break the cells of tables.
+    pub breaks: HashSet<usize>,
 }
 
 impl Inline<'_> {
@@ -46,6 +48,9 @@ impl Inline<'_> {
                 _ => inner,
             };
             out.push_str(&self.decorate(span, inner));
+            if span.role == Role::BrMark && self.breaks.contains(&span.range.end) {
+                out.push('\u{2028}');
+            }
             at = end;
         }
         out.push_str(&text[at..range.end]);
@@ -66,6 +71,14 @@ impl Inline<'_> {
             }
             // md.pm takes the URL away, and gives it by OSC 8
             Role::LinkUrl if format => return String::new(),
+            // the ticks of md.pm, which are not those of the source
+            Role::CodeTick if format => {
+                inner = if self.opens_code(span) {
+                    s.tick_open.clone()
+                } else {
+                    s.tick_close.clone()
+                };
+            }
             _ => {}
         }
         if let Some(level) = heading_level(role)
@@ -110,6 +123,18 @@ impl Inline<'_> {
             },
             _ => painted,
         }
+    }
+}
+
+impl Inline<'_> {
+    /// The tick is the one before the code.
+    fn opens_code(&self, tick: &Span) -> bool {
+        let spans = self.doc.spans();
+        let i = spans.partition_point(|s| s.range.start < tick.range.end);
+        spans[i..]
+            .iter()
+            .take_while(|s| s.range.start == tick.range.end)
+            .any(|s| s.role == Role::CodeInline)
     }
 }
 

@@ -45,6 +45,9 @@ pub enum BlockKind {
 pub struct Block {
     pub kind: BlockKind,
     pub lines: Range<usize>,
+    /// The byte of the first line where the block starts, after the
+    /// marks of the quotes and the lists it is in.
+    pub column: usize,
 }
 
 /// A span of the source, in bytes, and what it is.
@@ -188,7 +191,11 @@ impl Document {
     }
 
     fn block(&mut self, kind: BlockKind, lines: Range<usize>) {
-        self.blocks.push(Block { kind, lines });
+        self.blocks.push(Block {
+            kind,
+            lines,
+            column: 0,
+        });
     }
 
     fn visit<'a>(&mut self, node: &'a AstNode<'a>) {
@@ -201,7 +208,13 @@ impl Document {
             NodeValue::Item(_) | NodeValue::TaskItem(_) => {
                 self.block(BlockKind::Item, self.lines(node))
             }
-            NodeValue::Table(_) => self.block(BlockKind::Table, self.lines(node)),
+            NodeValue::Table(_) => {
+                self.block(BlockKind::Table, self.lines(node));
+                let column = node.data().sourcepos.start.column.saturating_sub(1);
+                if let Some(b) = self.blocks.last_mut() {
+                    b.column = column;
+                }
+            }
             NodeValue::DescriptionItem(_) => self.block(BlockKind::Definition, self.lines(node)),
             NodeValue::DescriptionDetails => self.definition_mark(node),
             NodeValue::Heading(h) => {
