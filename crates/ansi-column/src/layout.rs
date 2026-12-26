@@ -4,7 +4,8 @@ use crate::border::Place;
 use crate::document::Document;
 use crate::error::ColumnError;
 use crate::settings::{Fillup, LineStyle, Settings};
-use ansi_text::{FoldOptions, Folder, Width};
+use ansi_text::{Boundary, FoldOptions, Folder, Linebreak, Width};
+use std::collections::VecDeque;
 
 /// The files laid out in panes
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,19 +55,96 @@ fn is_blank(s: &str) -> bool {
     s.chars().all(char::is_whitespace)
 }
 
-/// The OSC of ansicolumn at the start of a line (`ESC]2674;...ST`)
-fn strip_line_osc(line: &str) -> &str {
-    let Some(rest) = line.strip_prefix("\x1b]2674;") else {
-        return line;
-    };
+/// --intact: what joins the lines kept intact into one line
+const INTACT_SEP: char = '\x1f';
+/// --intact: what joins the lines of a group, and the mark of every line
+/// of it but the first
+const GROUP_SEP: char = '\x1d';
+/// --intact: the mark of the first line of a group
+const GROUP_FIRST: char = '\x1e';
+
+fn group_mark(line: &str) -> Option<char> {
+    line.chars()
+        .next()
+        .filter(|&c| c == GROUP_SEP || c == GROUP_FIRST)
+}
+
+/// The OSC of ansicolumn at the start of a line (`ESC]2674;...ST`):
+/// its parameters and its length
+fn line_osc(line: &str) -> Option<(&str, usize)> {
+    let rest = line.strip_prefix("\x1b]2674;")?;
     let end = rest.find(['\x07', '\x1b']).unwrap_or(rest.len());
     let after = &rest[end..];
-    if let Some(a) = after.strip_prefix('\x07') {
-        a
-    } else if let Some(a) = after.strip_prefix("\x1b\\") {
-        a
+    let st = if after.starts_with('\x07') {
+        1
+    } else if after.starts_with("\x1b\\") {
+        2
     } else {
-        line
+        return None;
+    };
+    Some((&rest[..end], 7 + end + st))
+}
+
+fn strip_line_osc(line: &str) -> &str {
+    line_osc(line).map_or(line, |(_, n)| &line[n..])
+}
+
+/// need=N of the OSC, or 0: the line needs N lines in the pane, itself
+/// included
+fn line_need(line: &str) -> usize {
+    line_osc(line)
+        .and_then(|(p, _)| {
+            p.split(';')
+                .find_map(|kv| kv.strip_prefix("need="))
+                .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|n| n.parse().ok())
+        })
+        .unwrap_or(0)
+}
+
+/// The lines folded from a line are all needed
+fn add_need(line: &str, add: usize) -> String {
+    let need = line_need(line);
+    if need == 0 {
+        return line.to_string();
+    }
+    let (params, n) = line_osc(line).unwrap();
+    let params: Vec<String> = params
+        .split(';')
+        .map(|kv| match kv.strip_prefix("need=") {
+            Some(_) => format!("need={}", need + add),
+            None => kv.to_string(),
+        })
+        .collect();
+    format!("\x1b]2674;{}\x1b\\{}", params.join(";"), &line[n..])
+}
+
+/// --intact: a line divided into the lines it joins, each with its mark
+/// (INTACT_SEP, then GROUP_FIRST or GROUP_SEP for a line of a group)
+fn divide_intact(line: &str) -> Vec<String> {
+    let group = |part: &str| -> Vec<String> {
+        part.split(GROUP_SEP)
+            .enumerate()
+            .map(|(i, l)| {
+                let mark = if i == 0 { GROUP_FIRST } else { GROUP_SEP };
+                format!("{INTACT_SEP}{mark}{l}")
+            })
+            .collect()
+    };
+    if line.contains(INTACT_SEP) {
+        line.split(INTACT_SEP)
+            .flat_map(|p| {
+                if p.contains(GROUP_SEP) {
+                    group(p)
+                } else {
+                    vec![format!("{INTACT_SEP}{p}")]
+                }
+            })
+            .collect()
+    } else if line.contains(GROUP_SEP) {
+        group(line)
+    } else {
+        vec![line.to_string()]
     }
 }
 
@@ -79,10 +157,28 @@ fn prepare(doc: &mut Document, s: &Settings) -> Result<usize, ColumnError> {
     o.tabspace = s.fold.tabspace;
     o.ambiguous = s.fold.ambiguous;
     let folder = Folder::new(o).map_err(ColumnError::Fold)?;
+    if s.intact {
+        for part in &mut doc.parts {
+            *part = part.iter().flat_map(|l| divide_intact(l)).collect();
+        }
+    }
     let mut max = 0;
     for line in doc.parts.iter_mut().flatten() {
-        let mut text = strip_line_osc(line).to_string();
-        let mut result = String::new();
+        // the marks of --intact stay at the start
+        let mut head = String::new();
+        let mut text: &str = line;
+        if s.intact
+            && let Some(t) = text.strip_prefix(INTACT_SEP)
+        {
+            head.push(INTACT_SEP);
+            text = t;
+            if let Some(m) = group_mark(text) {
+                head.push(m);
+                text = &text[m.len_utf8()..];
+            }
+        }
+        let mut text = text.to_string();
+        let mut result = head;
         loop {
             let f = folder.fold(&text);
             result.push_str(&f.text);
@@ -144,6 +240,14 @@ fn horizontal(
 /// Fold the lines into the width (Perl's set_contents)
 fn contents(doc: &mut Document, span: usize, s: &Settings) -> Result<(), ColumnError> {
     if s.linestyle == LineStyle::None {
+        if s.intact {
+            // the mark of a group stays, for the layout
+            for line in doc.parts.iter_mut().flatten() {
+                if let Some(t) = line.strip_prefix(INTACT_SEP) {
+                    *line = t.to_string();
+                }
+            }
+        }
         return Ok(());
     }
     let mut o = s.fold.clone();
@@ -151,18 +255,44 @@ fn contents(doc: &mut Document, span: usize, s: &Settings) -> Result<(), ColumnE
     o.margin = s.runin_margin();
     o.padding = true;
     o.expand = false;
+    // a line kept intact is laid out as it is: one which fits the pane
+    // is not folded, and a wider one is cut at the width of the pane
+    let mut io = o.clone();
+    io.margin = 0;
+    io.boundary = Boundary::None;
+    io.linebreak = Linebreak::default();
     let folder = Folder::new(o).map_err(ColumnError::Fold)?;
+    let intact = Folder::new(io).map_err(ColumnError::Fold)?;
+    let truncate = s.linestyle == LineStyle::Truncate;
+    let chops = |f: &Folder, line: &str| -> Result<Vec<String>, ColumnError> {
+        if truncate {
+            return Ok(vec![f.fold(line).text]);
+        }
+        f.chops(line)
+            .map(|l| l.map(|l| l.text).map_err(ColumnError::Fold))
+            .collect()
+    };
     for part in &mut doc.parts {
         let mut lines = Vec::with_capacity(part.len());
         for line in part.iter() {
-            match s.linestyle {
-                LineStyle::Truncate => lines.push(folder.fold(line).text),
-                _ => {
-                    for l in folder.chops(line) {
-                        lines.push(l.map_err(ColumnError::Fold)?.text);
+            let mut out = match line.strip_prefix(INTACT_SEP).filter(|_| s.intact) {
+                None => chops(&folder, line)?,
+                Some(text) => match group_mark(text) {
+                    None => chops(&intact, text)?,
+                    Some(m) => {
+                        // a line folded from a line of a group is in it
+                        let c = chops(&intact, &text[m.len_utf8()..])?;
+                        c.into_iter()
+                            .enumerate()
+                            .map(|(i, l)| format!("{}{l}", if i == 0 { m } else { GROUP_SEP }))
+                            .collect()
                     }
-                }
+                },
+            };
+            if out.len() > 1 {
+                out[0] = add_need(&out[0], out.len() - 1);
             }
+            lines.extend(out);
         }
         *part = lines;
     }
@@ -172,43 +302,97 @@ fn contents(doc: &mut Document, span: usize, s: &Settings) -> Result<(), ColumnE
 /// Move the lines of a part among the panes (Perl's space_layout): a
 /// line before the bottom of a pane which is the first of a paragraph
 /// going on in the next pane is moved there, and the blank lines at the
-/// top of a pane are removed.  The lines are copied once, in order, so
+/// top of a pane are removed.  A group which goes over the bottom of a
+/// pane, and is not higher than a pane, goes to the top of the next, and
+/// so does a line which needs more lines than are left in the pane,
+/// unless all the rest fits.  The lines are copied once, in order, so
 /// that the time is in proportion to their number.
 fn space_layout(dp: &mut Vec<String>, height: usize, s: &Settings) {
     if height == 0 {
         return;
     }
-    let mut rest = std::mem::take(dp).into_iter().peekable();
+    let mut rest: VecDeque<String> = std::mem::take(dp).into();
     let mut out: Vec<String> = Vec::with_capacity(rest.len());
-    let mut page = 0;
-    loop {
-        let top = page * height;
-        while out.len() < top {
-            match rest.next() {
-                Some(line) => out.push(line),
-                None => break,
-            }
-        }
-        // the top of the page is the next line, if there is one
-        let Some(next) = rest.peek() else { break };
-        if out.len() < top {
-            break;
-        }
-        let isolated = !s.isolation
+    // the line before the bottom is the first of a paragraph going on in
+    // the next pane: the lines from the bottom are rest[bottom..]
+    let isolated = |rest: &VecDeque<String>, bottom: usize| {
+        !s.isolation
+            && bottom >= 2
+            && bottom < rest.len()
+            && is_blank(&rest[bottom - 2])
+            && !is_blank(&rest[bottom - 1])
+            && !is_blank(&rest[bottom])
+    };
+    while !rest.is_empty() {
+        let top = out.len();
+        let moved = !s.isolation
             && height >= 4
             && top > 2
             && is_blank(&out[top - 2])
             && !is_blank(&out[top - 1])
-            && !is_blank(next);
-        if isolated {
-            out.insert(top - 1, String::new());
+            && !is_blank(&rest[0]);
+        if moved {
+            let last = out.pop().unwrap();
+            out.push(String::new());
+            rest.push_front(last);
         } else if !s.white_space {
-            while rest.next_if(|l| is_blank(l)).is_some() {}
+            while rest.front().is_some_and(|l| is_blank(l)) {
+                rest.pop_front();
+            }
         }
-        page += 1;
+        let mut i = 1;
+        while i < height && i < rest.len() {
+            let mut need = line_need(&rest[i]);
+            if i + need == height && height >= 4 && isolated(&rest, height) {
+                need += 1;
+            }
+            if need <= height && (i + need).min(rest.len()) > height {
+                for _ in i..height {
+                    rest.insert(i, String::new());
+                }
+                break;
+            }
+            if rest[i].starts_with(GROUP_FIRST) {
+                let mut end = i;
+                while end + 1 < rest.len()
+                    && end < i + height
+                    && rest[end + 1].starts_with(GROUP_SEP)
+                {
+                    end += 1;
+                }
+                if end >= height {
+                    if end - i < height {
+                        for _ in i..height {
+                            rest.insert(i, String::new());
+                        }
+                    }
+                    break;
+                }
+                i = end;
+            }
+            i += 1;
+        }
+        let n = height.min(rest.len());
+        out.extend(rest.drain(..n));
     }
-    out.extend(rest);
     *dp = out;
+}
+
+/// The marks of the groups and the OSCs of the lines taken out, after
+/// the layout
+fn strip_marks(dp: &mut [String], s: &Settings) {
+    for line in dp {
+        let mut t: &str = line;
+        if s.intact
+            && let Some(m) = group_mark(t)
+        {
+            t = &t[m.len_utf8()..];
+        }
+        let t = strip_line_osc(t);
+        if t.len() != line.len() {
+            *line = t.to_string();
+        }
+    }
 }
 
 fn fill(dp: &mut Vec<String>, len: usize, s: &str) {
@@ -251,6 +435,7 @@ fn pages(doc: Document, span: usize, panes: usize, s: &Settings) -> Result<Group
         Fillup::Pane => fill(&mut dp, h, &s.fillup_str),
         Fillup::Page => fill(&mut dp, h * panes, &s.fillup_str),
     }
+    strip_marks(&mut dp, s);
     let (lines, page) = (dp.len() as isize, (panes * h) as isize);
     let total_pages = roundup(lines, page) / page;
     let rest = lines - (total_pages - 1) * page;
@@ -285,6 +470,10 @@ pub fn layout(mut docs: Vec<Document>, s: &Settings) -> Result<Layout, ColumnErr
         let (span, panes) = horizontal(max_len, Some(n), s)?;
         for d in &mut docs {
             contents(d, span, s)?;
+            // the files are not laid out in panes: no group is kept in one
+            for part in &mut d.parts {
+                strip_marks(part, s);
+            }
         }
         let total_panes = docs.len();
         let total_pages = div(total_panes as isize, panes as isize) as usize;

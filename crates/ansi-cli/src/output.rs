@@ -22,7 +22,9 @@ pub fn column_output(
         Some(name) => Some(highlight::highlighter(name, config.rgb24, term_bgcolor)?),
         None => None,
     };
-    let formfeed = settings.pagebreak && !settings.parallel;
+    // --pages divides the text at form feeds in any case, and makes a
+    // file of every part
+    let formfeed = opts.pages || (settings.pagebreak && !settings.parallel);
     let stdin = ["-".to_string()];
     let names = if files.is_empty() { &stdin[..] } else { files };
     let mut status = 0;
@@ -46,7 +48,12 @@ pub fn column_output(
         {
             text = colored;
         }
-        docs.push(Document::new(name, &text, formfeed));
+        let doc = Document::new(name, &text, formfeed);
+        if opts.pages {
+            docs.extend(doc.pages());
+        } else {
+            docs.push(doc);
+        }
     }
     let l = layout(docs, &settings).map_err(|e| CliError::new(e.to_string(), 255))?;
     Ok((l.render_all(&settings), status))

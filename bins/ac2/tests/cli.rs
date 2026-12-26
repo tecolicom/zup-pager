@@ -34,7 +34,7 @@ fn invalid_utf8_and_crlf() {
 
 #[test]
 fn unsupported_options() {
-    for opt in ["--table-align", "--fillrows", "--intact"] {
+    for opt in ["--table-align", "--fillrows", "--pane-osc"] {
         let out = ac2(&[opt], b"", &[]);
         assert_eq!(out.status.code(), Some(2), "{opt}");
         assert!(
@@ -101,6 +101,38 @@ fn table() {
     let text = String::from_utf8(out.stdout).unwrap();
     // the spaces at the head are not a column, as split ' ' does
     assert_eq!(text, "a |  b\n1 | 22\nx | yy | \n");
-    let out = ac2(&["-t", "-s,", "-w", "9", "--table-wrap-mark=>"], b"x,abcdefgh\n", &[]);
-    assert_eq!(String::from_utf8(out.stdout).unwrap(), "x  abcde\n   >fgh\n");
+    let out = ac2(
+        &["-t", "-s,", "-w", "9", "--table-wrap-mark=>"],
+        b"x,abcdefgh\n",
+        &[],
+    );
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "x  abcde\n   >fgh\n"
+    );
+}
+
+#[test]
+fn intact_and_pages() {
+    // as App-ansicolumn 2.01 lays them out
+    let out = ac2(
+        &["-C2", "-w", "20", "--height", "5", "--intact"],
+        b"1\n2\n3\na\x1db\x1dc\n4\n",
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "1       a       \n2       b       \n3       c       \n        4       \n        \n"
+    );
+    let out = ac2(
+        &["-V", "-w", "20", "--pages", "--border=none"],
+        b"a\x0cb\n",
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        " a         b        \n"
+    );
 }

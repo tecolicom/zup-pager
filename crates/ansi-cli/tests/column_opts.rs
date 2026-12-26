@@ -48,7 +48,7 @@ fn errors() {
     let e = err(&["--table-align"]);
     assert_eq!(e.status, 2);
     assert!(e.message.contains("not supported"), "{}", e.message);
-    assert_eq!(err(&["--intact"]).status, 2);
+    assert_eq!(err(&["--pane-osc"]).status, 2);
     assert_eq!(err(&["--nosuch"]).status, 2);
     assert_eq!(err(&["--linestyle=bad"]).status, 2);
     assert!(err(&["-w", "x/y"]).message.contains("invalid width"));

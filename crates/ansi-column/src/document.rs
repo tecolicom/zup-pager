@@ -125,6 +125,18 @@ impl Document {
         self.parts.iter().all(Vec::is_empty)
     }
 
+    /// A document of each part (--pages)
+    pub fn pages(self) -> Vec<Document> {
+        let name = self.name;
+        self.parts
+            .into_iter()
+            .map(|p| Document {
+                name: name.clone(),
+                parts: vec![p],
+            })
+            .collect()
+    }
+
     /// All the lines
     pub fn lines(&self) -> impl Iterator<Item = &String> {
         self.parts.iter().flatten()

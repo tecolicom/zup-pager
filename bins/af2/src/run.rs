@@ -1,8 +1,8 @@
 //! Reading lines, folding and printing them.
 
 use crate::args::Config;
-use ansi_text::Indent;
 use crate::widths::Widths;
+use ansi_text::Indent;
 use ansi_text::{FoldError, Folder, LineEnd, UnfoldOptions, Width, unfold};
 use std::io::{self, BufRead, Write};
 

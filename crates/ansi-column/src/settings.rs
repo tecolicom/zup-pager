@@ -67,6 +67,9 @@ pub struct Settings {
     pub ignore_empty: bool,
     /// Keep empty lines at the top of a pane
     pub white_space: bool,
+    /// --intact: the lines joined by US are laid out as they are, and
+    /// the lines joined by GS are kept in one pane
+    pub intact: bool,
     /// Let the first line of a paragraph be at the bottom of a pane
     pub isolation: bool,
     /// The files side by side (-V)
@@ -101,6 +104,7 @@ impl Default for Settings {
             pagebreak: true,
             ignore_empty: false,
             white_space: true,
+            intact: false,
             isolation: true,
             parallel: false,
             filename: false,

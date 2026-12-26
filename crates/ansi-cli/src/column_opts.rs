@@ -80,17 +80,17 @@ const SPECS: &[Spec] = &[
     spec("separator", &["s"], Kind::Required),
     spec("regex_sep", &["r"], Kind::Flag),
     spec("output_separator", &["o"], Kind::Required),
+    spec("pages", &[], Kind::Negatable),
+    spec("intact", &[], Kind::Negatable),
     // not supported
     spec("fillrows", &["x"], Kind::Flag),
     spec("table_align", &["A"], Kind::Negatable),
     spec("table_tabs", &["T"], Kind::Incr),
     spec("table_squeeze", &[], Kind::Negatable),
-    spec("pages", &[], Kind::Negatable),
     spec("up", &["U"], Kind::Optional),
     spec("cell", &["X"], Kind::Required),
     spec("paragraph", &["p"], Kind::Negatable),
     spec("ignore_space", &["is"], Kind::Negatable),
-    spec("intact", &[], Kind::Negatable),
     spec("pane_osc", &[], Kind::Negatable),
     spec("ask_geometry", &[], Kind::Negatable),
     spec("factotum", &[], Kind::List),
@@ -186,6 +186,10 @@ pub struct ColumnOpts {
     /// 2 is the default, which -D makes 0
     pub white_space: u8,
     pub isolation: u8,
+    /// --pages: a file of each part which form feeds divide
+    pub pages: bool,
+    /// --intact: the lines joined by US and GS are kept as they are
+    pub intact: bool,
     pub fillup: Option<String>,
     pub fillup_str: String,
     pub ambiguous: String,
@@ -250,6 +254,8 @@ impl ColumnOpts {
             mark: vec![],
             white_space: 2,
             isolation: 2,
+            pages: false,
+            intact: false,
             fillup: None,
             fillup_str: String::new(),
             ambiguous: "narrow".into(),
@@ -388,6 +394,8 @@ pub fn parse_column_opts(
             "mark" => o.mark.push(pair()),
             "white_space" => o.white_space = on as u8,
             "isolation" => o.isolation = on as u8,
+            "pages" => o.pages = on,
+            "intact" => o.intact = on,
             "fillup" => o.fillup = Some(one_of(name, &v, &["pane", "page", "none", ""])?),
             "F" => o.fillup = Some(String::new()),
             "fillup_str" => o.fillup_str = v,
@@ -685,6 +693,7 @@ impl ColumnOpts {
         s.ignore_empty = self.ignore_empty;
         s.white_space = white_space != 0;
         s.isolation = isolation != 0;
+        s.intact = self.intact;
         s.parallel = parallel;
         s.filename = self.filename;
         s.filename_format = self.filename_format.clone();

@@ -12,5 +12,8 @@ fn named_groups_are_kept() {
 #[test]
 fn not_kept() {
     let i = Indent::new(r"^\h*(?:[-*]\h+)?", None, " ").unwrap();
-    assert_eq!(i.prefix("- item", Width::Columns(30)).unwrap().as_deref(), Some("  "));
+    assert_eq!(
+        i.prefix("- item", Width::Columns(30)).unwrap().as_deref(),
+        Some("  ")
+    );
 }
