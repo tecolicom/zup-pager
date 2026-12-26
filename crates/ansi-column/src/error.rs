@@ -17,6 +17,8 @@ pub enum ColumnError {
     NotEnoughHeight,
     /// A setting of the folding the width of the panes cannot take
     Fold(ansi_text::FoldError),
+    /// An item format which is not PRE%sPOST
+    BadFormat(String),
 }
 
 impl fmt::Display for ColumnError {
@@ -29,6 +31,7 @@ impl fmt::Display for ColumnError {
             ColumnError::NotEnoughSpace => write!(f, "Not enough space."),
             ColumnError::NotEnoughHeight => write!(f, "Not enough height."),
             ColumnError::Fold(e) => write!(f, "{e}"),
+            ColumnError::BadFormat(s) => write!(f, "{s}: only a format of one %s is supported."),
         }
     }
 }

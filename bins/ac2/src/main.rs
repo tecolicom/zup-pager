@@ -75,6 +75,11 @@ fn run() -> Result<u8, Error> {
             eprintln!("ac2: ignored in the rc file: {line}");
         }
     }
+    if opts.table {
+        let (text, status) = ansi_cli::table::table_output("ac2", &opts, &files)?;
+        print(&text)?;
+        return Ok(status);
+    }
     let config = Config::from_env(env);
     let bg = env("TERM_BGCOLOR");
     let (text, status) = column_output("ac2", &opts, &files, &config, bg.as_deref())?;

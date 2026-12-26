@@ -12,3 +12,4 @@ ansi-text.workspace = true
 ansi-color.workspace = true
 ansi-column = { path = "../ansi-column" }
 terminal_size.workspace = true
+fancy-regex.workspace = true

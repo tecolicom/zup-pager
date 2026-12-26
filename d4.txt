@@ -1,0 +1,2 @@
+abcdefghij 「括弧」	hello abcd [31mred[m	日本語の文 「括弧」 yy	abcdefghij 日本
+日本 abcdef	、。	x abcdef	[1mbold text[m yy カタカナ zzz

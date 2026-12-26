@@ -45,7 +45,7 @@ fn bundles() {
 #[test]
 fn errors() {
     let err = |a: &[&str]| parse_column_opts(v(a), (80, 24)).err().unwrap();
-    let e = err(&["-t"]);
+    let e = err(&["--table-align"]);
     assert_eq!(e.status, 2);
     assert!(e.message.contains("not supported"), "{}", e.message);
     assert_eq!(err(&["--intact"]).status, 2);

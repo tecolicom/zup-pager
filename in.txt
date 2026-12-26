@@ -1,0 +1,2 @@
+table table	abcdefghij
+a [1mbold text[m	abcdefghij

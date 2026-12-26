@@ -10,6 +10,7 @@ mod layout;
 mod render;
 mod settings;
 mod styles;
+pub mod table;
 
 pub use border::{Border, Place, border_styles};
 pub use document::Document;

@@ -38,6 +38,7 @@ dependencies = [
  "ansi-color",
  "ansi-column",
  "ansi-text",
+ "fancy-regex",
  "terminal_size",
 ]
 

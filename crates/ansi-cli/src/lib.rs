@@ -11,6 +11,7 @@ pub mod highlight;
 pub mod output;
 pub mod rc;
 pub mod rpn;
+pub mod table;
 pub mod term;
 
 use std::fmt;
