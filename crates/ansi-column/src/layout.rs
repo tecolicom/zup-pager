@@ -112,7 +112,7 @@ fn add_need(line: &str, add: usize) -> String {
     let params: Vec<String> = params
         .split(';')
         .map(|kv| match kv.strip_prefix("need=") {
-            Some(_) => format!("need={}", need + add),
+            Some(_) => format!("need={}", need.saturating_add(add)),
             None => kv.to_string(),
         })
         .collect();
@@ -343,10 +343,10 @@ fn space_layout(dp: &mut Vec<String>, height: usize, s: &Settings) {
         let mut i = 1;
         while i < height && i < rest.len() {
             let mut need = line_need(&rest[i]);
-            if i + need == height && height >= 4 && isolated(&rest, height) {
+            if i.saturating_add(need) == height && height >= 4 && isolated(&rest, height) {
                 need += 1;
             }
-            if need <= height && (i + need).min(rest.len()) > height {
+            if need <= height && i.saturating_add(need).min(rest.len()) > height {
                 for _ in i..height {
                     rest.insert(i, String::new());
                 }

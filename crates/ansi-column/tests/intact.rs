@@ -78,3 +78,19 @@ fn not_intact() {
     let p = panes("a\x1db\n", &settings());
     assert_eq!(p, [vec!["a\x1db"]]);
 }
+
+#[test]
+fn need_too_large() {
+    // a need larger than a pane does not move the line, and does not
+    // overflow
+    let s = Settings {
+        linestyle: LineStyle::Wrap,
+        pane_width: Some(9),
+        ..settings()
+    };
+    for n in ["18446744073709551615", "99999999999999999999999"] {
+        let text = format!("x\n\x1b]2674;need={n}\x1b\\aaaaaaaaaaaaaa\nz\n");
+        let p = panes(&text, &s);
+        assert_eq!(p, [vec!["x", "aaaaaaaaa", "aaaaa", "z"]], "{n}");
+    }
+}
