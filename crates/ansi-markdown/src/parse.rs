@@ -180,7 +180,9 @@ impl Document {
     }
 
     fn span(&mut self, range: Range<usize>, role: Role) {
-        if range.start < range.end && range.end <= self.text.len() {
+        // an empty line of code has the background of the block
+        let empty = role == Role::CodeBlock && range.start == range.end;
+        if (range.start < range.end || empty) && range.end <= self.text.len() {
             self.spans.push(Span { range, role });
         }
     }

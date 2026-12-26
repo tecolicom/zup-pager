@@ -6,12 +6,16 @@ use crate::parse::{Document, Span};
 use crate::role::Role;
 use crate::settings::{Level, Omit, Settings};
 use ansi_color::Painter;
+use std::collections::HashMap;
 use std::ops::Range;
 
 pub(crate) struct Inline<'a> {
     pub doc: &'a Document,
     pub settings: &'a Settings,
     pub level: Level,
+    /// The text put in the place of a span, by its start: the lines of
+    /// highlighted code.
+    pub replaced: HashMap<usize, String>,
 }
 
 impl Inline<'_> {
@@ -37,6 +41,10 @@ impl Inline<'_> {
             out.push_str(&text[at..span.range.start]);
             let end = span.range.end.min(range.end);
             let inner = self.paint_in(span.range.start..end, spans, i);
+            let inner = match self.replaced.get(&span.range.start) {
+                Some(text) if span.role == Role::CodeBlock => text.clone(),
+                _ => inner,
+            };
             out.push_str(&self.decorate(span, inner));
             at = end;
         }
@@ -88,6 +96,8 @@ impl Inline<'_> {
         };
         let painted = match spec.filter(|s| !s.is_empty()) {
             Some(spec) => match Painter::new(spec, &s.color) {
+                // Perl colors the newline of an empty line
+                Ok(p) if inner.is_empty() => p.paint("\n").trim_end_matches('\n').to_string(),
                 Ok(p) => p.paint(&inner),
                 Err(_) => inner,
             },
