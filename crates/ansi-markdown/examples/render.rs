@@ -1,0 +1,24 @@
+//! Draw Markdown from stdin: `render [LEVEL] [dark]`
+use ansi_markdown::{Document, Level, Mode, NoHighlight, ParseOptions, Settings, render};
+use std::io::Read;
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let level = match args.get(1).map(String::as_str) {
+        Some("0") => Level::Source,
+        Some("1") => Level::Color,
+        _ => Level::Format,
+    };
+    let mode = if args.iter().any(|a| a == "dark") {
+        Mode::Dark
+    } else {
+        Mode::Light
+    };
+    let mut text = String::new();
+    std::io::stdin().read_to_string(&mut text).unwrap();
+    let doc = Document::parse(&text, &ParseOptions::default());
+    print!(
+        "{}",
+        render(&doc, &Settings::mdee_default(mode), level, &NoHighlight)
+    );
+}

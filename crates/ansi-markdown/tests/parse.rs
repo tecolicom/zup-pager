@@ -45,7 +45,9 @@ fn inline_code() {
 fn link() {
     let d = parse("[t](http://x) and ![i](p.png)\n");
     assert_eq!(texts(&d, Role::Link), ["[t](http://x)"]);
-    assert_eq!(texts(&d, Role::LinkMark), ["[", "](http://x)"]);
+    assert_eq!(texts(&d, Role::LinkMark), ["[", "]"]);
+    assert_eq!(texts(&d, Role::LinkUrl), ["(http://x)"]);
+    assert_eq!(d.link_url(d.spans()[0].range.start), Some("http://x"));
     assert_eq!(texts(&d, Role::Image), ["![i](p.png)"]);
 }
 
@@ -76,7 +78,9 @@ fn code_block() {
     let d = parse("```perl\nprint 1;\n```\n");
     assert_eq!(
         d.blocks()[0].kind,
-        BlockKind::CodeBlock { info: "perl".into() }
+        BlockKind::CodeBlock {
+            info: "perl".into()
+        }
     );
     assert_eq!(texts(&d, Role::CodeMark), ["```", "```"]);
     assert_eq!(texts(&d, Role::CodeInfo), ["perl"]);

@@ -4,7 +4,8 @@ macro_rules! roles {
     ($($name:ident => $label:literal,)*) => {
         /// The role of a span of the source.  The label of each is that of
         /// the colormap of md.pm (App-mdee 2.00, md.pm 824-833), except
-        /// `escape`, which is the backslash of an escape.
+        /// `escape`, which is the backslash of an escape, and `link_url`, the
+        /// `(URL)` of an inline link.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum Role {
             $($name,)*
@@ -63,6 +64,7 @@ roles! {
     Blockquote => "blockquote",
     HorizontalRule => "horizontal_rule",
     Escape => "escape",
+    LinkUrl => "link_url",
 }
 
 impl Role {
@@ -83,6 +85,7 @@ impl Role {
                 | Role::ItalicMark
                 | Role::StrikeMark
                 | Role::LinkMark
+                | Role::LinkUrl
                 | Role::BrMark
         )
     }

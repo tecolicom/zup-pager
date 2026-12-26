@@ -3,8 +3,15 @@
 //! the formatting are put on the source, not drawn from a tree.
 #![forbid(unsafe_code)]
 
+mod colormap;
+mod inline;
 mod parse;
+mod render;
 mod role;
+mod settings;
 
+pub use colormap::{Colormap, HIDE, LABELS, Mode};
 pub use parse::{Block, BlockKind, Document, ParseOptions, Span};
+pub use render::{Highlight, NoHighlight, render};
 pub use role::Role;
+pub use settings::{Keep, Level, Omit, RefillMode, Settings, SettingsError, TableStyle};

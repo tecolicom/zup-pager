@@ -62,6 +62,7 @@ pub struct Document {
     line_starts: Vec<usize>,
     blocks: Vec<Block>,
     spans: Vec<Span>,
+    links: Vec<(usize, String)>,
 }
 
 impl Document {
@@ -73,6 +74,7 @@ impl Document {
             line_starts,
             blocks: Vec::new(),
             spans: Vec::new(),
+            links: Vec::new(),
         };
         let mut options = Options::default();
         let ext = &mut options.extension;
@@ -94,6 +96,7 @@ impl Document {
         }
         doc.spans
             .sort_by(|a, b| (a.range.start, b.range.end).cmp(&(b.range.start, a.range.end)));
+        doc.links.sort();
         doc
     }
 
@@ -114,6 +117,12 @@ impl Document {
         &self.spans
     }
 
+    /// The URL of the link whose span starts at `start`.
+    pub fn link_url(&self, start: usize) -> Option<&str> {
+        let i = self.links.binary_search_by_key(&start, |l| l.0).ok()?;
+        Some(&self.links[i].1)
+    }
+
     /// The number of lines.  A last line without a newline counts.
     pub fn line_count(&self) -> usize {
         self.line_starts.len() - usize::from(self.text.ends_with('\n') || self.text.is_empty())
@@ -121,7 +130,11 @@ impl Document {
 
     /// The bytes of a line, without its newline.
     pub fn line_range(&self, line: usize) -> Range<usize> {
-        let start = self.line_starts.get(line).copied().unwrap_or(self.text.len());
+        let start = self
+            .line_starts
+            .get(line)
+            .copied()
+            .unwrap_or(self.text.len());
         let end = self
             .line_starts
             .get(line + 1)
@@ -217,13 +230,21 @@ impl Document {
             }
             NodeValue::CodeBlock(c) => {
                 let lines = self.lines(node);
-                self.block(BlockKind::CodeBlock { info: c.info.clone() }, lines.clone());
+                self.block(
+                    BlockKind::CodeBlock {
+                        info: c.info.clone(),
+                    },
+                    lines.clone(),
+                );
                 self.code_block(lines, c.fenced, c.fence_char, c.closed);
             }
             NodeValue::Strong(_) => self.emphasis(range, Role::Bold, Role::BoldMark, 2),
             NodeValue::Emph(_) => self.emphasis(range, Role::Italic, Role::ItalicMark, 1),
             NodeValue::Strikethrough(_) => {
-                let n = self.text[range.clone()].bytes().take_while(|&b| b == b'~').count();
+                let n = self.text[range.clone()]
+                    .bytes()
+                    .take_while(|&b| b == b'~')
+                    .count();
                 self.emphasis(range, Role::Strike, Role::StrikeMark, n.clamp(1, 2));
             }
             NodeValue::Code(c) => {
@@ -234,7 +255,10 @@ impl Document {
                     self.span(range.end - n..range.end, Role::CodeTick);
                 }
             }
-            NodeValue::Link(_) => self.link(node, range),
+            NodeValue::Link(link) => {
+                self.links.push((range.start, link.url.clone()));
+                self.link(node, range);
+            }
             NodeValue::Image(_) => self.span(range, Role::Image),
             NodeValue::HtmlInline(html) => {
                 let lower = html.to_ascii_lowercase();
@@ -258,7 +282,7 @@ impl Document {
         }
     }
 
-    /// `[` and `](...)` of an inline link.  An autolink has no marks.
+    /// `[`, `]` and `(...)` of an inline link.  An autolink has no marks.
     fn link<'a>(&mut self, node: &'a AstNode<'a>, range: Range<usize>) {
         self.span(range.clone(), Role::Link);
         if !self.text[range.clone()].starts_with('[') {
@@ -272,7 +296,8 @@ impl Document {
             .find(']')
             .map_or(range.end, |i| text_end + i);
         self.span(range.start..range.start + 1, Role::LinkMark);
-        self.span(close..range.end, Role::LinkMark);
+        self.span(close..(close + 1).min(range.end), Role::LinkMark);
+        self.span(close + 1..range.end, Role::LinkUrl);
     }
 
     /// The `>` of the lines of a quote and the quotes in it.
@@ -284,7 +309,11 @@ impl Document {
             let mut at = column.min(bytes.len());
             let mut marks = Vec::new();
             loop {
-                let spaces = bytes[at..].iter().take(3).take_while(|&&b| b == b' ').count();
+                let spaces = bytes[at..]
+                    .iter()
+                    .take(3)
+                    .take_while(|&&b| b == b' ')
+                    .count();
                 if bytes.get(at + spaces) != Some(&b'>') {
                     break;
                 }

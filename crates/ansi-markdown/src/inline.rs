@@ -1,0 +1,122 @@
+//! The colors of the spans, put on the source.  A span in another is
+//! colored first, and the color of the outer one comes back after it.
+
+use crate::colormap::HIDE;
+use crate::parse::{Document, Span};
+use crate::role::Role;
+use crate::settings::{Level, Omit, Settings};
+use ansi_color::Painter;
+use std::ops::Range;
+
+pub(crate) struct Inline<'a> {
+    pub doc: &'a Document,
+    pub settings: &'a Settings,
+    pub level: Level,
+}
+
+impl Inline<'_> {
+    /// The text of `range` with the colors of the spans in it.
+    pub fn paint(&self, range: Range<usize>) -> String {
+        let spans = self.doc.spans();
+        let mut i = spans.partition_point(|s| s.range.start < range.start);
+        self.paint_in(range, spans, &mut i)
+    }
+
+    fn paint_in(&self, range: Range<usize>, spans: &[Span], i: &mut usize) -> String {
+        let text = self.doc.text();
+        let mut out = String::new();
+        let mut at = range.start;
+        while let Some(span) = spans.get(*i) {
+            if span.range.start >= range.end {
+                break;
+            }
+            *i += 1;
+            if span.range.start < at {
+                continue;
+            }
+            out.push_str(&text[at..span.range.start]);
+            let end = span.range.end.min(range.end);
+            let inner = self.paint_in(span.range.start..end, spans, i);
+            out.push_str(&self.decorate(span, inner));
+            at = end;
+        }
+        out.push_str(&text[at..range.end]);
+        out
+    }
+
+    fn decorate(&self, span: &Span, mut inner: String) -> String {
+        let s = self.settings;
+        let format = self.level >= Level::Format;
+        let role = span.role;
+        match role {
+            Role::Escape => {
+                return if format && s.omit.contains(&Omit::Escape) {
+                    String::new()
+                } else {
+                    inner
+                };
+            }
+            // md.pm takes the URL away, and gives it by OSC 8
+            Role::LinkUrl if format => return String::new(),
+            _ => {}
+        }
+        if let Some(level) = heading_level(role)
+            && s.is_hashed(level)
+            && inner.starts_with('#')
+            && !inner.trim_end().ends_with('#')
+        {
+            inner.push(' ');
+            inner.push_str(&"#".repeat(usize::from(level)));
+        }
+        let label = match role {
+            Role::LinkUrl => "link_mark",
+            r => r.label(),
+        };
+        let map = &s.colormap;
+        let spec = if role.is_mark() {
+            match map.mark(label) {
+                Some(HIDE) if format => return String::new(),
+                Some(HIDE) => map.default_mark(label),
+                spec => spec,
+            }
+        } else {
+            match map.get(label) {
+                Some(HIDE) if format => return String::new(),
+                Some(HIDE) => None,
+                spec => spec,
+            }
+        };
+        let painted = match spec.filter(|s| !s.is_empty()) {
+            Some(spec) => match Painter::new(spec, &s.color) {
+                Ok(p) => p.paint(&inner),
+                Err(_) => inner,
+            },
+            None => inner,
+        };
+        match role {
+            Role::Link if s.osc8 => match self.doc.link_url(span.range.start) {
+                Some(url) => osc8(url, &painted),
+                None => painted,
+            },
+            _ => painted,
+        }
+    }
+}
+
+fn heading_level(role: Role) -> Option<u8> {
+    (1..=6).find(|&n| Role::heading(n) == Some(role))
+}
+
+/// A hyperlink of OSC 8; the bytes of the URL out of ASCII and the
+/// controls are escaped, as `uri_escape_utf8($url, "^\x20-\x7e")`.
+fn osc8(url: &str, text: &str) -> String {
+    let mut escaped = String::new();
+    for b in url.bytes() {
+        if (0x20..=0x7e).contains(&b) {
+            escaped.push(char::from(b));
+        } else {
+            escaped.push_str(&format!("%{b:02X}"));
+        }
+    }
+    format!("\x1b]8;;{escaped}\x1b\\{text}\x1b]8;;\x1b\\")
+}
