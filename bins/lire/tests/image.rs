@@ -327,3 +327,27 @@ fn level_switch_with_images() {
         assert!(!text.contains("\x1b]2675;"), "{n}");
     }
 }
+
+#[test]
+fn image_from_stdin() {
+    // the paths of the standard input start at the current directory
+    let d = temp("stdin");
+    let lire = |cwd: &Path| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
+        cmd.env_clear()
+            .env("PATH", std::env::var("PATH").unwrap_or_default())
+            .env("GETOPTEX_NO_USER_SETTINGS", "1")
+            .env("ANSI_RS_NO_TTY", "1")
+            .env("HOME", std::env::temp_dir())
+            .env("COLUMNS", "170")
+            .env("LINES", "40")
+            .env("HERDR_ENV", "1")
+            .args(["--no-pager", "--markdown", "--image"])
+            .current_dir(cwd)
+            .stdin(fs::File::open(d.join("t.md")).unwrap())
+            .stdout(Stdio::piped());
+        String::from_utf8_lossy(&cmd.output().unwrap().stdout).into_owned()
+    };
+    assert!(has_image(&lire(&d)));
+    assert!(!has_image(&lire(&std::env::temp_dir())));
+}
