@@ -506,3 +506,34 @@ fn long_image_line_in_a_pane() {
     assert!(!sides.is_empty(), "{out}");
     assert!(sides.iter().all(|&s| s == sides[0]), "{out}");
 }
+
+/// The rows declared by the APC of the first image, and its columns
+fn declared(out: &str) -> Option<(usize, usize)> {
+    let head = out.split("\x1b_G").nth(1)?.split(';').next()?;
+    let get = |k: &str| {
+        head.split(',')
+            .find_map(|kv| kv.strip_prefix(k)?.parse().ok())
+    };
+    Some((get("r=")?, get("c=")?))
+}
+
+#[test]
+fn rows_whole_through_the_pager() {
+    // the rows, marked and laid out, are whole at both levels
+    let d = temp("whole");
+    let less = fake_less(&d);
+    for c in ["-C1", "-C2"] {
+        let _ = fs::remove_file(d.join("count"));
+        fs::write(d.join("level.1"), "1").unwrap();
+        run(&["--pager", &less, "--image", c, &file(&d, "t.md")], &[]);
+        for n in ["out.1", "out.2"] {
+            let out = read(&d, n);
+            let (r, cols) = declared(&out).unwrap_or_else(|| panic!("{c} {n}: no image"));
+            let rows: Vec<&str> = out.lines().filter(|l| l.contains('\u{10EEEE}')).collect();
+            assert_eq!(rows.len(), r, "{c} {n}");
+            for row in rows {
+                assert_eq!(row.matches('\u{10EEEE}').count(), cols, "{c} {n}");
+            }
+        }
+    }
+}
