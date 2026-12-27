@@ -136,7 +136,7 @@ ansicolumn と同じく、`~/.config/ansicolumn/ansicolumnrc`（なければ `~/
 
 ## lire
 
-nup のファイル表示と mdee の Markdown の表示を一つにしたコマンド（名前はフランス語の「読む」）。段数を端末の幅から決め、ページャ（デフォルトは `less -F +Gg`）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` では横の移動）を足す。`LIRE_LESSKEY` は nup の `NUP_LESSKEY` と同じく `-L` のキーを置き換え、設定すると縦のページのキーは足さない。
+nup のファイル表示と mdee の Markdown の表示を一つにしたコマンド（名前はフランス語の「読む」で、/liʁ/。日本語ではリール、英語では "lee" と読めばよい）。段数を端末の幅から決め、ページャ（デフォルトは `less -F +Gg`）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` では横の移動）を足す。`LIRE_LESSKEY` は nup の `NUP_LESSKEY` と同じく `-L` のキーを置き換え、設定すると縦のページのキーは足さない。
 
 ```sh
 cargo run --release -p lire -- file ...
