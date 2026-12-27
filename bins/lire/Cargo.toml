@@ -11,4 +11,6 @@ publish.workspace = true
 ansi-cli = { path = "../../crates/ansi-cli" }
 ansi-column = { path = "../../crates/ansi-column" }
 ansi-color.workspace = true
+ansi-markdown = { path = "../../crates/ansi-markdown" }
+ansi-text.workspace = true
 libc.workspace = true

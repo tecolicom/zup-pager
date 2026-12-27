@@ -3,15 +3,17 @@
 
 mod args;
 mod geometry;
+mod markdown;
 mod pager;
 
 use ansi_cli::CliError;
 use ansi_cli::column_opts::{Action as ColumnAction, parse_column_opts};
-use ansi_cli::output::column_output;
+use ansi_cli::output::{column_text, read_inputs};
 use ansi_cli::rc::Rc;
 use ansi_cli::{default_rc, term};
 use ansi_color::Config;
-use args::{Action, parse_lire};
+use ansi_markdown::Level;
+use args::{Action, LireOpts, Style, parse_lire};
 use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -43,7 +45,7 @@ fn print(s: &str) -> Result<u8, CliError> {
 }
 
 /// Whether the command is in PATH
-fn is_command(name: &str) -> bool {
+pub(crate) fn is_command(name: &str) -> bool {
     use std::os::unix::fs::PermissionsExt;
     let executable = |p: &Path| {
         p.metadata()
@@ -145,32 +147,109 @@ fn run() -> Result<u8, CliError> {
         }
         return print(&out);
     }
+    let names: Vec<String> = if o.files.is_empty() {
+        vec!["-".into()]
+    } else {
+        o.files.clone()
+    };
+    let any_markdown = names.iter().any(|n| markdown::is_markdown(n, o.markdown));
+    let bg = env("TERM_BGCOLOR");
+    let mut config = Config::from_env(env);
+    if o.style != Style::Nup {
+        return show(&o, &names, size.0, config, bg.as_deref());
+    }
     // ansicolumn reads its own rc file
     let rc = Rc::load("ansicolumn", env).with(Rc::parse(default_rc::ANSICOLUMN));
-    let mut ac = plan.ac_args.clone();
+    let mut ac = vec![];
+    if any_markdown {
+        // as mdee gives nup: the text is folded with the run-in width
+        // free, and the tables are kept intact; the options of the user
+        // come after
+        ac.extend(["--runin=4", "--runout=4", "--boundary=word", "--intact"].map(String::from));
+    }
+    ac.extend(plan.ac_args.iter().cloned());
     ac.push("--".into());
     ac.extend(o.files.iter().cloned());
-    let (opts, files) = match parse_column_opts(rc.expand(ac)?, size)? {
+    let (opts, _) = match parse_column_opts(rc.expand(ac)?, size)? {
         (ColumnAction::Run(opts), files) => (opts, files),
         _ => return Err(CliError::new("unexpected option of ansicolumn", 2)),
     };
-    let mut config = Config::from_env(env);
     // the pager (or the file of -o) keeps the colors to the end of a line
     if (plan.pager.is_some() || o.output.is_some()) && env("ANSICOLOR_NO_RESET_EL").is_none() {
         config.no_reset_el = true;
     }
-    let (text, status) = column_output(
-        "lire",
-        &opts,
-        &files,
-        &config,
-        env("TERM_BGCOLOR").as_deref(),
-    )?;
+    let (mut inputs, status) = read_inputs("lire", &o.files);
+    if any_markdown {
+        // the width inside a pane, in which the text is folded
+        let mut cs = opts.settings(names.len(), &config)?;
+        if cs.parallel && cs.panes.is_none() {
+            cs.panes = Some(names.len());
+        }
+        let g = ansi_column::geometry(&cs, 0).map_err(|e| CliError::new(e.to_string(), 255))?;
+        let mode = markdown::mode(&o, bg.as_deref());
+        let s = markdown::settings(&o, g.span, Style::Nup, mode, config.clone())?;
+        let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg.as_deref())?;
+        for input in &mut inputs {
+            if markdown::is_markdown(&input.name, o.markdown) {
+                input.text = markdown::format(&input.text, &s, level(&o), sky.as_ref());
+                input.highlight = false;
+            }
+        }
+    }
+    let text = column_text(&opts, inputs, &config, bg.as_deref())?;
     if let Some(file) = &o.output {
         std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
     } else if let Some(p) = &plan.pager {
         pager::page(p, &text, plan.lesskey.as_deref())
             .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
+    } else {
+        print(&text)?;
+    }
+    Ok(status)
+}
+
+/// The stage of formatting of Markdown
+fn level(o: &LireOpts) -> Level {
+    o.level.unwrap_or(Level::Format)
+}
+
+/// The styles but nup: the files one after another, to the pager of
+/// `--style=pager`, the file of -o or the output
+fn show(
+    o: &LireOpts,
+    names: &[String],
+    term_width: usize,
+    config: Config,
+    bg: Option<&str>,
+) -> Result<u8, CliError> {
+    let width = o.width.unwrap_or(term_width);
+    let (inputs, status) = read_inputs("lire", &o.files);
+    let mut text = String::new();
+    if names.iter().any(|n| markdown::is_markdown(n, o.markdown)) {
+        let mode = markdown::mode(o, bg);
+        let s = markdown::settings(o, width, o.style, mode, config.clone())?;
+        let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg)?;
+        for input in &inputs {
+            if markdown::is_markdown(&input.name, o.markdown) {
+                text += &markdown::format(&input.text, &s, level(o), sky.as_ref());
+            } else {
+                text += &input.text;
+            }
+        }
+    } else {
+        for input in &inputs {
+            text += &input.text;
+        }
+    }
+    if let Some(file) = &o.output {
+        std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
+    } else if o.style == Style::Pager && !o.no_pager {
+        let p = o
+            .pager
+            .clone()
+            .or_else(|| env("LIRE_PAGER").filter(|p| !p.is_empty()))
+            .unwrap_or_else(|| "less".into());
+        pager::page(&p, &text, None).map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
     } else {
         print(&text)?;
     }

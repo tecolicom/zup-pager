@@ -2,6 +2,7 @@
 
 use ansi_cli::CliError;
 use ansi_cli::getopt::{Item, Kind, Spec, parse};
+use ansi_markdown::{Level, Mode};
 
 const fn spec(name: &'static str, aliases: &'static [&'static str], kind: Kind) -> Spec {
     Spec {
@@ -56,6 +57,13 @@ const SPECS: &[Spec] = &[
     spec("7", &[], Kind::Flag),
     spec("8", &[], Kind::Flag),
     spec("9", &[], Kind::Flag),
+    // Markdown
+    spec("markdown", &[], Kind::Negatable),
+    spec("level", &[], Kind::Required),
+    spec("style", &["s"], Kind::Required),
+    spec("filter", &["f"], Kind::Flag),
+    spec("plain", &["p"], Kind::Flag),
+    spec("mode", &["m"], Kind::Required),
     // not supported
     spec("exec", &["e"], Kind::Flag),
     spec("textconv", &[], Kind::Attached),
@@ -64,9 +72,31 @@ const SPECS: &[Spec] = &[
     spec("geometry", &[], Kind::Flag),
 ];
 
-/// The values of the options of nup
+/// How the text is shown (mdee's --style)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// In panes, paged (the default)
+    Nup,
+    /// Folded to the width, to the pager
+    Pager,
+    /// Folded to the width, to the output
+    Cat,
+    /// Not folded nor refilled, to the output
+    Filter,
+    /// Not folded, refilled nor the tables formatted, to the output
+    Raw,
+}
+
+/// The values of the options
 #[derive(Clone, Debug)]
 pub struct LireOpts {
+    /// Markdown or not, by `--[no-]markdown`; by the name of a file
+    /// without them
+    pub markdown: Option<bool>,
+    /// The stage of formatting of Markdown, by `--level`
+    pub level: Option<Level>,
+    pub style: Style,
+    pub mode: Option<Mode>,
     pub debug: usize,
     pub dryrun: bool,
     /// The highlighter: pandoc by default
@@ -97,6 +127,10 @@ pub struct LireOpts {
 impl Default for LireOpts {
     fn default() -> LireOpts {
         LireOpts {
+            markdown: None,
+            level: None,
+            style: Style::Nup,
+            mode: None,
             debug: 0,
             dryrun: false,
             highlight: Some("pandoc".into()),
@@ -126,6 +160,10 @@ pub enum Action {
     Run(Box<LireOpts>),
     Help,
     Version,
+}
+
+fn invalid(message: String) -> CliError {
+    CliError::new(message, 2)
 }
 
 fn not_supported(what: &str) -> CliError {
@@ -219,6 +257,42 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
                 pass(vec![format!("--{}", name.replace('_', "-"))])
             }
             n if n.len() == 1 && n.as_bytes()[0].is_ascii_digit() => o.pane = Some(n.into()),
+            "markdown" => o.markdown = Some(on),
+            "level" => {
+                o.level = Some(match v.as_str() {
+                    "0" => Level::Source,
+                    "1" => Level::Color,
+                    "2" => Level::Format,
+                    _ => return Err(invalid(format!("--level: 0, 1 or 2 expected, not '{v}'"))),
+                })
+            }
+            "style" => {
+                o.style = match v.as_str() {
+                    "nup" => Style::Nup,
+                    "pager" => Style::Pager,
+                    "cat" => Style::Cat,
+                    "filter" => Style::Filter,
+                    "raw" => Style::Raw,
+                    _ => {
+                        return Err(invalid(format!(
+                            "--style: nup, pager, cat, filter or raw expected, not '{v}'"
+                        )));
+                    }
+                }
+            }
+            "filter" => o.style = Style::Filter,
+            "plain" => o.style = Style::Pager,
+            "mode" => {
+                o.mode = Some(match v.as_str() {
+                    "light" => Mode::Light,
+                    "dark" => Mode::Dark,
+                    _ => {
+                        return Err(invalid(format!(
+                            "--mode: light or dark expected, not '{v}'"
+                        )));
+                    }
+                })
+            }
             "exec" => return Err(not_supported("command mode (-e)")),
             "textconv" => return Err(not_supported("--textconv")),
             "device" => return Err(not_supported("--device")),

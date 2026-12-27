@@ -7,28 +7,22 @@ use ansi_color::Config;
 use ansi_column::{Document, layout};
 use std::io::Read;
 
-/// The files laid out by the options, and the status: 1 when a file is
-/// not read (which is told on the standard error with the name of the
-/// program), 0 otherwise.  No file is the standard input, as is `-`.
-pub fn column_output(
-    prog: &str,
-    opts: &ColumnOpts,
-    files: &[String],
-    config: &Config,
-    term_bgcolor: Option<&str>,
-) -> Result<(String, u8), CliError> {
-    let settings = opts.settings(files.len(), config)?;
-    let highlighter = match &opts.highlight {
-        Some(name) => Some(highlight::highlighter(name, config.rgb24, term_bgcolor)?),
-        None => None,
-    };
-    // --pages divides the text at form feeds in any case, and makes a
-    // file of every part
-    let formfeed = opts.pages || (settings.pagebreak && !settings.parallel);
+/// A text to lay out: the name of its file, the text, and whether the
+/// highlighter of the options may color it
+pub struct Input {
+    pub name: String,
+    pub text: String,
+    pub highlight: bool,
+}
+
+/// Read the files (`-` is the standard input, as is no file).  A file
+/// which is not read is told on the standard error with the name of
+/// the program, and makes the status 1.
+pub fn read_inputs(prog: &str, files: &[String]) -> (Vec<Input>, u8) {
     let stdin = ["-".to_string()];
     let names = if files.is_empty() { &stdin[..] } else { files };
     let mut status = 0;
-    let mut docs = vec![];
+    let mut inputs = vec![];
     for name in names {
         let mut bytes = vec![];
         let read = if name == "-" {
@@ -41,14 +35,41 @@ pub fn column_output(
             status = 1;
             continue;
         }
-        let mut text = String::from_utf8_lossy(&bytes).into_owned();
+        inputs.push(Input {
+            name: name.clone(),
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+            highlight: true,
+        });
+    }
+    (inputs, status)
+}
+
+/// The texts laid out by the options
+pub fn column_text(
+    opts: &ColumnOpts,
+    inputs: Vec<Input>,
+    config: &Config,
+    term_bgcolor: Option<&str>,
+) -> Result<String, CliError> {
+    let settings = opts.settings(inputs.len(), config)?;
+    let highlighter = match &opts.highlight {
+        Some(name) => Some(highlight::highlighter(name, config.rgb24, term_bgcolor)?),
+        None => None,
+    };
+    // --pages divides the text at form feeds in any case, and makes a
+    // file of every part
+    let formfeed = opts.pages || (settings.pagebreak && !settings.parallel);
+    let mut docs = vec![];
+    for input in inputs {
+        let mut text = input.text;
         // not the standard input: Text::ANSI::Highlight reads only files
-        if let Some(h) = highlighter.as_ref().filter(|_| name != "-")
-            && let Some(colored) = highlight::highlight_file(h, name, &text)
+        if input.highlight
+            && let Some(h) = highlighter.as_ref().filter(|_| input.name != "-")
+            && let Some(colored) = highlight::highlight_file(h, &input.name, &text)
         {
             text = colored;
         }
-        let doc = Document::new(name, &text, formfeed);
+        let doc = Document::new(&input.name, &text, formfeed);
         if opts.pages {
             docs.extend(doc.pages());
         } else {
@@ -56,5 +77,21 @@ pub fn column_output(
         }
     }
     let l = layout(docs, &settings).map_err(|e| CliError::new(e.to_string(), 255))?;
-    Ok((l.render_all(&settings), status))
+    Ok(l.render_all(&settings))
+}
+
+/// The files laid out by the options, and the status: 1 when a file is
+/// not read (which is told on the standard error with the name of the
+/// program), 0 otherwise.  No file is the standard input, as is `-`.
+pub fn column_output(
+    prog: &str,
+    opts: &ColumnOpts,
+    files: &[String],
+    config: &Config,
+    term_bgcolor: Option<&str>,
+) -> Result<(String, u8), CliError> {
+    // the options are checked before the files are read
+    opts.settings(files.len().max(1), config)?;
+    let (inputs, status) = read_inputs(prog, files);
+    Ok((column_text(opts, inputs, config, term_bgcolor)?, status))
 }

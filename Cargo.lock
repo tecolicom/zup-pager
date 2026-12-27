@@ -349,16 +349,9 @@ dependencies = [
  "ansi-cli",
  "ansi-color",
  "ansi-column",
- "libc",
-]
-
-[[package]]
-name = "mdee2"
-version = "0.1.0"
-dependencies = [
- "ansi-cli",
- "ansi-color",
  "ansi-markdown",
+ "ansi-text",
+ "libc",
 ]
 
 [[package]]
