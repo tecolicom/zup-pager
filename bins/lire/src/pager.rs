@@ -97,6 +97,7 @@ pub fn page(
     text: &str,
     lesskey: Option<&str>,
     levels: Option<&LevelDir>,
+    env: &[(&str, String)],
 ) -> io::Result<Option<(u8, usize)>> {
     let mut cmd = Command::new("sh");
     cmd.arg("-c").arg(command).stdin(Stdio::piped());
@@ -118,6 +119,11 @@ pub fn page(
         if std::env::var_os(k).is_none() {
             cmd.env(k, v);
         }
+    }
+    // those given, which are made of the values of the user, in place of
+    // the defaults
+    for (k, v) in env {
+        cmd.env(k, v);
     }
     // the pager is started first, so that it takes the signals as usual
     let mut child = cmd.spawn()?;

@@ -1,0 +1,329 @@
+//! The images of Markdown in lire (--image): shown below a line which is
+//! an image, in a terminal of the kitty protocol, to a new less.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+/// A directory of its own for a test, removed at the end
+struct Temp(PathBuf);
+
+impl std::ops::Deref for Temp {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A directory with t.md, which has an image of 640x400, and g.png
+fn temp(name: &str) -> Temp {
+    let dir = std::env::temp_dir().join(format!("lire-image-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    image::RgbImage::from_fn(640, 400, |x, y| image::Rgb([x as u8, y as u8, 3]))
+        .save(dir.join("g.png"))
+        .unwrap();
+    fs::write(dir.join("t.md"), "# T\n\ntext\n\n![a](g.png)\n\nend\n").unwrap();
+    Temp(dir)
+}
+
+/// A fake less: it answers --version with $FAKE_VERSION, keeps the text
+/// in out.N and the environment of the images in env.N, and does what
+/// the key of a level does when level.N says one
+const FAKE_LESS: &str = r#"#!/bin/sh
+for a; do case $a in --version) echo "less ${FAKE_VERSION:-716}"; exit 0;; esac; done
+T=$(dirname "$0")
+n=$(cat "$T/count" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$T/count"
+cat > "$T/out.$n"
+printf 'LESSUTFCHARDEF=%s\nLESSANSIOSCCHARS=%s\nLESSANSIOSCALLOW=%s\n' \
+    "$LESSUTFCHARDEF" "$LESSANSIOSCCHARS" "$LESSANSIOSCALLOW" > "$T/env.$n"
+if [ -f "$T/level.$n" ]; then
+    echo "    39" > "$LIRE_LEVEL_DIR/n" && mv "$LIRE_LEVEL_DIR/n" "$LIRE_LEVEL_DIR/$(cat "$T/level.$n")"
+    kill -TERM $$
+fi
+exit 0
+"#;
+
+fn fake_less(dir: &Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let less = dir.join("less");
+    fs::write(&less, FAKE_LESS).unwrap();
+    fs::set_permissions(&less, fs::Permissions::from_mode(0o755)).unwrap();
+    less.to_str().unwrap().to_string()
+}
+
+/// lire in herdr (HERDR_ENV), without the settings of the user and the
+/// terminal, its output to a pipe
+fn run(args: &[&str], env: &[(&str, &str)]) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
+    for (k, _) in std::env::vars() {
+        if ["LIRE", "NUP", "LESS", "ANSICOLOR", "TERM", "HERDR"]
+            .iter()
+            .any(|p| k.starts_with(p))
+            || k == "GETOPTEX_NO_USER_SETTINGS"
+        {
+            cmd.env_remove(&k);
+        }
+    }
+    cmd.env("GETOPTEX_NO_USER_SETTINGS", "1")
+        .env("ANSI_RS_NO_TTY", "1")
+        .env("HOME", std::env::temp_dir())
+        .env("COLUMNS", "170")
+        .env("LINES", "40")
+        .env("TERM", "xterm-256color")
+        .env("HERDR_ENV", "1")
+        .envs(env.iter().copied())
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    cmd.output().unwrap()
+}
+
+fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+fn has_image(s: &str) -> bool {
+    s.contains("\x1b_Ga=T,U=1,") && s.contains('\u{10EEEE}')
+}
+
+fn file(d: &Path, name: &str) -> String {
+    d.join(name).to_str().unwrap().to_string()
+}
+
+fn read(d: &Path, name: &str) -> String {
+    fs::read_to_string(d.join(name)).unwrap_or_default()
+}
+
+#[test]
+fn image_shown() {
+    let d = temp("shown");
+    let out = run(&["--no-pager", "--image", &file(&d, "t.md")], &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(has_image(&stdout(&out)));
+    // the style filter, as cat
+    let out = run(&["--style=filter", "--image", &file(&d, "t.md")], &[]);
+    assert!(has_image(&stdout(&out)));
+}
+
+#[test]
+fn image_off_by_default() {
+    let d = temp("off");
+    let without = run(&["--no-pager", &file(&d, "t.md")], &[]);
+    assert!(!stdout(&without).contains('\u{10EEEE}'));
+    let other = run(&["--no-pager", &file(&d, "t.md")], &[("HERDR_ENV", "")]);
+    assert_eq!(without.stdout, other.stdout);
+}
+
+#[test]
+fn image_not_to_a_file() {
+    let d = temp("file");
+    let out = run(&["--image", "-o", &file(&d, "o.txt"), &file(&d, "t.md")], &[]);
+    assert_eq!(out.status.code(), Some(0));
+    let text = read(&d, "o.txt");
+    assert!(text.contains("g.png") && !text.contains('\u{10EEEE}'));
+}
+
+#[test]
+fn image_needs_terminal() {
+    let d = temp("terminal");
+    let t = file(&d, "t.md");
+    let shown = |env: &[(&str, &str)]| {
+        let mut e = vec![("HERDR_ENV", "")];
+        e.extend_from_slice(env);
+        has_image(&stdout(&run(&["--no-pager", "--image", &t], &e)))
+    };
+    assert!(!shown(&[]));
+    assert!(shown(&[("TERM_PROGRAM", "ghostty")]));
+    assert!(shown(&[("TERM", "xterm-kitty")]));
+    assert!(shown(&[("TERM_PROGRAM", "iTerm.app"), ("TERM_PROGRAM_VERSION", "3.7.3")]));
+    assert!(shown(&[("TERM_PROGRAM", "iTerm.app"), ("TERM_PROGRAM_VERSION", "3.10.1")]));
+    assert!(!shown(&[("TERM_PROGRAM", "iTerm.app"), ("TERM_PROGRAM_VERSION", "3.7.2")]));
+    assert!(!shown(&[("TERM_PROGRAM", "Apple_Terminal")]));
+}
+
+#[test]
+fn image_needs_new_less() {
+    for (version, want) in [("600", false), ("714", false), ("715", true), ("716", true)] {
+        for paged in [true, false] {
+            let d = temp(&format!("less{version}{paged}"));
+            let less = fake_less(&d);
+            let mut args = vec!["--pager", &less, "--image"];
+            if !paged {
+                args.push("-F");
+            }
+            let t = file(&d, "t.md");
+            args.push(&t);
+            let out = run(&args, &[("FAKE_VERSION", version)]);
+            assert_eq!(out.status.code(), Some(0));
+            assert_eq!(has_image(&read(&d, "out.1")), want, "less {version}, paged {paged}");
+        }
+    }
+    // a pager which is not less
+    let d = temp("cat");
+    let t = file(&d, "t.md");
+    let out = run(&["--pager", "cat", "--image", &t], &[]);
+    assert!(!has_image(&stdout(&out)));
+}
+
+#[test]
+fn image_level0() {
+    let d = temp("level0");
+    let out = run(&["--no-pager", "--image", "--level=0", &file(&d, "t.md")], &[]);
+    assert!(!stdout(&out).contains('\u{10EEEE}'));
+    let out = run(&["--no-pager", "--image", "--level=1", &file(&d, "t.md")], &[]);
+    assert!(has_image(&stdout(&out)));
+}
+
+#[test]
+fn image_options() {
+    let d = temp("options");
+    let t = file(&d, "t.md");
+    let code = |args: &[&str]| {
+        let mut a = vec!["--no-pager"];
+        a.extend_from_slice(args);
+        a.push(&t);
+        let out = run(&a, &[]);
+        (out.status.code(), String::from_utf8_lossy(&out.stderr).into_owned())
+    };
+    let (c, e) = code(&["--image=mermaid"]);
+    assert_eq!(c, Some(2));
+    assert!(e.contains("not supported"), "{e}");
+    let (c, e) = code(&["--image=bmp"]);
+    assert_eq!(c, Some(2));
+    assert!(e.contains("--image: unknown type: bmp"), "{e}");
+    for how in ["file", "rows", "none"] {
+        let (c, e) = code(&["--image", &format!("--image-inline={how}")]);
+        assert_eq!(c, Some(2), "{how}");
+        assert!(e.contains("not supported"), "{e}");
+    }
+    let (c, e) = code(&["--image", "--image-inline=all"]);
+    assert_eq!(c, Some(2));
+    assert!(e.contains("--image-inline: file, data, rows or none, not 'all'"), "{e}");
+    assert_eq!(code(&["--image", "--image-inline=data"]).0, Some(0));
+    // the types given, and --no-image after --image
+    let out = run(&["--no-pager", "--image=jpeg,gif", &t], &[]);
+    assert!(!has_image(&stdout(&out)));
+    let out = run(&["--no-pager", "--image=png", &t], &[]);
+    assert!(has_image(&stdout(&out)));
+    let out = run(&["--no-pager", "--image", "--no-image", &t], &[]);
+    assert!(!has_image(&stdout(&out)));
+}
+
+#[test]
+fn pager_env() {
+    let d = temp("env");
+    let less = fake_less(&d);
+    let t = file(&d, "t.md");
+    run(&["--pager", &less, "--image", &t], &[]);
+    let env = read(&d, "env.1");
+    assert!(
+        env.contains("LESSUTFCHARDEF=E000-F8FF:p,F0000-FFFFD:p,100000-10FFFD:p,10EEEE:p\n"),
+        "{env}"
+    );
+    assert!(env.contains("LESSANSIOSCCHARS=]_*\n"), "{env}");
+    assert!(env.contains("LESSANSIOSCALLOW=8,0\n"), "{env}");
+    // added to those of the user
+    fs::remove_file(d.join("count")).unwrap();
+    run(
+        &["--pager", &less, "--image", &t],
+        &[
+            ("LESSUTFCHARDEF", "e000:w"),
+            ("LESSANSIOSCCHARS", "]P"),
+            ("LESSANSIOSCALLOW", "8,52"),
+        ],
+    );
+    let env = read(&d, "env.1");
+    assert!(env.contains("LESSUTFCHARDEF=e000:w,10EEEE:p\n"), "{env}");
+    assert!(env.contains("LESSANSIOSCCHARS=]P_*\n"), "{env}");
+    assert!(env.contains("LESSANSIOSCALLOW=8,52,0\n"), "{env}");
+    // not without --image
+    fs::remove_file(d.join("count")).unwrap();
+    run(&["--pager", &less, &t], &[]);
+    assert_eq!(
+        read(&d, "env.1"),
+        "LESSUTFCHARDEF=E000-F8FF:p,F0000-FFFFD:p,100000-10FFFD:p\nLESSANSIOSCCHARS=\nLESSANSIOSCALLOW=\n"
+    );
+}
+
+#[test]
+fn image_kept_in_a_pane() {
+    let d = temp("pane");
+    let text: String = (1..=12).map(|i| format!("line {i}\n\n")).collect::<String>() + "![a](g.png)\n\nend\n";
+    fs::write(d.join("p.md"), text).unwrap();
+    let out = run(&["--no-pager", "--image", "-C2", &file(&d, "p.md")], &[("COLUMNS", "100"), ("LINES", "30")]);
+    let s = stdout(&out);
+    assert!(has_image(&s));
+    // the rows are all in the second pane: right of the middle
+    for line in s.lines().filter(|l| l.contains('\u{10EEEE}')) {
+        let left = &line[..line.find('\u{10EEEE}').unwrap()];
+        let w = ansi_text::display_width(&ansi_text::strip_sequences(left), ansi_text::Ambiguous::Narrow, None);
+        assert!(w >= 50, "{w}: {:?}", ansi_text::strip_sequences(line));
+    }
+}
+
+#[test]
+fn mixed_text_unchanged() {
+    let d = temp("mixed");
+    fs::write(d.join("a.txt"), "plain\ttext\x1fwith a unit separator\n".repeat(30)).unwrap();
+    fs::write(d.join("b.md"), "# B\n\ntext with no image\n").unwrap();
+    let args = |image: bool| {
+        let mut a = vec!["--no-pager".to_string()];
+        if image {
+            a.push("--image".into());
+        }
+        a.extend([file(&d, "a.txt"), file(&d, "b.md")]);
+        a
+    };
+    let with = run(&args(true).iter().map(String::as_str).collect::<Vec<_>>(), &[]);
+    let without = run(&args(false).iter().map(String::as_str).collect::<Vec<_>>(), &[]);
+    assert_eq!(stdout(&with), stdout(&without));
+}
+
+#[test]
+fn mixed_separators_no_image() {
+    // a text with US is laid out as it is, and the images are not shown
+    let d = temp("mixedsep");
+    fs::write(d.join("a.txt"), "plain\x1fus\n".repeat(5)).unwrap();
+    let args = |image: bool| {
+        let mut a = vec!["--no-pager".to_string()];
+        if image {
+            a.push("--image".into());
+        }
+        a.extend([file(&d, "a.txt"), file(&d, "t.md")]);
+        a
+    };
+    let with = run(&args(true).iter().map(String::as_str).collect::<Vec<_>>(), &[]);
+    let without = run(&args(false).iter().map(String::as_str).collect::<Vec<_>>(), &[]);
+    assert_eq!(stdout(&with), stdout(&without));
+}
+
+#[test]
+fn mixed_images_shown() {
+    let d = temp("mixedshown");
+    fs::write(d.join("a.txt"), "plain\n".repeat(5)).unwrap();
+    let out = run(&["--no-pager", "--image", &file(&d, "a.txt"), &file(&d, "t.md")], &[]);
+    assert!(has_image(&stdout(&out)));
+}
+
+#[test]
+fn level_switch_with_images() {
+    let d = temp("level");
+    let less = fake_less(&d);
+    fs::write(d.join("level.1"), "1").unwrap();
+    let out = run(&["--pager", &less, "--image", &file(&d, "t.md")], &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(read(&d, "count").trim(), "2");
+    for n in ["out.1", "out.2"] {
+        let text = read(&d, n);
+        assert!(has_image(&text), "{n}");
+        assert!(!text.contains("\x1b]2675;"), "{n}");
+    }
+}

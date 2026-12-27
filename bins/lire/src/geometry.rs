@@ -55,6 +55,14 @@ pub struct Plan {
     pub paged: bool,
     /// Whether the pages or the files are in one row (-L)
     pub lateral: bool,
+    /// The version of less, when it is the pager and it was asked (0:
+    /// not known)
+    pub less_version: u32,
+    /// Whether an image is made to fit the height of a pane: when the
+    /// rows or the page make the panes lower than the screen, there is
+    /// more than a column, and the files are not side by side (mdee
+    /// 1264-1267)
+    pub image_pane: bool,
     /// The lines of `-d`
     pub debug: Vec<String>,
 }
@@ -194,7 +202,8 @@ pub fn plan(
         .filter(|c| *c == "less" || c.ends_with("/less"))
         .map(String::from);
     let (version, align_shift, align_record) = match &less {
-        Some(l) if lateral || !no_page => less_features(l),
+        // and for the images, which need it to take them
+        Some(l) if lateral || !no_page || o.image.is_some() => less_features(l),
         _ => (0, false, false),
     };
     let user_less = get_env("LESS").unwrap_or_default();
@@ -293,6 +302,8 @@ pub fn plan(
         less: less.is_some() && pager.is_some(),
         paged: !no_page && !lateral,
         lateral,
+        less_version: version,
+        image_pane: (row.is_some() || o.page) && !single && !o.parallel,
         lesskey,
         ac_args,
         pager,

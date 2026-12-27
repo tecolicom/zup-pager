@@ -282,7 +282,12 @@ pub fn format(
             loop {
                 let end = rest.find(['\x1f', '\x1d']).unwrap_or(rest.len());
                 let src = r.start + part * len / parts.max(1);
-                out.push_str(&marker.mark(&rest[..end], (file, src)));
+                // the rows of an image are not marked
+                if rest[..end].contains(ansi_image::PLACEHOLDER) {
+                    out.push_str(&rest[..end]);
+                } else {
+                    out.push_str(&marker.mark(&rest[..end], (file, src)));
+                }
                 part += 1;
                 match rest[end..].chars().next() {
                     Some(sep) => {

@@ -277,7 +277,7 @@ fn unsupported_mdee_options() {
         &["--cat-v"],
         &["-x"],
         &["--expand"],
-        &["--image"],
+        &["--image=mermaid"],
         &["--image-inline=file"],
         &["--bundle"],
         &["--upgrade"],

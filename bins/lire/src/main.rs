@@ -3,6 +3,7 @@
 
 mod args;
 mod geometry;
+mod image;
 mod markdown;
 mod pager;
 mod position;
@@ -167,17 +168,27 @@ fn run() -> Result<u8, CliError> {
     // the options of Markdown are checked before anything is read or run
     markdown::settings(&o, 80, o.style, ansi_markdown::Mode::Light, config.clone())?;
     if o.style != Style::Nup {
-        return show(&o, &names, size.0, config, bg.as_deref());
+        return show(&o, &names, size, config, bg.as_deref());
     }
+    // the images, when the output and the pager show them
+    let images = o.image.as_ref().filter(|_| {
+        o.output.is_none()
+            && image::output_shows()
+            && image::terminal(&env)
+            && (plan.pager.is_none() || (plan.less && plan.less_version >= image::LESS_VERSION))
+    });
     // ansicolumn reads its own rc file
     let rc = Rc::load("ansicolumn", env).with(Rc::parse(default_rc::ANSICOLUMN));
-    let column = |markdown: bool| {
+    let column = |markdown: bool, intact: bool| {
         let mut ac = vec![];
         if markdown {
             // as mdee gives nup: the text is folded with the run-in width
             // free, and the tables are kept intact; the options of the
             // user come after
             ac.extend(["--runin=4", "--runout=4", "--boundary=word", "--intact"].map(String::from));
+        } else if intact {
+            // the images are kept in a pane, among the other files too
+            ac.push("--intact".into());
         }
         ac.extend(plan.ac_args.iter().cloned());
         ac.push("--".into());
@@ -190,9 +201,15 @@ fn run() -> Result<u8, CliError> {
     // the layout of mdee is for the files all of Markdown, at level 1 or
     // 2; that of nup for the others, and for level 0
     let all_markdown = names.iter().all(|n| markdown::is_markdown(n, o.markdown));
-    let opts = column(false)?;
+    let opts = column(false, false)?;
+    // with the images among the other files, which are laid out as they
+    // are unless they have the separators of --intact
+    let opts_intact = match images {
+        Some(_) if !all_markdown => Some(column(false, true)?),
+        _ => None,
+    };
     let md_opts = if all_markdown {
-        Some(column(true)?)
+        Some(column(true, true)?)
     } else {
         None
     };
@@ -201,6 +218,17 @@ fn run() -> Result<u8, CliError> {
         config.no_reset_el = true;
     }
     let (inputs, status) = inputs(&o)?;
+    let images = images.filter(|_| {
+        md_opts.is_some()
+            || inputs
+                .iter()
+                .filter(|i| !markdown::is_markdown(&i.name, o.markdown))
+                .all(|i| !i.text.contains(['\x1f', '\x1d']))
+    });
+    let opts = match (images, opts_intact) {
+        (Some(_), Some(intact)) => intact,
+        _ => opts,
+    };
     // Markdown: the settings of the width inside a pane, in which the
     // text is folded
     let md = if any_markdown {
@@ -214,6 +242,20 @@ fn run() -> Result<u8, CliError> {
         if md_opts.is_none() {
             // nothing is kept intact in the layout of nup
             s.intact = String::new();
+        }
+        if let Some(types) = images {
+            s.image = image::settings(types, size, &env);
+            // the height of a pane lower than the screen
+            s.image.pane_height = plan.image_pane.then_some(cs.height);
+            // the run-in width free at the right of the fold width
+            if o.md.fold_width.is_none() && s.fold {
+                s.image.room_right = s.fold_runin;
+            }
+            s.intact = if s.intact.is_empty() {
+                "image".into()
+            } else {
+                format!("{}:image", s.intact)
+            };
         }
         let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg.as_deref())?;
         Some((s, sky))
@@ -245,6 +287,7 @@ fn run() -> Result<u8, CliError> {
             let marks = marker.as_ref().map(|m| (m, i));
             match &md {
                 Some((s, sky)) if markdown::is_markdown(&input.name, o.markdown) => {
+                    let s = &with_dir(s, &input.name, o.exec);
                     input.text = markdown::format(&input.text, s, level, sky.as_ref(), marks);
                     input.highlight = false;
                 }
@@ -286,7 +329,12 @@ fn run() -> Result<u8, CliError> {
             }
             None => p.clone(),
         };
-        let asked = pager::page(&command, &text, lesskey.as_deref(), levels.as_ref())
+        let less_env = if images.is_some() {
+            image::less_env(&env)
+        } else {
+            vec![]
+        };
+        let asked = pager::page(&command, &text, lesskey.as_deref(), levels.as_ref(), &less_env)
             .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
         let Some((new, bottom)) = asked else {
             break;
@@ -344,6 +392,20 @@ fn with_line(pager: &str, line: usize) -> String {
     }
 }
 
+/// The settings of Markdown for a file: the paths of its images start
+/// at its directory; the standard input and the output of -e have none
+fn with_dir(s: &ansi_markdown::Settings, name: &str, exec: bool) -> ansi_markdown::Settings {
+    let mut s = s.clone();
+    s.image.dir = (!exec && name != "-").then(|| {
+        Path::new(name)
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .to_path_buf()
+    });
+    s
+}
+
 /// The stage of formatting of Markdown
 fn level(o: &LireOpts) -> Level {
     o.level.unwrap_or(Level::Format)
@@ -354,19 +416,44 @@ fn level(o: &LireOpts) -> Level {
 fn show(
     o: &LireOpts,
     names: &[String],
-    term_width: usize,
+    term: (usize, usize),
     config: Config,
     bg: Option<&str>,
 ) -> Result<u8, CliError> {
-    let width = o.width.unwrap_or(term_width);
+    let width = o.width.unwrap_or(term.0);
+    let pager = (o.style == Style::Pager && !o.no_pager && o.output.is_none())
+        .then(|| {
+            o.pager
+                .clone()
+                .or_else(|| env("LIRE_PAGER").filter(|p| !p.is_empty()))
+                .or_else(|| Some("less".into()))
+        })
+        .flatten()
+        // an empty --pager is no pager
+        .filter(|p| !p.is_empty());
+    // the images, when the output and the pager show them
+    let images = o.image.as_ref().filter(|_| {
+        o.output.is_none()
+            && image::output_shows()
+            && image::terminal(&env)
+            && pager.as_deref().is_none_or(|p| {
+                let cmd = p.split_whitespace().next().unwrap_or_default();
+                (cmd == "less" || cmd.ends_with("/less"))
+                    && pager::less_features(cmd).0 >= image::LESS_VERSION
+            })
+    });
     let (inputs, status) = inputs(o)?;
     let mut text = String::new();
     if names.iter().any(|n| markdown::is_markdown(n, o.markdown)) {
         let mode = markdown::mode(o, bg);
-        let s = markdown::settings(o, width, o.style, mode, config.clone())?;
+        let mut s = markdown::settings(o, width, o.style, mode, config.clone())?;
+        if let Some(types) = images {
+            s.image = image::settings(types, term, &env);
+        }
         let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg)?;
         for input in &inputs {
             if markdown::is_markdown(&input.name, o.markdown) {
+                let s = with_dir(&s, &input.name, o.exec);
                 text += &markdown::format(&input.text, &s, level(o), sky.as_ref(), None);
             } else {
                 text += &input.text;
@@ -379,17 +466,14 @@ fn show(
     }
     if let Some(file) = &o.output {
         std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
-    } else if o.style == Style::Pager
-        && !o.no_pager
-        // an empty --pager is no pager
-        && let Some(p) = o
-            .pager
-            .clone()
-            .or_else(|| env("LIRE_PAGER").filter(|p| !p.is_empty()))
-            .or_else(|| Some("less".into()))
-            .filter(|p| !p.is_empty())
-    {
-        pager::page(&p, &text, None, None).map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
+    } else if let Some(p) = pager {
+        let less_env = if images.is_some() {
+            image::less_env(&env)
+        } else {
+            vec![]
+        };
+        pager::page(&p, &text, None, None, &less_env)
+            .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
     } else {
         print(&text)?;
     }

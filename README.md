@@ -148,6 +148,8 @@ cargo run --release -p lire -- -e ls -l     # コマンドの出力を見る
 
 名前が `.md`、`.markdown`、`.mkd`、`.mdown` のファイルは Markdown として mdee と同じに整形する（`--markdown`、`--no-markdown` で決められる。標準入力はプレーンテキスト）。`--level` で段階を選ぶ：0 はそのまま、1 は色だけ、2 は整形（デフォルト）。less の中では ESC 0、ESC 1、ESC 2 で段階を変え、同じところを描き直す（`|` の命令で画面の位置を数えて less を終わらせ、描き直してから起動し直す。`LESSSECURE` では効かず、横の位置を取り戻せない `-L` ではキーを足さない）。`-s`（`--style`）で nup の形（デフォルト）、`pager`、`cat`、`filter`、`raw` を選ぶ。mdee のオプション（`--fold`、`--refill`、`--table-style`、`--keep`、`--show` など）を受け付け、`--cm` は小文字のラベル（`h1` など）が Markdown、大文字（`TEXT`、`BORDER`）が段組の色になる。テーマ（`-t`）、`--config`、`--textconv`、PDF の出力、`--geometry` などは「not supported」で終わる。
 
+`--image`（`--image=png,gif` のように型を選べる）を付けると、Markdown の行が画像（`![alt](path)` か `<img src=...>` だけの行）のとき、その下に画像を描く。kitty の画像のプロトコルの Unicode placeholder を使うので、herdr、Ghostty、iTerm2 3.7.3 以上、kitty（環境変数で見分ける）と、ページャは less 715 以上（tecolicom/tap/less を前提にする）か無しのときだけ描き、ファイルへの出力（`-o`、リダイレクト）や段階 0 では描かない。画像のデータは文字の中に入れて渡し（`--image-inline=data`）、画像の行は一つの段から出ない。見つからない画像の名前は `image_missing`（デフォルトは `RI`）の色になる。mermaid、SVG、URL の画像はまだ扱わない。
+
 ac2 と lire の、Perl 版との違いは設計書（`../.superpowers/specs/2026-12-23-stage2-nup-design.md` §9）の表にある。`./compare.sh` は nup と lire、ansicolumn と ac2 を 20 の例で走らせ、出力を並べて見せる（ユーザーの設定を読む。`-q` で同じかどうかだけ）。
 
 ## テスト

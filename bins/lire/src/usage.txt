@@ -65,4 +65,10 @@ Markdown:
          --keep TYPE=WHAT   kept in one pane: table=none|row|head|all,
                             heading-with=N, item-with=N
     --hm --heading-markup[=#] inline markup in headings (=0 off)
+         --image[=#]        show the images below the lines which are
+                            images: png, jpeg and gif (default: all), in
+                            herdr, Ghostty, iTerm2 3.7.3 or kitty, with
+                            less 715 or later
+         --no-image         do not show the images (default)
+         --image-inline=#   how the image is given: data only
          --show=LABEL[=#]   color the label or not (e.g., bold=0, all=)

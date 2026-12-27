@@ -177,6 +177,11 @@ pub struct LireOpts {
     pub width: Option<usize>,
     pub border_style: Option<String>,
     pub page_number: bool,
+    /// --image: the types of the images shown below the lines which are
+    /// images, or none
+    pub image: Option<Vec<ansi_image::Kind>>,
+    /// --page (-P) given, which makes the panes lower than the screen
+    pub page: bool,
     /// The options for ansicolumn, in the order they are given
     pub pass: Vec<String>,
     /// The options of `--ac ... --`
@@ -210,6 +215,8 @@ impl Default for LireOpts {
             width: None,
             border_style: None,
             page_number: true,
+            image: None,
+            page: false,
             // the file names are shown by default
             pass: vec!["--filename".into()],
             column_args: vec![],
@@ -226,6 +233,24 @@ pub enum Action {
 
 fn invalid(message: String) -> CliError {
     CliError::new(message, 2)
+}
+
+/// The types of --image: those given, separated by commas, or all with
+/// no value
+fn image_types(v: &str) -> Result<Vec<ansi_image::Kind>, CliError> {
+    use ansi_image::Kind;
+    if v.is_empty() {
+        return Ok(vec![Kind::Png, Kind::Jpeg, Kind::Gif]);
+    }
+    v.split(',')
+        .map(|t| match Kind::from_name(t) {
+            Some(k) => Ok(k),
+            None if t == "mermaid" => Err(not_supported("--image=mermaid")),
+            None => Err(invalid(format!(
+                "--image: unknown type: {t} (png, jpeg, gif or mermaid)"
+            ))),
+        })
+        .collect()
 }
 
 fn not_supported(what: &str) -> CliError {
@@ -331,7 +356,10 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
             "grid" => o.grid = Some(v),
             "pane" => o.pane = Some(v),
             "row" => o.row = Some(v),
-            "page" => pass(vec![format!("--page={v}")]),
+            "page" => {
+                o.page = true;
+                pass(vec![format!("--page={v}")])
+            }
             "pane_width" => o.pane_width = v.parse().unwrap_or(0),
             // a number is the width of the layout; another is for ansicolumn
             "width" if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
@@ -372,8 +400,23 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
             "base_color" => o.md.base_color = Some(v),
             "heading_markup" => o.md.heading_markup = Some(v),
             "show" => o.md.show.push(v),
-            "theme" | "config" | "adjust" | "cat_v" | "trace" | "expand" | "image" | "no_image"
-            | "image_inline" | "bundle" | "upgrade" | "docker" | "docker_image" | "nup" => {
+            "image" => o.image = Some(image_types(&v)?),
+            "no_image" => o.image = None,
+            // the images are put in the text by their data, which is the
+            // only way of lire
+            "image_inline" => match v.as_str() {
+                "data" => {}
+                "file" | "rows" | "none" => {
+                    return Err(not_supported(&format!("--image-inline={v}")));
+                }
+                _ => {
+                    return Err(invalid(format!(
+                        "--image-inline: file, data, rows or none, not '{v}'"
+                    )));
+                }
+            },
+            "theme" | "config" | "adjust" | "cat_v" | "trace" | "expand" | "bundle"
+            | "upgrade" | "docker" | "docker_image" | "nup" => {
                 return Err(not_supported(&format!("--{}", name.replace('_', "-"))));
             }
             "page_number" => o.page_number = on,

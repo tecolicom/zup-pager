@@ -439,8 +439,10 @@ dependencies = [
  "ansi-cli",
  "ansi-color",
  "ansi-column",
+ "ansi-image",
  "ansi-markdown",
  "ansi-text",
+ "image",
  "libc",
 ]
 

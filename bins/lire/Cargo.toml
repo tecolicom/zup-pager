@@ -14,3 +14,7 @@ ansi-color.workspace = true
 ansi-markdown = { path = "../../crates/ansi-markdown" }
 ansi-text.workspace = true
 libc.workspace = true
+ansi-image = { path = "../../crates/ansi-image" }
+
+[dev-dependencies]
+image.workspace = true
