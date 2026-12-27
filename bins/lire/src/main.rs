@@ -1,4 +1,5 @@
-//! N-up, multi-column paged output of files, as nup does.
+//! lire: files in panes, paged, as nup shows them, and Markdown
+//! formatted, as mdee does.
 
 mod args;
 mod geometry;
@@ -10,7 +11,7 @@ use ansi_cli::output::column_output;
 use ansi_cli::rc::Rc;
 use ansi_cli::{default_rc, term};
 use ansi_color::Config;
-use args::{Action, parse_nup};
+use args::{Action, parse_lire};
 use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -25,7 +26,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(status) => ExitCode::from(status),
         Err(e) => {
-            eprintln!("nup2: {}", e.message);
+            eprintln!("lire: {}", e.message);
             ExitCode::from(e.status as u8)
         }
     }
@@ -78,7 +79,7 @@ fn quote_args(args: &[String]) -> String {
 }
 
 fn run() -> Result<u8, CliError> {
-    let mut args: Vec<String> = env("NUP_OPTS")
+    let mut args: Vec<String> = env("LIRE_OPTS")
         .unwrap_or_default()
         .split_whitespace()
         .map(String::from)
@@ -88,8 +89,8 @@ fn run() -> Result<u8, CliError> {
             .skip(1)
             .map(|a| a.to_string_lossy().into_owned()),
     );
-    let args = Rc::load("nup", env).expand(args)?;
-    let o = match parse_nup(args.clone())? {
+    let args = Rc::load("lire", env).expand(args)?;
+    let o = match parse_lire(args.clone())? {
         Action::Help => return print(USAGE),
         Action::Version => return print(concat!("Version: ", env!("CARGO_PKG_VERSION"), "\n")),
         Action::Run(o) => o,
@@ -159,7 +160,7 @@ fn run() -> Result<u8, CliError> {
         config.no_reset_el = true;
     }
     let (text, status) = column_output(
-        "nup2",
+        "lire",
         &opts,
         &files,
         &config,

@@ -1,4 +1,6 @@
-nup2 [ options ] file ...
+lire [ options ] file ...
+
+Files in panes, paged, as nup shows them.
 
      -h  --help             show help
          --version          show version

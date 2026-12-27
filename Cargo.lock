@@ -343,6 +343,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
+name = "lire"
+version = "0.1.0"
+dependencies = [
+ "ansi-cli",
+ "ansi-color",
+ "libc",
+]
+
+[[package]]
 name = "mdee2"
 version = "0.1.0"
 dependencies = [
@@ -374,15 +383,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
-]
-
-[[package]]
-name = "nup2"
-version = "0.1.0"
-dependencies = [
- "ansi-cli",
- "ansi-color",
- "libc",
 ]
 
 [[package]]

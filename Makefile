@@ -11,7 +11,7 @@
 
 CARGO  ?= cargo
 PREFIX ?= $(HOME)/.cargo
-BINS    = af2 ac2 nup2
+BINS    = af2 ac2 lire
 
 .PHONY: all build test check install uninstall bench compare clean
 

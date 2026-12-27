@@ -1,6 +1,6 @@
 [package]
-name = "nup2"
-description = "N-up, multi-column paged output of files, as nup does"
+name = "lire"
+description = "Files in panes, paged, and Markdown formatted"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

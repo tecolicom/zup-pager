@@ -7,15 +7,15 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 | `crates/ansi-text` | 折り返し、表示幅、切り出し、行の連結 |
 | `crates/ansi-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
 | `crates/ansi-column` | ansicolumn 2.01 の段組、枠、ページ、ラベル |
-| `crates/ansi-cli` | ac2 と nup2 のオプション、設定ファイル、ハイライト |
+| `crates/ansi-cli` | ac2 と lire のオプション、設定ファイル、ハイライト |
 | `bins/af2` | ansifold 1.43 の折り返しのコマンド |
 | `bins/ac2` | ansicolumn 2.01 の段組のコマンド（表の形式などを除く） |
-| `bins/nup2` | nup 2.04 のファイル表示のコマンド |
+| `bins/lire` | nup 2.04 のファイル表示のコマンド |
 
 ## 作り方
 
 ```sh
-make                  # コマンドを作る（target/release/ に af2、ac2、nup2）
+make                  # コマンドを作る（target/release/ に af2、ac2、lire）
 make test             # テスト
 make check            # テスト、clippy、rustfmt --check
 make install          # ~/.cargo/bin に入れる（PREFIX=/usr/local などで変えられる）
@@ -25,7 +25,7 @@ make compare          # Perl 版と出力を並べて見る（compare.sh）
 make clean            # 作ったものを消す
 ```
 
-`make install` は `cargo install --path` で、`$(PREFIX)/bin` に入れる。入れずに使うときは `target/release/nup2` のようにパスで呼ぶ。
+`make install` は `cargo install --path` で、`$(PREFIX)/bin` に入れる。入れずに使うときは `target/release/lire` のようにパスで呼ぶ。
 
 ## ライブラリ
 
@@ -133,18 +133,18 @@ cargo run --release -p ac2 -- --highlight=sky:pygments file.rs
 
 ansicolumn と同じく、`~/.config/ansicolumn/ansicolumnrc`（なければ `~/.ansicolumnrc`）の `option` の行と、App::ansicolumn::default の `--white-board` などを読む。`define` などほかの行は読まない（`--debug` で一覧を出す）。`GETOPTEX_NO_USER_SETTINGS=1` で読まない。`--highlight` は `skylighting` コマンドで色を付ける。Markdown のファイルは Text::ANSI::Highlight と同じく、地の文を Markdown として、フェンスの中をその言語で（pandoc-embedz のブロックは YAML とテンプレートなどに分けて）色付けする。
 
-## nup2
+## lire
 
 nup のファイル表示を行う。段数を端末の幅から決め、ページャ（デフォルトは `less -F +Gg`）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` では横の移動）を足す。`NUP_LESSKEY` も同じに使う。
 
 ```sh
-cargo run --release -p nup2 -- file ...
-man ls | cargo run --release -p nup2 --
+cargo run --release -p lire -- file ...
+man ls | cargo run --release -p lire --
 ```
 
 `NUP_OPTS` と `~/.config/nup/nuprc` を読み、`--ac ... --` の間は ansicolumn のオプションとして渡す。ハイライトはデフォルトで有効。コマンドモード（`-e`）、`--textconv`、PDF の出力、`--geometry` は「not supported」で終わる。
 
-ac2 と nup2 の、Perl 版との違いは設計書（`../.superpowers/specs/2026-12-23-stage2-nup-design.md` §9）の表にある。`./compare.sh` は nup と nup2、ansicolumn と ac2 を 20 の例で走らせ、出力を並べて見せる（ユーザーの設定を読む。`-q` で同じかどうかだけ）。
+ac2 と lire の、Perl 版との違いは設計書（`../.superpowers/specs/2026-12-23-stage2-nup-design.md` §9）の表にある。`./compare.sh` は nup と lire、ansicolumn と ac2 を 20 の例で走らせ、出力を並べて見せる（ユーザーの設定を読む。`-q` で同じかどうかだけ）。
 
 ## テスト
 
@@ -153,7 +153,7 @@ cargo test --workspace                          # 単体テストと適合テス
 cargo test -p ansi-color --features anstyle     # anstyle への変換も
 cargo test --release -p ansi-text -- --ignored  # 長い行の速さ
 ./bench.sh file                                 # Perl 版と、速さと出力を比べる
-./compare.sh                                    # nup と nup2、ansicolumn と ac2 の出力を並べる
+./compare.sh                                    # nup と lire、ansicolumn と ac2 の出力を並べる
 ```
 
 適合テストは、Perl 版の入出力の記録と 1 バイトずつ比べる。記録（`data/lib.jsonl`、`data/color.jsonl` など）は環境変数 `ANSI_CONFORMANCE_DIR` の場所から読み、デフォルトは `../conformance`。記録がないときは飛ばすが、`ANSI_CONFORMANCE_REQUIRED=1` なら失敗する。
@@ -167,11 +167,11 @@ cargo test --release -p ansi-text -- --ignored  # 長い行の速さ
 | `af2 -w72` | 1340 ms | 38 ms | 36 倍 |
 | `af2 -sw72` | 1726 ms | 41 ms | 42 倍 |
 
-2.7MB の日英混じりの Markdown（ANSI-Tools の `.md` を合わせたもの、2026-12-24、手元の Mac、`./bench.sh`、5 回の中央値。nup2 は先頭 5 行で 10 回の中央値）:
+2.7MB の日英混じりの Markdown（ANSI-Tools の `.md` を合わせたもの、2026-12-24、手元の Mac、`./bench.sh`、5 回の中央値。lire は先頭 5 行で 10 回の中央値）:
 
 | | Perl 版 | ansi-rs | |
 |---|---|---|---|
 | `af2 -w72` | 891 ms | 27 ms | 33 倍 |
 | `af2 -sw72` | 1218 ms | 30 ms | 41 倍 |
 | `ac2 -DBP -w160 -C2` | 2977 ms | 106 ms | 28 倍 |
-| `nup2 --no-pager --no-highlight`（5 行） | 182 ms | 3.8 ms | 48 倍 |
+| `lire --no-pager --no-highlight`（5 行） | 182 ms | 3.8 ms | 48 倍 |

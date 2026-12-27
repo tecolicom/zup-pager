@@ -2,14 +2,14 @@
 # Compare the speed and the output with the Perl version.
 # usage: bench.sh file
 #
-# af2 -w72 and -sw72 (against ansifold), ac2 -DBP -w160 -C2 on the file, and nup2 on
+# af2 -w72 and -sw72 (against ansifold), ac2 -DBP -w160 -C2 on the file, and lire on
 # the first 5 lines of it.  PERL_ANSIFOLD, PERL_ANSICOLUMN and PERL_NUP
 # are the commands to compare with (default: those in PATH).  The
 # settings of the user are not read.
 set -eu
 file=${1:?usage: bench.sh file}
 cd "$(dirname "$0")"
-cargo build --release --quiet -p af2 -p ac2 -p nup2
+cargo build --release --quiet -p af2 -p ac2 -p lire
 exec python3 - "$file" <<'END'
 import os, shlex, statistics, subprocess, sys, tempfile, time
 
@@ -36,7 +36,7 @@ cases = [
     ("af2 -w72", perl_fold, "target/release/af2", ["-w72", file], 5),
     ("af2 -sw72", perl_fold, "target/release/af2", ["-sw72", file], 5),
     ("ac2 -DBP -w160 -C2", perl_column, "target/release/ac2", ["-DBP", "-w160", "-C2", file], 5),
-    ("nup2, 5 lines", perl_nup, "target/release/nup2", ["--no-pager", "--no-highlight", five.name], 10),
+    ("lire, 5 lines", perl_nup, "target/release/lire", ["--no-pager", "--no-highlight", five.name], 10),
 ]
 failed = False
 for name, perl, rust, args, n in cases:

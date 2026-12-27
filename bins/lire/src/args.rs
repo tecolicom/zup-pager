@@ -66,7 +66,7 @@ const SPECS: &[Spec] = &[
 
 /// The values of the options of nup
 #[derive(Clone, Debug)]
-pub struct NupOpts {
+pub struct LireOpts {
     pub debug: usize,
     pub dryrun: bool,
     /// The highlighter: pandoc by default
@@ -94,9 +94,9 @@ pub struct NupOpts {
     pub files: Vec<String>,
 }
 
-impl Default for NupOpts {
-    fn default() -> NupOpts {
-        NupOpts {
+impl Default for LireOpts {
+    fn default() -> LireOpts {
+        LireOpts {
             debug: 0,
             dryrun: false,
             highlight: Some("pandoc".into()),
@@ -123,7 +123,7 @@ impl Default for NupOpts {
 }
 
 pub enum Action {
-    Run(Box<NupOpts>),
+    Run(Box<LireOpts>),
     Help,
     Version,
 }
@@ -158,11 +158,11 @@ fn column_opts(argv: Vec<String>) -> (Vec<String>, Vec<String>) {
 }
 
 /// Read the arguments of nup: the options can follow the files
-pub fn parse_nup(argv: Vec<String>) -> Result<Action, CliError> {
+pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
     let (argv, column_args) = column_opts(argv);
-    let mut o = NupOpts {
+    let mut o = LireOpts {
         column_args,
-        ..NupOpts::default()
+        ..LireOpts::default()
     };
     for item in parse(SPECS, &argv, true)? {
         let (name, value, negated) = match item {

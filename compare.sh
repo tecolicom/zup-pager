@@ -1,9 +1,10 @@
 #!/bin/bash
-# Run nup and nup2, ansicolumn and ac2 on the same examples, and show
+# Run nup and lire, ansicolumn and ac2 on the same examples, and show
 # their outputs side by side, by ansicolumn -V.
 # usage: compare.sh [-q] [case ...]
 #
-# The settings of the user (NUP_OPTS, nuprc, ansicolumnrc) are read, to
+# The settings of the user (NUP_OPTS, also given to lire as LIRE_OPTS,
+# nuprc, ansicolumnrc) are read, to
 # see whether the usual output is the same.  The commands run without a
 # terminal in 170x24 (80x24 for ansicolumn) and without a pager: without a terminal, the
 # ansicolumn of Perl takes 24 lines whatever LINES is.  -q shows only
@@ -14,7 +15,9 @@ here=$PWD
 input=${ANSI_CONFORMANCE_DIR:-$here/../conformance}/data/column-input
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cargo build --release --quiet -p nup2 -p ac2 || exit
+cargo build --release --quiet -p lire -p ac2 || exit
+# lire reads LIRE_OPTS, not NUP_OPTS
+export LIRE_OPTS="${NUP_OPTS:-}"
 quiet=
 if [ "${1:-}" = -q ]; then quiet=1; shift; fi
 
@@ -55,7 +58,7 @@ while read -r name command stdin args; do
         case " $* " in *" $name "*) ;; *) continue ;; esac
     fi
     case $command in
-        nup) perl_cmd="nup --no-pager"; rust_cmd="$here/target/release/nup2 --no-pager"; size="COLUMNS=170 LINES=24" ;;
+        nup) perl_cmd="nup --no-pager"; rust_cmd="$here/target/release/lire --no-pager"; size="COLUMNS=170 LINES=24" ;;
         ac)  perl_cmd="ansicolumn";     rust_cmd="$here/target/release/ac2"; size="-u COLUMNS -u LINES" ;;
     esac
     in=/dev/null
