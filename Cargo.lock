@@ -79,6 +79,7 @@ version = "0.1.0"
 dependencies = [
  "ansi-color",
  "ansi-column",
+ "ansi-image",
  "ansi-text",
  "comrak",
  "fancy-regex",

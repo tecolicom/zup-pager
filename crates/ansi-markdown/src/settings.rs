@@ -154,6 +154,8 @@ pub struct Settings {
     /// colored, and the marks of its kind are left as they are.  `all`
     /// sets all the labels, and `header` the headings.
     pub show: std::collections::BTreeMap<String, bool>,
+    /// The images: the directory of their paths, and those shown
+    pub image: crate::image::ImageSettings,
 }
 
 impl Default for Settings {
@@ -193,6 +195,7 @@ impl Settings {
             keep: Keep::default(),
             intact: String::new(),
             show: Default::default(),
+            image: Default::default(),
         }
     }
 

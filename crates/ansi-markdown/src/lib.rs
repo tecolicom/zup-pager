@@ -5,6 +5,7 @@
 
 mod colormap;
 mod fold;
+mod image;
 mod inline;
 mod keep;
 mod parse;
@@ -15,6 +16,7 @@ mod settings;
 mod table;
 
 pub use colormap::{Colormap, HIDE, LABELS, Mode};
+pub use image::{ImageSettings, local_path};
 pub use parse::{Block, BlockKind, Document, ParseOptions, Span};
 pub use render::{Highlight, NoHighlight, render, render_lines};
 pub use role::Role;

@@ -139,6 +139,15 @@ impl Inline<'_> {
         }
         let label = match role {
             Role::LinkUrl => "link_mark",
+            // an image whose file is not found (md.pm image_missing)
+            Role::Image | Role::ImageLink
+                if self
+                    .doc
+                    .link_url(span.range.start)
+                    .is_some_and(|u| crate::image::is_missing(u, s.image.dir.as_deref())) =>
+            {
+                "image_missing"
+            }
             r => r.label(),
         };
         // a kind not shown is left as it is, with its marks
