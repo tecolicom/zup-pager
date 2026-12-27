@@ -12,4 +12,5 @@ ansi-text.workspace = true
 ansi-color.workspace = true
 
 [dev-dependencies]
+ansi-image = { path = "../ansi-image" }
 serde_json.workspace = true
