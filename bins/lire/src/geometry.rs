@@ -40,6 +40,10 @@ pub struct Plan {
     pub lesskey: Option<String>,
     /// Whether the pager is less
     pub less: bool,
+    /// Whether the text is in pages of the screen, one under another
+    pub paged: bool,
+    /// Whether the pages or the files are in one row (-L)
+    pub lateral: bool,
     /// The lines of `-d`
     pub debug: Vec<String>,
 }
@@ -276,6 +280,8 @@ pub fn plan(
     ));
     Ok(Plan {
         less: less.is_some() && pager.is_some(),
+        paged: !no_page && !lateral,
+        lateral,
         lesskey,
         ac_args,
         pager,

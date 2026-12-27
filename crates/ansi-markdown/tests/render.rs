@@ -179,6 +179,8 @@ fn render_lines_tell_the_source() {
                 .find(|l| strip_sequences(&l.0).contains(t))
                 .unwrap_or_else(|| panic!("{t} in {level:?}: {lines:?}"))
                 .1
+                .clone()
+                .map(|r| r.start)
         };
         assert_eq!(from("Title"), Some(0), "{level:?}");
         assert_eq!(from("some"), Some(2), "{level:?}");
@@ -189,7 +191,14 @@ fn render_lines_tell_the_source() {
     assert!(
         lines
             .iter()
-            .any(|l| strip_sequences(&l.0).trim() == "more" && l.1 == Some(2)),
+            .any(|l| strip_sequences(&l.0).trim() == "more" && l.1 == Some(2..4)),
+        "{lines:?}"
+    );
+    // the lines of a table come from all of it
+    assert!(
+        lines
+            .iter()
+            .any(|l| strip_sequences(&l.0).contains('1') && l.1 == Some(7..10)),
         "{lines:?}"
     );
 }

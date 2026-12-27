@@ -2,7 +2,7 @@
 //! ansi-markdown as mdee does.
 
 use crate::args::{LireOpts, Style};
-use crate::position;
+use crate::position::Marker;
 use ansi_cli::CliError;
 use ansi_cli::highlight::{Highlighter, Skylighting, highlighter};
 use ansi_markdown::{
@@ -234,35 +234,84 @@ pub fn sky(want: bool, rgb24: bool, term_bgcolor: Option<&str>) -> Result<Option
 
 /// The text of a file of Markdown, formatted in the stage
 ///
-/// With the number of the file, every line which is not blank has the
-/// mark of its source line at the end (see `position`).
+/// With a marker and the number of the file, every line which is not
+/// blank has the mark of its source line at the end (see `position`).
+/// The lines which come from the same lines of the source (a paragraph
+/// folded, a table, whose lines are joined by US and GS) are given the
+/// lines of the source in turn.
 pub fn format(
     text: &str,
     s: &Settings,
     level: Level,
     sky: Option<&Sky>,
-    file: Option<usize>,
+    marks: Option<(&Marker, usize)>,
 ) -> String {
     let doc = Document::parse(text, &ParseOptions::default());
     let hl: &dyn Highlight = match sky {
         Some(h) => h,
         None => &NoHighlight,
     };
-    let Some(file) = file else {
+    let Some((marker, file)) = marks else {
         return render(&doc, s, level, hl);
     };
+    let lines = render_lines(&doc, s, level, hl);
     let mut out = String::with_capacity(text.len() * 2);
-    for (i, (line, src)) in render_lines(&doc, s, level, hl).into_iter().enumerate() {
-        if i > 0 {
-            out.push('\n');
+    let mut i = 0;
+    while i < lines.len() {
+        // the lines from the same source, and their parts
+        let range = lines[i].1.clone();
+        let mut j = i + 1;
+        while j < lines.len() && lines[j].1 == range && range.is_some() {
+            j += 1;
         }
-        match src {
-            Some(src) => out.push_str(&position::mark(&line, (file, src))),
-            None => out.push_str(&line),
+        let parts: usize = lines[i..j]
+            .iter()
+            .map(|l| l.0.split(['\x1f', '\x1d']).count())
+            .sum();
+        let mut part = 0;
+        for (k, (line, _)) in lines[i..j].iter().enumerate() {
+            if i + k > 0 {
+                out.push('\n');
+            }
+            let Some(r) = &range else {
+                out.push_str(line);
+                continue;
+            };
+            let len = r.end.saturating_sub(r.start).max(1);
+            let mut rest = line.as_str();
+            loop {
+                let end = rest.find(['\x1f', '\x1d']).unwrap_or(rest.len());
+                let src = r.start + part * len / parts.max(1);
+                out.push_str(&marker.mark(&rest[..end], (file, src)));
+                part += 1;
+                match rest[end..].chars().next() {
+                    Some(sep) => {
+                        out.push(sep);
+                        rest = &rest[end + 1..];
+                    }
+                    None => break,
+                }
+            }
         }
+        i = j;
     }
     if doc.text().ends_with('\n') {
         out.push('\n');
+    }
+    out
+}
+
+/// Plain text marked as `format` marks Markdown: each line with its own
+/// line
+pub fn mark_text(text: &str, marker: &Marker, file: usize) -> String {
+    let mut out = String::with_capacity(text.len() * 2);
+    for (n, line) in text.split_inclusive('\n').enumerate() {
+        let (body, nl) = match line.strip_suffix('\n') {
+            Some(b) => (b, "\n"),
+            None => (line, ""),
+        };
+        out.push_str(&marker.mark(body, (file, n)));
+        out.push_str(nl);
     }
     out
 }

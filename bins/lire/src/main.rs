@@ -222,12 +222,14 @@ fn run() -> Result<u8, CliError> {
     };
     // the keys of the levels, for less: the lines are marked with their
     // source, to show the same place at another level
-    let levels = match (&plan.pager, any_markdown && plan.less) {
+    // not with -L, whose place sideways is not known
+    let levels = match (&plan.pager, any_markdown && plan.less && !plan.lateral) {
         (Some(_), true) => {
             Some(pager::LevelDir::new().map_err(|e| CliError::new(format!("lire: {e}"), 1))?)
         }
         _ => None,
     };
+    let marker = levels.as_ref().map(|_| position::Marker::new());
     let lesskey = match (&levels, &plan.lesskey) {
         (None, k) => k.clone(),
         (Some(_), None) => Some(geometry::LEVEL_KEYS.to_string()),
@@ -239,12 +241,21 @@ fn run() -> Result<u8, CliError> {
     let mut back: Option<position::Source> = None;
     loop {
         let mut drawn = inputs.clone();
-        if let Some((s, sky)) = &md {
-            for (i, input) in drawn.iter_mut().enumerate() {
-                if markdown::is_markdown(&input.name, o.markdown) {
-                    let file = levels.is_some().then_some(i);
-                    input.text = markdown::format(&input.text, s, level, sky.as_ref(), file);
+        for (i, input) in drawn.iter_mut().enumerate() {
+            let marks = marker.as_ref().map(|m| (m, i));
+            match &md {
+                Some((s, sky)) if markdown::is_markdown(&input.name, o.markdown) => {
+                    input.text = markdown::format(&input.text, s, level, sky.as_ref(), marks);
                     input.highlight = false;
+                }
+                // a text to highlight is not marked: the marks would go
+                // to the highlighter
+                _ => {
+                    if let Some((m, i)) = marks
+                        && !(input.highlight && o.highlight.is_some() && input.name != "-")
+                    {
+                        input.text = markdown::mark_text(&input.text, m, i);
+                    }
                 }
             }
         }
@@ -261,8 +272,8 @@ fn run() -> Result<u8, CliError> {
             print(&text)?;
             break;
         };
-        let (text, sources) = if levels.is_some() {
-            position::strip(&text)
+        let (text, sources) = if let Some(m) = &marker {
+            m.strip(&text)
         } else {
             (text, position::Sources::default())
         };
@@ -270,7 +281,7 @@ fn run() -> Result<u8, CliError> {
         // is in pages of a screen
         let command = match back.take() {
             Some(src) => {
-                let page = (sources.len() % screen == 0).then_some(screen);
+                let page = (plan.paged && sources.len() % screen == 0).then_some(screen);
                 with_line(p, sources.line_for(src, page) + 1)
             }
             None => p.clone(),

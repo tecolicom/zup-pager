@@ -52,21 +52,21 @@ pub fn render(
     out
 }
 
-/// The lines of the document drawn at a level, each with the line of
-/// the source (from 0) it comes from: the line where its paragraph or
-/// its table starts, or none.  The lines joined with newlines, and a
+/// The lines of the document drawn at a level, each with the lines of
+/// the source (from 0) it comes from: its own, or those of its part of
+/// a paragraph or of its table; or none.  The lines joined with newlines, and a
 /// newline at the end when the text has one, are what `render` gives.
 pub fn render_lines(
     doc: &Document,
     settings: &Settings,
     level: Level,
     highlight: &dyn Highlight,
-) -> Vec<(String, Option<usize>)> {
+) -> Vec<(String, Option<Range<usize>>)> {
     let numbered = |text: &str| {
         let text = text.strip_suffix('\n').unwrap_or(text);
         text.split('\n')
             .enumerate()
-            .map(|(i, l)| (l.to_string(), Some(i)))
+            .map(|(i, l)| (l.to_string(), Some(i..i + 1)))
             .collect()
     };
     if level == Level::Source {
@@ -120,11 +120,14 @@ enum Region<'a> {
 
 /// What marks a line: its mark by the source line, and the line it
 /// comes from
-type MarkLine<'a> = dyn FnMut(&mut Vec<keep::Mark>, Option<usize>, Option<usize>) + 'a;
+type MarkLine<'a> = dyn FnMut(&mut Vec<keep::Mark>, Option<usize>, Option<Range<usize>>) + 'a;
 
 /// Level 2: the tables formatted, the paragraphs joined, and the lines
 /// folded.
-fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> Vec<(String, Option<usize>)> {
+fn format(
+    inline: &Inline,
+    tables: &[(&Block, table::Cells)],
+) -> Vec<(String, Option<Range<usize>>)> {
     let doc = inline.doc;
     let s = inline.settings;
     let mut regions: Vec<(std::ops::Range<usize>, Region)> = tables
@@ -144,10 +147,10 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> Vec<(String, Op
     let source_marks = keep::source_marks(doc, s);
     // the lines, whether each is folded, and its mark
     let mut lines: Vec<(String, bool)> = Vec::new();
-    let mut sources: Vec<Option<usize>> = Vec::new();
+    let mut sources: Vec<Option<Range<usize>>> = Vec::new();
     let mut marks: Vec<keep::Mark> = Vec::new();
     // the mark of a line by its source, and the line it comes from
-    let mut mark = |marks: &mut Vec<keep::Mark>, src: Option<usize>, from: Option<usize>| {
+    let mut mark = |marks: &mut Vec<keep::Mark>, src: Option<usize>, from: Option<Range<usize>>| {
         sources.push(from);
         marks.push(
             src.and_then(|i| source_marks.get(i).copied())
@@ -168,7 +171,7 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> Vec<(String, Op
                 line.to_string(),
                 foldable.get(from + k).copied().unwrap_or(false),
             ));
-            mark(marks, Some(from + k), Some(from + k));
+            mark(marks, Some(from + k), Some(from + k..from + k + 1));
         }
     };
     let mut at = 0;
@@ -184,13 +187,17 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> Vec<(String, Op
                 // mark of a source line
                 for l in t.lines() {
                     lines.push((l.to_string(), false));
-                    mark(&mut marks, None, Some(range.start));
+                    mark(&mut marks, None, Some(range.clone()));
                 }
             }
             Region::Paragraph(block) => {
-                for (l, src) in refill::refill(inline, block, s.refill) {
+                // a line joined comes from the lines up to the next one
+                let refilled = refill::refill(inline, block, s.refill);
+                let starts: Vec<usize> = refilled.iter().map(|r| r.1).collect();
+                for (i, (l, src)) in refilled.into_iter().enumerate() {
+                    let end = starts.get(i + 1).copied().unwrap_or(block.lines.end);
                     lines.push((l, s.fold));
-                    mark(&mut marks, Some(src), Some(src));
+                    mark(&mut marks, Some(src), Some(src..end.max(src + 1)));
                 }
             }
         }
@@ -211,10 +218,10 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> Vec<(String, Op
             Some(f) if *fold => {
                 // a line may hold newlines, which the folder keeps
                 for l in f.fold(line).join("\n").split('\n') {
-                    out.push((l.to_string(), src));
+                    out.push((l.to_string(), src.clone()));
                 }
             }
-            _ => out.extend(line.split('\n').map(|l| (l.to_string(), src))),
+            _ => out.extend(line.split('\n').map(|l| (l.to_string(), src.clone()))),
         }
     }
     out

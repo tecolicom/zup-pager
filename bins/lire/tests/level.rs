@@ -266,3 +266,137 @@ fn no_level_keys_without_less() {
     );
     assert_eq!(read(&dir, "count").trim(), "1");
 }
+
+/// The text given to less, and the file of -o, at a level: the same
+fn same_as_file(dir: &Path, f: &str) {
+    let less = fake_less(dir);
+    fs::write(dir.join("level.1"), "1").unwrap();
+    let out = run(&["--pager", &less, f], None, &[]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for (n, level) in [("out.1", "2"), ("out.2", "1")] {
+        let file = dir.join(format!("file.{level}"));
+        run(
+            &["--level", level, "-o", file.to_str().unwrap(), f],
+            None,
+            &[],
+        );
+        assert!(
+            read(dir, n) == read(dir, &format!("file.{level}")),
+            "{f} {n}"
+        );
+    }
+}
+
+#[test]
+fn marks_keep_the_text() {
+    // lines ending with CR LF, and an OSC like the marks in the text
+    let dir = temp("crlf");
+    let f = dir.join("crlf.md");
+    fs::write(&f, "# Title\r\n\r\nsome text\r\nmore\r\n\r\n- item\r\n").unwrap();
+    same_as_file(&dir, f.to_str().unwrap());
+    let dir = temp("osc");
+    let f = dir.join("osc.md");
+    fs::write(
+        &f,
+        "# A\n\ntext \x1b]2675;0:3\x1b\\ and \x1b]2675;x\x07 b\n\nc \x1b]2675;\n\nd\n",
+    )
+    .unwrap();
+    same_as_file(&dir, f.to_str().unwrap());
+    assert!(read(&dir, "out.1").contains("\x1b]2675;0:3\x1b\\"));
+}
+
+#[test]
+fn level_position_in_a_table() {
+    // the screen in the middle of a long table goes back to the same
+    // rows, not to the start of the table
+    let dir = temp("table");
+    let less = fake_less(&dir);
+    let f = dir.join("table.md");
+    let mut text = String::from("# T\n\n| row | text |\n|-----|------|\n");
+    for i in 0..300 {
+        text += &format!("| r{i:03} | x |\n");
+    }
+    fs::write(&f, text).unwrap();
+    fs::write(dir.join("level.1"), "1").unwrap();
+    // the screen of the fourth page
+    fs::write(dir.join("bottom.1"), "156").unwrap();
+    let out = run(&["--pager", &less, "-C1", f.to_str().unwrap()], None, &[]);
+    assert_eq!(out.status.code(), Some(0));
+    let first: Vec<String> = uncolor(&read(&dir, "out.1"))
+        .lines()
+        .map(String::from)
+        .collect();
+    let second: Vec<String> = uncolor(&read(&dir, "out.2"))
+        .lines()
+        .map(String::from)
+        .collect();
+    let row = |l: &str| {
+        l.find(" r")
+            .and_then(|i| l[i + 2..i + 5].parse::<usize>().ok())
+    };
+    let shown = first[117..156].iter().find_map(|l| row(l)).unwrap();
+    let n = goto(&read(&dir, "args.2")).unwrap();
+    let page: Vec<usize> = second[n - 1..(n - 1 + 39).min(second.len())]
+        .iter()
+        .filter_map(|l| row(l))
+        .collect();
+    assert!(
+        page.first().is_some_and(|&a| a <= shown) && page.last().is_some_and(|&b| b >= shown),
+        "row {shown} not in the page at {n}: {page:?}"
+    );
+}
+
+#[test]
+fn level_position_not_in_pages() {
+    // -F: the text is not in pages, though its 78 lines are two screens
+    let dir = temp("nopage");
+    let less = fake_less(&dir);
+    let f = dir.join("p.md");
+    let text: String = (1..=76).map(|i| format!("p{i}\n\n")).collect();
+    fs::write(&f, text).unwrap();
+    fs::write(dir.join("level.1"), "1").unwrap();
+    fs::write(dir.join("bottom.1"), "60").unwrap();
+    let out = run(&["--pager", &less, "-F", f.to_str().unwrap()], None, &[]);
+    assert_eq!(out.status.code(), Some(0));
+    let first: Vec<String> = uncolor(&read(&dir, "out.1"))
+        .lines()
+        .map(String::from)
+        .collect();
+    assert_eq!(first.len(), 78);
+    let second: Vec<String> = uncolor(&read(&dir, "out.2"))
+        .lines()
+        .map(String::from)
+        .collect();
+    let n = goto(&read(&dir, "args.2")).unwrap();
+    let word = |l: &str| {
+        l.split_whitespace()
+            .find(|w| w.starts_with('p'))
+            .map(String::from)
+    };
+    let top = first[21..].iter().find_map(|l| word(l)).unwrap();
+    assert_eq!(
+        second[n - 1..].iter().find_map(|l| word(l)),
+        Some(top.clone()),
+        "{top} at {n}"
+    );
+}
+
+#[test]
+fn no_level_keys_lateral() {
+    // -L: the place sideways is not known
+    let dir = temp("lateral");
+    let less = fake_less(&dir);
+    let out = run(&["--pager", &less, "-L", &data("test.md")], None, &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(read(&dir, "count").trim() == "1");
+    assert!(
+        !read(&dir, "keys.1").contains("noaction |"),
+        "{}",
+        read(&dir, "keys.1")
+    );
+}
