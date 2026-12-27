@@ -15,12 +15,27 @@ fn data(name: &str) -> String {
         .to_string()
 }
 
-/// A directory of its own for a test
-fn temp(name: &str) -> PathBuf {
+/// A directory of its own for a test, removed at the end
+struct Temp(PathBuf);
+
+impl std::ops::Deref for Temp {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn temp(name: &str) -> Temp {
     let dir = std::env::temp_dir().join(format!("lire-level-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    dir
+    Temp(dir)
 }
 
 /// A fake less in the directory: it answers --version, keeps what it is
