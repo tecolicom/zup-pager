@@ -68,8 +68,12 @@ pub struct Info {
 
 /// The width, height and type of an image file, read from its header:
 /// only what the header says is believed, not the name of the file.
-/// None when it is none of the types.
+/// None when it is none of the types, or not a regular file (a FIFO
+/// would block the open).
 pub fn info(path: &Path) -> Option<Info> {
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
     let mut f = std::fs::File::open(path).ok()?;
     let mut head = Vec::with_capacity(32);
     f.by_ref().take(32).read_to_end(&mut head).ok()?;
@@ -223,11 +227,14 @@ fn base64(data: &[u8]) -> String {
 }
 
 /// A PNG of the image, not wider than `max_width` pixels: the file
-/// itself when it is such a PNG, or one made of it (the first frame of
+/// itself when it is such a PNG and is read whole, or one made of it (the first frame of
 /// a GIF), reduced keeping its shape.  None when it cannot be read.
 pub fn png(path: &Path, info: &Info, max_width: u32) -> Option<Vec<u8>> {
     if info.kind == Kind::Png && info.width <= max_width {
-        return std::fs::read(path).ok();
+        // a file cut short has a header all the same
+        let data = std::fs::read(path).ok()?;
+        image::load_from_memory_with_format(&data, image::ImageFormat::Png).ok()?;
+        return Some(data);
     }
     let mut img = image::ImageReader::open(path)
         .ok()?

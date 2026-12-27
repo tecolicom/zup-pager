@@ -415,8 +415,8 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
                     )));
                 }
             },
-            "theme" | "config" | "adjust" | "cat_v" | "trace" | "expand" | "bundle"
-            | "upgrade" | "docker" | "docker_image" | "nup" => {
+            "theme" | "config" | "adjust" | "cat_v" | "trace" | "expand" | "bundle" | "upgrade"
+            | "docker" | "docker_image" | "nup" => {
                 return Err(not_supported(&format!("--{}", name.replace('_', "-"))));
             }
             "page_number" => o.page_number = on,

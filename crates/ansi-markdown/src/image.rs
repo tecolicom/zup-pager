@@ -519,20 +519,30 @@ pub(crate) fn image_entry(
     let dir = im.dir.clone().unwrap_or_else(|| PathBuf::from("."));
     let path = local_path(&found.url, &dir)?;
     let (term_cols, term_rows) = im.room.term;
-    // the fold width, or that of the terminal
+    // the fold width, or that of the terminal, and not wider than it
     let width = if s.fold { s.fold_width } else { 0 };
-    let full = if width > 0 { width } else { term_cols };
+    let full = match (width, term_cols) {
+        (0, t) => t,
+        (w, 0) => w,
+        (w, t) => w.min(t),
+    };
     if full == 0 {
         return None;
     }
     let intact = s.is_intact("image");
-    let mut above = heading_lines(doc, s, at);
+    let headings = heading_lines(doc, s, at);
     // a long line of an image is folded in the pane, and takes more
-    // lines than the one in the margin
-    if width > 0 && intact {
+    // lines than the one in the margin; they are kept with the image,
+    // the headings only when there is room
+    // (in the width of the terminal, or the pane, when it is not folded
+    // here)
+    let folded = if intact {
         let w = ansi_text::display_width(line, ansi_text::Ambiguous::Narrow, None);
-        above += w.saturating_sub(1) / width;
-    }
+        w.saturating_sub(1) / full
+    } else {
+        0
+    };
+    let above = headings + folded;
     let max_cols = ((full as f64 * 0.9) as usize).max(1);
     // md.pm image_rows: the rows of the pane, or of the terminal, but
     // the lines above kept with it
@@ -544,13 +554,15 @@ pub(crate) fn image_entry(
     let max_rows = if height == 0 {
         0
     } else {
-        let most = height as isize - ansi_image::MARGIN as isize;
-        let mut room = most - above as isize;
+        let most = height as isize - ansi_image::MARGIN as isize - folded as isize;
+        let mut room = most - headings as isize;
         if room < 1 {
             room = most;
         }
         if room < 1 {
-            usize::from(im.pane_height.is_some())
+            // one row at least, kept below the folded line (0 would be
+            // the rows of the terminal)
+            usize::from(im.pane_height.is_some() || folded > 0)
         } else {
             room as usize
         }
@@ -566,10 +578,11 @@ pub(crate) fn image_entry(
     }
     // in the middle of the width, and of the room at its right
     let cols = rows[0].matches(ansi_image::PLACEHOLDER).count();
-    let center = if width > 0 {
+    // (the terminal, when the fold width is wider)
+    let center = if width > 0 && width == full {
         width + im.room_right
     } else {
-        term_cols
+        full
     };
     let pad = " ".repeat(center.saturating_sub(cols) / 2);
     let indent: String = line.chars().take_while(|c| is_h(*c)).collect();

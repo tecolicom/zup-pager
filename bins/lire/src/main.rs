@@ -223,7 +223,7 @@ fn run() -> Result<u8, CliError> {
             || inputs
                 .iter()
                 .filter(|i| !markdown::is_markdown(&i.name, o.markdown))
-                .all(|i| !i.text.contains(['\x1f', '\x1d']))
+                .all(|i| !i.text.contains(['\x1e', '\x1f', '\x1d']))
     });
     let opts = match (images, opts_intact) {
         (Some(_), Some(intact)) => intact,
@@ -245,6 +245,8 @@ fn run() -> Result<u8, CliError> {
         }
         if let Some(types) = images {
             s.image = image::settings(types, size, &env);
+            // not wider than a pane
+            s.image.room.term.0 = s.image.room.term.0.min(g.span);
             // the height of a pane lower than the screen
             s.image.pane_height = plan.image_pane.then_some(cs.height);
             // the run-in width free at the right of the fold width
@@ -334,8 +336,14 @@ fn run() -> Result<u8, CliError> {
         } else {
             vec![]
         };
-        let asked = pager::page(&command, &text, lesskey.as_deref(), levels.as_ref(), &less_env)
-            .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
+        let asked = pager::page(
+            &command,
+            &text,
+            lesskey.as_deref(),
+            levels.as_ref(),
+            &less_env,
+        )
+        .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
         let Some((new, bottom)) = asked else {
             break;
         };

@@ -322,3 +322,84 @@ fn level_color_too() {
     assert_eq!(joined.matches("\x1b_Ga=T").count(), 1);
     assert_eq!(image_rows(&lines(text, &s, Level::Source)), 0);
 }
+
+#[test]
+fn truncated_png_is_a_link() {
+    // the header of a small PNG, which is not resized, and nothing after
+    let t = Temp::new("truncated");
+    let full = make(&t, "full.png", 8, 8);
+    let bytes = std::fs::read(&full).unwrap();
+    std::fs::write(t.path("cut.png"), &bytes[..33]).unwrap();
+    let s = shown(&t.0);
+    assert_eq!(image_rows(&lines("![a](cut.png)\n", &s, Level::Format)), 0);
+    assert!(image_rows(&lines("![a](full.png)\n", &s, Level::Format)) > 0);
+}
+
+#[test]
+fn fifo_is_not_read() {
+    // a FIFO with no writer would block the open
+    let t = Temp::new("fifo");
+    let fifo = t.path("wait.png");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    std::os::unix::fs::symlink(&fifo, t.path("link.png")).unwrap();
+    let s = shown(&t.0);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let n = image_rows(&lines(
+            "![a](wait.png)\n\n![b](link.png)\n",
+            &s,
+            Level::Format,
+        ));
+        let _ = tx.send(n);
+    });
+    let n = rx.recv_timeout(std::time::Duration::from_secs(5));
+    if n.is_err() {
+        // let the thread go on
+        let _ = std::fs::OpenOptions::new().write(true).open(&fifo);
+        let _ = std::fs::OpenOptions::new().write(true).open(&fifo);
+    }
+    assert_eq!(n, Ok(0));
+}
+
+#[test]
+fn long_line_kept_in_the_pane() {
+    // a line of an image folded in five lines of 26, in a pane of 8
+    // (and its border): the image takes what is left below them
+    let t = Temp::new("long");
+    make(&t, "tall.png", 120, 320);
+    let mut s = shown(&t.0);
+    s.fold_width = 26;
+    s.intact = "image".into();
+    s.image.room.term = (60, 9);
+    s.image.pane_height = Some(6);
+    let text = format!("![{}](tall.png)\n", "a".repeat(100));
+    let out = lines(&text, &s, Level::Format);
+    let line = out.iter().find(|l| l.contains('\u{10EEEE}')).unwrap();
+    let rows = line.matches('\x1d').count();
+    // 6 + 1 - 4 (MARGIN) = 3, less the 4 more lines of the fold: none
+    // left, but one row is drawn all the same
+    assert_eq!(rows, 1, "{line:?}");
+}
+
+#[test]
+fn not_wider_than_the_terminal() {
+    // not folded, or folded wider than the terminal (the pane, for
+    // lire): the rows are not wider than it
+    let t = Temp::new("wide");
+    make(&t, "g.png", 640, 400);
+    for (fold, fold_width) in [(false, 0), (true, 90)] {
+        let mut s = shown(&t.0);
+        s.fold = fold;
+        s.fold_width = fold_width;
+        s.image.room.term = (48, 40);
+        s.image.room_right = 4;
+        let out = lines("![a](g.png)\n", &s, Level::Format);
+        let row = out.iter().find(|l| l.contains('\u{10EEEE}')).unwrap();
+        let w = ansi_text::display_width(row, ansi_text::Ambiguous::Narrow, None);
+        assert!(w <= 48, "{fold} {fold_width}: {w}");
+    }
+}
