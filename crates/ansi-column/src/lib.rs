@@ -16,6 +16,6 @@ pub use border::{Border, Place, border_styles};
 pub use document::Document;
 pub use error::ColumnError;
 pub use label::{Label, Labels, Marks};
-pub use layout::{Column, Group, Layout, layout};
+pub use layout::{Column, Geometry, Group, Layout, geometry, layout};
 pub use render::Window;
 pub use settings::{Colors, Fillup, LineStyle, Settings};

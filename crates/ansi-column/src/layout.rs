@@ -237,6 +237,21 @@ fn horizontal(
     Ok((span as usize, panes as usize))
 }
 
+/// The panes of a row and the width inside each (`span`), as
+/// App-ansicolumn's `--ask-geometry` tells them
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Geometry {
+    pub panes: usize,
+    pub span: usize,
+}
+
+/// The geometry of the layout for lines of `max_len` columns at most:
+/// the panes and their width, as `layout` makes them
+pub fn geometry(s: &Settings, max_len: usize) -> Result<Geometry, ColumnError> {
+    let (span, panes) = horizontal(max_len, s.panes, s)?;
+    Ok(Geometry { panes, span })
+}
+
 /// Fold the lines into the width (Perl's set_contents)
 fn contents(doc: &mut Document, span: usize, s: &Settings) -> Result<(), ColumnError> {
     if s.linestyle == LineStyle::None {

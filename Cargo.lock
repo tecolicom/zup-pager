@@ -348,6 +348,7 @@ version = "0.1.0"
 dependencies = [
  "ansi-cli",
  "ansi-color",
+ "ansi-column",
  "libc",
 ]
 
