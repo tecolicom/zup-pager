@@ -21,3 +21,4 @@ fancy-regex = "0.21"
 terminal_size = "0.4"
 anstyle = "1.0.15"
 libc = "0.2"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif"] }

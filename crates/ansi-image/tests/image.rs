@@ -1,0 +1,165 @@
+use ansi_image::*;
+use std::path::{Path, PathBuf};
+
+/// A directory of its own for a test, removed at the end
+struct Temp(PathBuf);
+
+impl Temp {
+    fn new(name: &str) -> Temp {
+        let d = std::env::temp_dir().join(format!("ansi-image-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        Temp(d)
+    }
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// An image of w x h pixels, of the format of the name
+fn make(dir: &Temp, name: &str, w: u32, h: u32) -> PathBuf {
+    let path = dir.path(name);
+    let img = image::RgbImage::from_fn(w, h, |x, y| image::Rgb([x as u8, y as u8, 128]));
+    img.save(&path).unwrap();
+    path
+}
+
+fn room(cols: usize, rows: usize, width: usize, max_rows: usize) -> Room {
+    Room {
+        term: (cols, rows),
+        cell: None,
+        width,
+        rows: max_rows,
+    }
+}
+
+#[test]
+fn info_reads_headers() {
+    let d = Temp::new("info");
+    let i = info(&make(&d, "a.png", 640, 400)).unwrap();
+    assert_eq!((i.width, i.height, i.kind), (640, 400, Kind::Png));
+    let i = info(&make(&d, "b.gif", 96, 96)).unwrap();
+    assert_eq!((i.width, i.height, i.kind), (96, 96, Kind::Gif));
+    let i = info(&make(&d, "c.jpg", 1600, 1200)).unwrap();
+    assert_eq!((i.width, i.height, i.kind), (1600, 1200, Kind::Jpeg));
+}
+
+#[test]
+fn info_rejects_others() {
+    let d = Temp::new("others");
+    for (name, data) in [
+        ("empty.png", &b""[..]),
+        ("short.png", b"\x89PNG"),
+        (
+            "text.png",
+            b"this is not an image, but a text of some length\n",
+        ),
+    ] {
+        std::fs::write(d.path(name), data).unwrap();
+        assert!(info(&d.path(name)).is_none(), "{name}");
+    }
+    assert!(info(Path::new("/nonexistent/a.png")).is_none());
+}
+
+#[test]
+fn cells_by_width() {
+    assert_eq!(cells(640., 400., &room(80, 40, 0, 0)), Some((80, 24)));
+}
+
+#[test]
+fn cells_by_rows() {
+    assert_eq!(cells(400., 1600., &room(80, 40, 0, 0)), Some((19, 36)));
+}
+
+#[test]
+fn cells_small_kept() {
+    assert_eq!(cells(96., 96., &room(80, 40, 0, 0)), Some((12, 6)));
+}
+
+#[test]
+fn cells_no_room() {
+    assert_eq!(cells(96., 96., &room(0, 0, 0, 0)), None);
+}
+
+#[test]
+fn placeholders_form() {
+    assert_eq!(
+        placeholders(0x01abcd, 1, 2),
+        "\x1b[38;2;1;171;205m\u{10EEEE}\u{030D}\u{0305}\u{10EEEE}\u{030D}\u{030D}\x1b[39m"
+    );
+}
+
+#[test]
+fn max_cells_is_297() {
+    assert_eq!(max_cells(), 297);
+}
+
+#[test]
+fn apc_chunks() {
+    let s = apc("a=T,i=1", &[0u8; 5000]);
+    let parts: Vec<&str> = s.split("\x1b\\").filter(|p| !p.is_empty()).collect();
+    assert_eq!(parts.len(), 2, "{}", s.len());
+    assert!(parts[0].starts_with("\x1b_Ga=T,i=1,m=1;"));
+    assert!(parts[1].starts_with("\x1b_Gq=2,m=0;"));
+    // 5000 bytes are 6668 of base64: 4096 and the rest
+    assert_eq!(parts[0].len() - "\x1b_Ga=T,i=1,m=1;".len(), 4096);
+    assert_eq!(parts[1].len() - "\x1b_Gq=2,m=0;".len(), 6668 - 4096);
+}
+
+#[test]
+fn png_reduced() {
+    let d = Temp::new("reduced");
+    let f = make(&d, "big.jpg", 1600, 1200);
+    let data = png(&f, &info(&f).unwrap(), 160).unwrap();
+    assert!(data.starts_with(b"\x89PNG"));
+    std::fs::write(d.path("out.png"), &data).unwrap();
+    let i = info(&d.path("out.png")).unwrap();
+    assert_eq!((i.width, i.height), (160, 120));
+}
+
+#[test]
+fn png_as_is() {
+    let d = Temp::new("asis");
+    let f = make(&d, "small.png", 64, 40);
+    let data = png(&f, &info(&f).unwrap(), 160).unwrap();
+    assert_eq!(data, std::fs::read(&f).unwrap());
+}
+
+#[test]
+fn rows_shape() {
+    let d = Temp::new("rows");
+    let f = make(&d, "a.png", 640, 400);
+    let rows = rows(&f, &[Kind::Png], None, &room(80, 40, 0, 0), None);
+    assert_eq!(rows.len(), 24);
+    assert!(rows[0].starts_with("\x1b_Ga=T,U=1,i="));
+    assert!(
+        rows[0].contains(",f=100,q=2,c=80,r=24,m="),
+        "{}",
+        &rows[0][..60]
+    );
+    assert!(rows[1..].iter().all(|r| !r.contains("\x1b_G")));
+    let color = |r: &str| {
+        let at = r.find("\x1b[38;2;").unwrap();
+        r[at..at + r[at..].find('m').unwrap()].to_string()
+    };
+    for r in &rows {
+        assert_eq!(r.matches('\u{10EEEE}').count(), 80);
+        assert_eq!(color(r), color(&rows[0]));
+    }
+}
+
+#[test]
+fn rows_type_filtered() {
+    let d = Temp::new("filtered");
+    let f = make(&d, "a.gif", 96, 96);
+    assert!(rows(&f, &[Kind::Png], None, &room(80, 40, 0, 0), None).is_empty());
+    assert_eq!(
+        rows(&f, &[Kind::Gif], None, &room(80, 40, 0, 0), None).len(),
+        6
+    );
+}
