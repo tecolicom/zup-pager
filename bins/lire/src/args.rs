@@ -75,7 +75,8 @@ const SPECS: &[Spec] = &[
     spec("keep", &[], Kind::Hash),
     spec("fold_width", &[], Kind::RequiredInt),
     spec("base_color", &["B"], Kind::Required),
-    spec("heading_markup", &["hm"], Kind::Optional),
+    // only --hm=VALUE takes a value: a file may follow --hm
+    spec("heading_markup", &["hm"], Kind::Attached),
     spec("show", &[], Kind::List),
     // the options of mdee not supported
     spec("theme", &["t"], Kind::Required),

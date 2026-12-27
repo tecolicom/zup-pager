@@ -296,3 +296,33 @@ fn unsupported_mdee_options() {
         );
     }
 }
+
+#[test]
+fn heading_markup_takes_no_file() {
+    // --hm alone is on, and the file after it is a file
+    let f = md("test.md");
+    let out = run(&["--style=cat", "--hm", &f], None);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(uncolor(&out.stdout).contains("Heading 1"));
+    let out = run(&["--style=cat", "--hm=0", &f], None);
+    assert_eq!(out.status.code(), Some(0));
+}
+
+#[test]
+fn style_pager_without_pager() {
+    // an empty --pager is no pager: the text is printed
+    let f = md("test.md");
+    for args in [
+        &["-s", "pager", "--pager=", &f][..],
+        &["-s", "pager", "--no-pager", &f],
+    ] {
+        let out = run(args, None);
+        assert_eq!(out.status.code(), Some(0), "{args:?}");
+        assert!(uncolor(&out.stdout).contains("Heading 1"), "{args:?}");
+    }
+}

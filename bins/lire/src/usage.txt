@@ -64,5 +64,5 @@ Markdown:
     --ts --table-style=#    lattice (default), 3line or simple
          --keep TYPE=WHAT   kept in one pane: table=none|row|head|all,
                             heading-with=N, item-with=N
-    --hm --heading-markup   inline markup in headings
+    --hm --heading-markup[=#] inline markup in headings (=0 off)
          --show=LABEL[=#]   color the label or not (e.g., bold=0, all=)

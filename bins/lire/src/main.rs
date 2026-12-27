@@ -349,12 +349,16 @@ fn show(
     }
     if let Some(file) = &o.output {
         std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
-    } else if o.style == Style::Pager && !o.no_pager {
-        let p = o
+    } else if o.style == Style::Pager
+        && !o.no_pager
+        // an empty --pager is no pager
+        && let Some(p) = o
             .pager
             .clone()
             .or_else(|| env("LIRE_PAGER").filter(|p| !p.is_empty()))
-            .unwrap_or_else(|| "less".into());
+            .or_else(|| Some("less".into()))
+            .filter(|p| !p.is_empty())
+    {
         pager::page(&p, &text, None, None).map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
     } else {
         print(&text)?;
