@@ -26,7 +26,7 @@ const SPECS: &[Spec] = &[
     spec("parallel", &["V"], Kind::Negatable),
     spec("document", &["D"], Kind::Negatable),
     spec("paginate", &[], Kind::Negatable),
-    spec("fold", &["F"], Kind::Negatable),
+    spec("F", &[], Kind::Flag),
     spec("auto_paginate", &["A"], Kind::Negatable),
     spec("lateral", &["L"], Kind::Negatable),
     spec("filename", &["H"], Kind::Negatable),
@@ -64,6 +64,34 @@ const SPECS: &[Spec] = &[
     spec("filter", &["f"], Kind::Flag),
     spec("plain", &["p"], Kind::Flag),
     spec("mode", &["m"], Kind::Required),
+    spec("fold", &[], Kind::Negatable),
+    spec("refill", &[], Kind::Attached),
+    spec("no_refill", &[], Kind::Flag),
+    spec("r", &[], Kind::Flag),
+    spec("table", &[], Kind::Negatable),
+    spec("trim", &[], Kind::Negatable),
+    spec("rule", &[], Kind::Negatable),
+    spec("table_style", &["ts"], Kind::Required),
+    spec("keep", &[], Kind::Hash),
+    spec("fold_width", &[], Kind::RequiredInt),
+    spec("base_color", &["B"], Kind::Required),
+    spec("heading_markup", &["hm"], Kind::Optional),
+    spec("show", &[], Kind::List),
+    // the options of mdee not supported
+    spec("theme", &["t"], Kind::Required),
+    spec("config", &[], Kind::Hash),
+    spec("adjust", &[], Kind::Hash),
+    spec("cat_v", &[], Kind::Flag),
+    spec("trace", &["x"], Kind::Negatable),
+    spec("expand", &[], Kind::Negatable),
+    spec("image", &[], Kind::Attached),
+    spec("no_image", &[], Kind::Flag),
+    spec("image_inline", &[], Kind::Required),
+    spec("bundle", &[], Kind::Flag),
+    spec("upgrade", &[], Kind::Attached),
+    spec("docker", &[], Kind::Flag),
+    spec("docker_image", &[], Kind::Required),
+    spec("nup", &[], Kind::Negatable),
     // not supported
     spec("exec", &["e"], Kind::Flag),
     spec("textconv", &[], Kind::Attached),
@@ -87,6 +115,32 @@ pub enum Style {
     Raw,
 }
 
+/// The options of mdee, as they are given
+#[derive(Clone, Debug, Default)]
+pub struct MdOpts {
+    pub fold: Option<bool>,
+    /// `--refill=MODE` (`""` for `--refill`), `--no-refill` is `none`
+    pub refill: Option<String>,
+    /// `-r`: the default of --refill reversed
+    pub reverse_refill: bool,
+    pub table: Option<bool>,
+    pub trim: Option<bool>,
+    pub rule: Option<bool>,
+    pub table_style: Option<String>,
+    /// `--keep TYPE=WHAT`, in order
+    pub keep: Vec<(String, String)>,
+    pub fold_width: Option<usize>,
+    pub runin: Option<String>,
+    pub runout: Option<String>,
+    pub boundary: Option<String>,
+    pub base_color: Option<String>,
+    /// `--cm` of the labels of Markdown (lower case), in order
+    pub colormap: Vec<String>,
+    pub heading_markup: Option<String>,
+    /// `--show LABEL[=VALUE]`, in order
+    pub show: Vec<String>,
+}
+
 /// The values of the options
 #[derive(Clone, Debug)]
 pub struct LireOpts {
@@ -97,6 +151,8 @@ pub struct LireOpts {
     pub level: Option<Level>,
     pub style: Style,
     pub mode: Option<Mode>,
+    /// The options of mdee for the Markdown
+    pub md: MdOpts,
     pub debug: usize,
     pub dryrun: bool,
     /// The highlighter: pandoc by default
@@ -131,6 +187,7 @@ impl Default for LireOpts {
             level: None,
             style: Style::Nup,
             mode: None,
+            md: MdOpts::default(),
             debug: 0,
             dryrun: false,
             highlight: Some("pandoc".into()),
@@ -233,7 +290,7 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
             "output" => o.output = Some(v),
             "parallel" => o.parallel = on,
             "paginate" => o.paginate = on,
-            "fold" => o.paginate = !on,
+            "F" => o.paginate = false,
             "auto_paginate" => o.auto_paginate = on,
             "lateral" => o.lateral = on,
             "document" => pass(vec![if on { "-D" } else { "--no-document" }.into()]),
@@ -250,8 +307,42 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
             "width" => pass(vec!["-w".into(), v]),
             "border_style" => o.border_style = Some(v),
             "line_style" => pass(vec![format!("--linestyle={v}")]),
-            "runin" | "runout" | "runlen" | "boundary" => pass(vec![format!("--{name}={v}")]),
+            "runin" | "runout" | "runlen" | "boundary" => {
+                pass(vec![format!("--{name}={v}")]);
+                match name {
+                    "runin" => o.md.runin = Some(v),
+                    "runout" => o.md.runout = Some(v),
+                    "runlen" => {
+                        o.md.runin = Some(v.clone());
+                        o.md.runout = Some(v);
+                    }
+                    _ => o.md.boundary = Some(v),
+                }
+            }
+            // the labels of Markdown are in lower case, those of the
+            // panes (TEXT, BORDER) in upper case
+            "colormap" if v.starts_with(|c: char| c.is_ascii_lowercase()) => o.md.colormap.push(v),
             "colormap" => pass(vec![format!("--cm={v}")]),
+            "fold" => o.md.fold = Some(on),
+            "refill" => o.md.refill = Some(v),
+            "no_refill" => o.md.refill = Some("none".into()),
+            "r" => o.md.reverse_refill = true,
+            "table" => o.md.table = Some(on),
+            "trim" => o.md.trim = Some(on),
+            "rule" => o.md.rule = Some(on),
+            "table_style" => o.md.table_style = Some(v),
+            "keep" => {
+                let (k, w) = v.split_once('=').unwrap_or((&v, ""));
+                o.md.keep.push((k.to_string(), w.to_string()));
+            }
+            "fold_width" => o.md.fold_width = v.parse().ok(),
+            "base_color" => o.md.base_color = Some(v),
+            "heading_markup" => o.md.heading_markup = Some(v),
+            "show" => o.md.show.push(v),
+            "theme" | "config" | "adjust" | "cat_v" | "trace" | "expand" | "image" | "no_image"
+            | "image_inline" | "bundle" | "upgrade" | "docker" | "docker_image" | "nup" => {
+                return Err(not_supported(&format!("--{}", name.replace('_', "-"))));
+            }
             "page_number" => o.page_number = on,
             "white_board" | "black_board" | "green_board" | "slate_board" => {
                 pass(vec![format!("--{}", name.replace('_', "-"))])

@@ -135,3 +135,25 @@ fn long_documents_are_linear() {
         assert!(b < a * 10.0 + 0.05, "{unit:?}: {a} s, then {b} s");
     }
 }
+
+#[test]
+fn show_hides_color() {
+    // a label not shown is not colored, and its marks stay (md.pm skips
+    // the step); "all" sets all the labels, "header" the headings
+    let mut s = Settings::mdee_default(Mode::Light);
+    s.show.insert("bold".into(), false);
+    let out = draw("a **b** _i_\n", &s, Level::Format);
+    assert_eq!(strip_sequences(&out), "a **b** i\n");
+    assert!(!out.contains("\x1b[1m"), "{out:?}");
+    let mut s = Settings::mdee_default(Mode::Light);
+    s.show.insert("all".into(), false);
+    s.show.insert("h1".into(), true);
+    let out = draw("# T\n\n## U\n\n**b**\n", &s, Level::Format);
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines[0].contains('\x1b'), "{out:?}");
+    assert_eq!(lines[2], "## U");
+    assert_eq!(lines[4], "**b**");
+    let mut s = Settings::mdee_default(Mode::Light);
+    s.show.insert("header".into(), false);
+    assert_eq!(draw("# T\n", &s, Level::Format), "# T\n");
+}

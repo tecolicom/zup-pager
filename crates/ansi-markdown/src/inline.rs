@@ -141,6 +141,17 @@ impl Inline<'_> {
             Role::LinkUrl => "link_mark",
             r => r.label(),
         };
+        // a kind not shown is left as it is, with its marks
+        let owner = match role {
+            Role::BoldMark => "bold",
+            Role::ItalicMark => "italic",
+            Role::StrikeMark => "strike",
+            Role::CodeTick => "code_inline",
+            _ => label,
+        };
+        if !s.is_shown(owner) {
+            return inner;
+        }
         let map = &s.colormap;
         let spec = if role.is_mark() {
             match map.mark(label) {

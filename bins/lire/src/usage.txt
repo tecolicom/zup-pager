@@ -1,6 +1,7 @@
 lire [ options ] file ...
 
-Files in panes, paged, as nup shows them.
+Files in panes, paged, as nup shows them, and Markdown formatted,
+as mdee does (the files named .md, .markdown, .mkd and .mdown).
 
      -h  --help             show help
          --version          show version
@@ -26,7 +27,8 @@ Files in panes, paged, as nup shows them.
          --runout=#         run-out width for line breaking
          --runlen=#         set both run-in and run-out
          --boundary=#       fold boundary: word, space or none
-    --cm --colormap=#       color mapping (LABEL=COLOR)
+    --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and BORDER of
+                            the panes, h1 and the others of Markdown
          --[no-]page-number page number on border (default: on)
     --hi --highlight[=#]    syntax highlight of files (default: on)
          --no-highlight     disable syntax highlight (--no-hi)
@@ -37,3 +39,26 @@ Files in panes, paged, as nup shows them.
          --black-board      white on black board
          --green-board      white on green board
          --slate-board      white on dark slate board
+
+Markdown:
+         --[no-]markdown    Markdown or not, whatever the names are
+         --level=#          0: the source, 1: colored, 2: formatted (default)
+     -s  --style=#          nup (default), pager, cat, filter or raw
+     -f  --filter           same as --style=filter
+     -p  --plain            same as --style=pager
+     -m  --mode=#           light or dark (default: by TERM_BGCOLOR)
+     -B  --base-color=#     base color of the colors
+         --[no-]fold        fold the lines (default: on)
+         --[no-]refill[=#]  join the lines of a paragraph: commonmark,
+                            breaks, qiita, zenn or none (default:
+                            commonmark when folding is on)
+     -r                     reverse the default of --refill
+         --fold-width=#     fold width (default: pane width - run-in)
+         --[no-]table       format the tables (default: on)
+         --[no-]trim        trim the spaces of the cells (default: on)
+         --[no-]rule        rules of box drawing in tables (default: on)
+    --ts --table-style=#    lattice (default), 3line or simple
+         --keep TYPE=WHAT   kept in one pane: table=none|row|head|all,
+                            heading-with=N, item-with=N
+    --hm --heading-markup   inline markup in headings
+         --show=LABEL[=#]   color the label or not (e.g., bold=0, all=)

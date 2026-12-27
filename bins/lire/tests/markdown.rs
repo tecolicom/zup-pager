@@ -194,3 +194,105 @@ fn bad_values() {
         assert_eq!(out.status.code(), Some(2), "{args:?}");
     }
 }
+
+#[test]
+fn mdee_options() {
+    let f = md("test.md");
+    let cat = |opts: &[&str]| {
+        let mut a = vec!["--style=cat", "-w", "60"];
+        a.extend(opts);
+        a.push(&f);
+        let out = run(&a, None);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{opts:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    assert!(cat(&[]).contains('│'));
+    assert!(!uncolor(cat(&["--no-table"]).as_bytes()).contains('│'));
+    assert!(!uncolor(cat(&["--ts=simple"]).as_bytes()).contains('│'));
+    assert!(
+        uncolor(cat(&["--no-fold"]).as_bytes())
+            .lines()
+            .any(|l| width(l) > 60)
+    );
+    // the lines of a paragraph are not joined
+    let joined = uncolor(cat(&[]).as_bytes());
+    let kept = uncolor(cat(&["--no-refill"]).as_bytes());
+    assert!(kept.lines().count() > joined.lines().count());
+    assert_eq!(kept, uncolor(cat(&["--refill=none"]).as_bytes()));
+    let h1 = |out: String| out.lines().next().unwrap().to_string();
+    assert!(
+        h1(cat(&["--cm=h1=R"])).contains("\x1b[31m"),
+        "{:?}",
+        h1(cat(&["--cm=h1=R"]))
+    );
+    assert_ne!(h1(cat(&["-m", "dark"])), h1(cat(&["-m", "light"])));
+    assert_ne!(h1(cat(&["-B", "Red"])), h1(cat(&[])));
+    assert!(uncolor(cat(&["--show", "bold=0"]).as_bytes()).contains(BOLD));
+    cat(&[
+        "--keep=table=none",
+        "--hm",
+        "--fold-width=40",
+        "--runin=2",
+        "--boundary=space",
+        "-r",
+        "--trim",
+        "--rule",
+    ]);
+    // narrower than -w (a line may run out by a punctuation, as in mdee)
+    assert!(cat(&["--fold-width=40"]).lines().count() > cat(&[]).lines().count());
+    // the colors of the border are for the panes
+    let out = run(&["--no-pager", "-w", "170", "--cm=BORDER=R", &f], None);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("\x1b[31m┏"));
+}
+
+#[test]
+fn bad_mdee_values() {
+    for args in [
+        &["--boundary=x"][..],
+        &["--refill=x"],
+        &["--ts=x"],
+        &["--keep=x=y"],
+        &["--hm=bold"],
+        &["--show", "nothing=0"],
+    ] {
+        let mut a = args.to_vec();
+        a.push("x.md");
+        let out = run(&a, None);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn unsupported_mdee_options() {
+    for args in [
+        &["-t", "x"][..],
+        &["--theme=x"],
+        &["--config", "h1=R"],
+        &["--adjust", "x=1"],
+        &["--cat-v"],
+        &["-x"],
+        &["--expand"],
+        &["--image"],
+        &["--image-inline=file"],
+        &["--bundle"],
+        &["--upgrade"],
+        &["--docker"],
+        &["--docker-image=x"],
+        &["--nup"],
+    ] {
+        let mut a = args.to_vec();
+        a.push("x.md");
+        let out = run(&a, None);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("not supported"),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}

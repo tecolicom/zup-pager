@@ -150,6 +150,10 @@ pub struct Settings {
     /// `table` joins the lines of a table by US, and by GS what is kept
     /// in one pane.
     pub intact: String,
+    /// The labels shown (md.pm `--show`): one which is false is not
+    /// colored, and the marks of its kind are left as they are.  `all`
+    /// sets all the labels, and `header` the headings.
+    pub show: std::collections::BTreeMap<String, bool>,
 }
 
 impl Default for Settings {
@@ -188,6 +192,7 @@ impl Settings {
             table_wrap_mark: String::new(),
             keep: Keep::default(),
             intact: String::new(),
+            show: Default::default(),
         }
     }
 
@@ -195,7 +200,16 @@ impl Settings {
     /// doubleline, with fold, refill and table on.  The double underline
     /// of doubleline is given without looking at the terminal.
     pub fn mdee_default(mode: Mode) -> Settings {
+        Settings::mdee(mode, None)
+    }
+
+    /// The defaults of mdee, with a base color (`--base-color`).
+    pub fn mdee(mode: Mode, base_color: Option<&str>) -> Settings {
         let mut s = Settings::md(mode);
+        if let Some(b) = base_color.filter(|b| !b.is_empty()) {
+            s.base_color = Some(b.to_string());
+            s.colormap = Colormap::new(mode, Some(b));
+        }
         s.hashed = [false, false, true, true, true, true];
         for label in ["emphasis_mark", "code_tick", "link_mark", "br_mark"] {
             s.set_color(label, HIDE);
@@ -214,6 +228,17 @@ impl Settings {
         self.colormap
             .set(label, spec)
             .unwrap_or_else(|e| panic!("a default color: {e}"));
+    }
+
+    /// Whether the label is shown (`show`).
+    pub fn is_shown(&self, label: &str) -> bool {
+        let heading = label.len() == 2 && label.starts_with('h');
+        self.show
+            .get(label)
+            .or_else(|| heading.then(|| self.show.get("header")).flatten())
+            .or_else(|| self.show.get("all"))
+            .copied()
+            .unwrap_or(true)
     }
 
     /// Whether the part (`table`) is kept intact.
