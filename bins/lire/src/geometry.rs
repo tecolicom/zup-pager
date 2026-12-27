@@ -18,16 +18,27 @@ const PAGE_KEYS: &str = concat!(
     "J goto-end;K goto-line",
 );
 
+/// The command of the key of a level: "|^" gives the lines from the
+/// start to the bottom of the screen to the shell of less, which is
+/// made sh; wc counts them into a file, which is named for the level
+/// when it is all written, and less is ended.  The keys after a "|" in
+/// a noaction are not read, and ";" would end the line of
+/// LESSKEY_CONTENT.
+macro_rules! level_key {
+    ($n:literal) => {
+        concat!(
+            r"\e",
+            $n,
+            r#" noaction |\^exec /bin/sh -c 'wc -l >"$LIRE_LEVEL_DIR/n" && mv "$LIRE_LEVEL_DIR/n" "$LIRE_LEVEL_DIR/"#,
+            $n,
+            r#"" && kill -TERM $PPID'\r"#
+        )
+    };
+}
+
 /// The keys of less for the levels of Markdown: ESC and 0, 1 or 2,
-/// which less does not have.  "|^" gives the lines from the start to
-/// the bottom of the screen to wc, whose count is left in the file of
-/// the level, and less is ended: the keys after a "|" in a noaction are
-/// not read, and ";" would end the line of LESSKEY_CONTENT.
-pub const LEVEL_KEYS: &str = concat!(
-    r#"\e0 noaction |\^wc -l >"$LIRE_LEVEL_DIR/0" && kill -TERM $PPID\r;"#,
-    r#"\e1 noaction |\^wc -l >"$LIRE_LEVEL_DIR/1" && kill -TERM $PPID\r;"#,
-    r#"\e2 noaction |\^wc -l >"$LIRE_LEVEL_DIR/2" && kill -TERM $PPID\r"#,
-);
+/// which less does not have
+pub const LEVEL_KEYS: &str = concat!(level_key!("0"), ";", level_key!("1"), ";", level_key!("2"));
 
 /// What is decided
 #[derive(Clone, Debug)]

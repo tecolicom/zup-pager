@@ -136,7 +136,7 @@ ansicolumn と同じく、`~/.config/ansicolumn/ansicolumnrc`（なければ `~/
 
 ## lire
 
-nup のファイル表示と mdee の Markdown の表示を一つにしたコマンド（名前はフランス語の「読む」）。段数を端末の幅から決め、ページャ（デフォルトは `less -F +Gg`）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` では横の移動）を足す。`LIRE_LESSKEY` で置き換えられる。
+nup のファイル表示と mdee の Markdown の表示を一つにしたコマンド（名前はフランス語の「読む」）。段数を端末の幅から決め、ページャ（デフォルトは `less -F +Gg`）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` では横の移動）を足す。`LIRE_LESSKEY` は nup の `NUP_LESSKEY` と同じく `-L` のキーを置き換え、設定すると縦のページのキーは足さない。
 
 ```sh
 cargo run --release -p lire -- file ...
@@ -146,7 +146,7 @@ cargo run --release -p lire -- -e ls -l     # コマンドの出力を見る
 
 引数はいつもファイルで、コマンドを実行するのは `-e` を付けたときだけ（`-e` のあとはコマンドとその引数）。`LIRE_OPTS` と `~/.config/lire/lirerc`（なければ `~/.lirerc`）を読み、`--ac ... --` の間は ansicolumn のオプションとして渡す。ハイライトはデフォルトで有効。
 
-名前が `.md`、`.markdown`、`.mkd`、`.mdown` のファイルは Markdown として mdee と同じに整形する（`--markdown`、`--no-markdown` で決められる。標準入力はプレーンテキスト）。`--level` で段階を選ぶ：0 はそのまま、1 は色だけ、2 は整形（デフォルト）。less の中では ESC 0、ESC 1、ESC 2 で段階を変え、同じところを描き直す（`|` の命令で画面の位置を数えて less を終わらせ、描き直してから起動し直す。`LESSSECURE` では効かない）。`-s`（`--style`）で nup の形（デフォルト）、`pager`、`cat`、`filter`、`raw` を選ぶ。mdee のオプション（`--fold`、`--refill`、`--table-style`、`--keep`、`--show` など）を受け付け、`--cm` は小文字のラベル（`h1` など）が Markdown、大文字（`TEXT`、`BORDER`）が段組の色になる。テーマ（`-t`）、`--config`、`--textconv`、PDF の出力、`--geometry` などは「not supported」で終わる。
+名前が `.md`、`.markdown`、`.mkd`、`.mdown` のファイルは Markdown として mdee と同じに整形する（`--markdown`、`--no-markdown` で決められる。標準入力はプレーンテキスト）。`--level` で段階を選ぶ：0 はそのまま、1 は色だけ、2 は整形（デフォルト）。less の中では ESC 0、ESC 1、ESC 2 で段階を変え、同じところを描き直す（`|` の命令で画面の位置を数えて less を終わらせ、描き直してから起動し直す。`LESSSECURE` では効かず、横の位置を取り戻せない `-L` ではキーを足さない）。`-s`（`--style`）で nup の形（デフォルト）、`pager`、`cat`、`filter`、`raw` を選ぶ。mdee のオプション（`--fold`、`--refill`、`--table-style`、`--keep`、`--show` など）を受け付け、`--cm` は小文字のラベル（`h1` など）が Markdown、大文字（`TEXT`、`BORDER`）が段組の色になる。テーマ（`-t`）、`--config`、`--textconv`、PDF の出力、`--geometry` などは「not supported」で終わる。
 
 ac2 と lire の、Perl 版との違いは設計書（`../.superpowers/specs/2026-12-23-stage2-nup-design.md` §9）の表にある。`./compare.sh` は nup と lire、ansicolumn と ac2 を 20 の例で走らせ、出力を並べて見せる（ユーザーの設定を読む。`-q` で同じかどうかだけ）。
 

@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::os::unix::ffi::OsStringExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -67,14 +68,17 @@ impl LevelDir {
     /// The level asked for by a key, and the lines to the bottom of the
     /// screen; the file of the key is taken away
     fn take(&self) -> Option<(u8, usize)> {
-        for level in 0..=2u8 {
-            let file = self.0.join(level.to_string());
+        let mut asked = None;
+        for name in ["n", "0", "1", "2"] {
+            let file = self.0.join(name);
             if let Ok(text) = std::fs::read_to_string(&file) {
                 let _ = std::fs::remove_file(&file);
-                return Some((level, text.trim().parse().unwrap_or(0)));
+                if let (Ok(level), Ok(bottom)) = (name.parse(), text.trim().parse()) {
+                    asked = asked.or(Some((level, bottom)));
+                }
             }
         }
-        None
+        asked
     }
 }
 
@@ -97,8 +101,7 @@ pub fn page(
     let mut cmd = Command::new("sh");
     cmd.arg("-c").arg(command).stdin(Stdio::piped());
     if let Some(d) = levels {
-        // the command of the keys is for sh: $PPID is less
-        cmd.env("LIRE_LEVEL_DIR", d.path()).env("SHELL", "/bin/sh");
+        cmd.env("LIRE_LEVEL_DIR", d.path());
     }
     if let Some(keys) = lesskey {
         let user = std::env::var("LESSKEY_CONTENT").unwrap_or_default();
@@ -126,8 +129,13 @@ pub fn page(
         other => other?,
     }
     drop(stdin);
-    child.wait()?;
-    Ok(levels.and_then(LevelDir::take))
+    let status = child.wait()?;
+    // a level asked for by a key, which ends less by SIGTERM: a count
+    // left by a key whose less went on is not taken
+    let ended =
+        status.signal() == Some(libc::SIGTERM) || status.code() == Some(128 + libc::SIGTERM);
+    let asked = levels.and_then(LevelDir::take);
+    Ok(asked.filter(|_| ended))
 }
 
 /// The version of less, and whether it takes --align-shift and

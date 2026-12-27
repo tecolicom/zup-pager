@@ -54,6 +54,7 @@ if [ -f "$T/level.$n" ]; then
     [ -n "$LIRE_LEVEL_DIR" ] || exit 7
     b=$(cat "$T/bottom.$n" 2>/dev/null || echo 39)
     echo "    $b" > "$LIRE_LEVEL_DIR/$(cat "$T/level.$n")"
+    [ -f "$T/nokill.$n" ] && exit 0
     kill -TERM $$
 fi
 exit 0
@@ -399,4 +400,96 @@ fn no_level_keys_lateral() {
         "{}",
         read(&dir, "keys.1")
     );
+}
+
+#[test]
+fn level_only_when_less_is_ended() {
+    // the count of a key is left, but less ends by q: no drawing again
+    let dir = temp("nokill");
+    let less = fake_less(&dir);
+    fs::write(dir.join("level.1"), "1").unwrap();
+    fs::write(dir.join("nokill.1"), "").unwrap();
+    let out = run(&["--pager", &less, &data("test.md")], None, &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(read(&dir, "count").trim(), "1");
+}
+
+#[test]
+fn level_keys_for_sh() {
+    // the command of a key is run by sh, whatever SHELL is, and SHELL
+    // is not changed for less
+    let dir = temp("sh");
+    let less = fake_less(&dir);
+    let out = run(
+        &["--pager", &less, &data("test.md")],
+        None,
+        &[("SHELL", "/bin/zsh")],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    let keys = read(&dir, "keys.1");
+    assert!(keys.contains("|\\^exec /bin/sh -c '"), "{keys}");
+    // a count is given a name only when it is all written
+    assert!(keys.contains("mv "), "{keys}");
+}
+
+/// lire with the real less in a pseudo terminal: the keys typed, and
+/// the screen and the status
+#[cfg(target_os = "macos")]
+fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
+    if !Path::new("/usr/bin/script").exists()
+        || Command::new("less").arg("--version").output().is_err()
+    {
+        return None;
+    }
+    let dir = temp(&format!("pty{}", keys.len()));
+    let feed = keys
+        .iter()
+        .map(|k| format!("sleep 1; printf '{k}'"))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let script = format!(
+        "({feed}; sleep 2) | script -q /dev/null sh -c '{} {}; echo $? > {}/status' > {}/screen 2>&1",
+        env!("CARGO_BIN_EXE_lire"),
+        file,
+        dir.display(),
+        dir.display()
+    );
+    let mut cmd = Command::new("sh");
+    for (k, _) in std::env::vars() {
+        if ["LIRE", "NUP", "LESS", "ANSICOLOR"]
+            .iter()
+            .any(|p| k.starts_with(p))
+        {
+            cmd.env_remove(&k);
+        }
+    }
+    cmd.env("GETOPTEX_NO_USER_SETTINGS", "1")
+        .env("HOME", std::env::temp_dir())
+        .env("COLUMNS", "170")
+        .env("LINES", "40")
+        .args(["-c", &script])
+        .status()
+        .ok()?;
+    let status = read(&dir, "status").trim().parse().ok();
+    Some((uncolor(&read(&dir, "screen")), status))
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn level_keys_with_real_less() {
+    let f = data("test.md");
+    // a page down, ESC 1, and q: the same page at level 1
+    let Some((screen, status)) = real_less(&f, &[" ", "\\0331", "q"]) else {
+        return;
+    };
+    assert_eq!(status, Some(0), "{screen}");
+    assert!(screen.contains("Escaped: *not"), "level 2 first");
+    assert!(
+        screen.contains("Escaped: \\**not"),
+        "then level 1: {screen}"
+    );
+    // q alone: once
+    let (screen, status) = real_less(&f, &["q"]).unwrap();
+    assert_eq!(status, Some(0));
+    assert!(!screen.contains("Escaped: \\**not"));
 }
