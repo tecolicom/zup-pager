@@ -256,6 +256,23 @@ fn column_opts(argv: Vec<String>) -> (Vec<String>, Vec<String>) {
     (rest, column)
 }
 
+/// The arguments divided at the command of `-e`: the options of lire
+/// up to `-e` (or all the arguments), and the command with its
+/// arguments, which are given to it as they are
+pub fn split_exec(mut argv: Vec<String>) -> (Vec<String>, Vec<String>) {
+    for (i, a) in argv.iter().enumerate() {
+        match a.as_str() {
+            "--" => break,
+            "-e" | "--exec" => {
+                let command = argv.split_off(i + 1);
+                return (argv, command);
+            }
+            _ => {}
+        }
+    }
+    (argv, vec![])
+}
+
 /// Read the arguments of nup: the options can follow the files
 pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
     let (argv, column_args) = column_opts(argv);

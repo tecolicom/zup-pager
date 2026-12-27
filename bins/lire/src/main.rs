@@ -16,6 +16,7 @@ use ansi_color::Config;
 use ansi_markdown::Level;
 use args::{Action, LireOpts, Style, parse_lire};
 use std::io::{self, IsTerminal, Write};
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -92,12 +93,20 @@ fn run() -> Result<u8, CliError> {
             .skip(1)
             .map(|a| a.to_string_lossy().into_owned()),
     );
+    // the command of -e and its arguments are not read, nor expanded
+    let (args, command) = args::split_exec(args);
     let args = Rc::load("lire", env).expand(args)?;
-    let o = match parse_lire(args.clone())? {
+    let mut o = match parse_lire(args.clone())? {
         Action::Help => return print(USAGE),
         Action::Version => return print(concat!("Version: ", env!("CARGO_PKG_VERSION"), "\n")),
         Action::Run(o) => o,
     };
+    if o.exec {
+        if !o.files.is_empty() {
+            return Err(CliError::new("-e: the command comes after -e", 2));
+        }
+        o.files = command;
+    }
     let why = match o.files.first() {
         None => "no argument: the standard input".to_string(),
         Some(c) if o.exec => format!("-e: the command {c}"),
@@ -155,6 +164,8 @@ fn run() -> Result<u8, CliError> {
     let any_markdown = names.iter().any(|n| markdown::is_markdown(n, o.markdown));
     let bg = env("TERM_BGCOLOR");
     let mut config = Config::from_env(env);
+    // the options of Markdown are checked before anything is read or run
+    markdown::settings(&o, 80, o.style, ansi_markdown::Mode::Light, config.clone())?;
     if o.style != Style::Nup {
         return show(&o, &names, size.0, config, bg.as_deref());
     }
@@ -269,13 +280,15 @@ fn inputs(o: &LireOpts) -> Result<(Vec<Input>, u8), CliError> {
     let (cmd, args) = o.files.split_first().expect("a command");
     let out = std::process::Command::new(cmd)
         .args(args)
+        .stdin(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::inherit())
         .output()
         .map_err(|e| CliError::new(format!("{cmd}: {e}"), 1))?;
-    let status = match out.status.code() {
-        Some(c) => c.clamp(0, 255) as u8,
-        // by a signal
-        None => 1,
+    let status = match (out.status.code(), out.status.signal()) {
+        (Some(c), _) => c.clamp(0, 255) as u8,
+        // by a signal, as a shell tells it
+        (None, Some(sig)) => (128 + sig).clamp(0, 255) as u8,
+        (None, None) => 1,
     };
     let input = Input {
         name: cmd.clone(),

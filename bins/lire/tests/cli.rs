@@ -452,3 +452,98 @@ fn exec_markdown() {
     assert!(strip(&lire(&["-e", "cat", md], (170, 40))).contains("**bold**"));
     assert!(!strip(&lire(&["--markdown", "-e", "cat", md], (170, 40))).contains("**bold**"));
 }
+
+#[test]
+fn exec_arguments_as_they_are() {
+    // the arguments of the command are not the options of lire, nor
+    // expanded by its rc file
+    let out = lire_with(
+        &["-s", "cat", "-e", "echo", "abc", "--ac", "xyz", "--"],
+        (80, 24),
+        &[],
+        None,
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "abc --ac xyz --\n");
+    let out = lire_with(
+        &["-s", "cat", "-e", "echo", "--ac", "--invalid"],
+        (80, 24),
+        &[],
+        None,
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "--ac --invalid\n");
+    let home = std::env::temp_dir().join(format!("lire-exec-rc-{}", std::process::id()));
+    std::fs::create_dir_all(home.join(".config/lire")).unwrap();
+    std::fs::write(home.join(".config/lire/lirerc"), "option --xx --yy\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_lire"))
+        .args(["-s", "cat", "-e", "echo", "--xx"])
+        .env("HOME", &home)
+        .env_remove("GETOPTEX_NO_USER_SETTINGS")
+        .env_remove("LIRE_OPTS")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "--xx\n");
+}
+
+#[test]
+fn exec_reads_the_input() {
+    let out = lire_with(&["-s", "cat", "-e", "cat"], (80, 24), &[], Some(b"foo\n"));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "foo\n");
+}
+
+#[test]
+fn exec_is_one_document() {
+    // the arguments of the command are not files side by side
+    let dry = |args: &[&str]| {
+        let out = lire_with(args, (170, 40), &[], None);
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    assert_eq!(
+        dry(&["-n", "-e", "echo", "a", "b"]),
+        dry(&["-n", "-e", "echo"]).replace("echo", "echo a b")
+    );
+    assert!(!dry(&["-n", "-e", "echo", "a", "b"]).contains("NW="));
+}
+
+#[test]
+fn exec_after_the_options_are_checked() {
+    for bad in ["--hm=bogus", "--ts=bogus", "--show=nothing=0", "--keep=x=y"] {
+        let out = lire_with(
+            &[
+                "--no-pager",
+                bad,
+                "--markdown",
+                "-e",
+                "sh",
+                "-c",
+                "echo WAS_RUN >&2",
+            ],
+            (80, 24),
+            &[],
+            None,
+        );
+        assert_eq!(out.status.code(), Some(2), "{bad}");
+        assert!(
+            !String::from_utf8_lossy(&out.stderr).contains("WAS_RUN"),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn exec_killed_by_a_signal() {
+    let out = lire_with(
+        &["--no-pager", "-e", "sh", "-c", "kill -TERM $$"],
+        (80, 24),
+        &[],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(143));
+}

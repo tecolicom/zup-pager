@@ -67,7 +67,8 @@ pub fn plan(
 ) -> Result<Plan, CliError> {
     let mut debug = vec![];
     let mut pass = o.pass.clone();
-    let side_by_side = o.parallel || o.files.len() > 1;
+    // the output of the command of -e is one document
+    let side_by_side = o.parallel || (o.files.len() > 1 && !o.exec);
     let paginate = o.paginate && !side_by_side;
     if side_by_side && o.page_number {
         pass.extend(["--label".into(), "NW= %n @1".into()]);
