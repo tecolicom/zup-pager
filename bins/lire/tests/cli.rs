@@ -92,7 +92,7 @@ fn default_layout() {
 
 #[test]
 fn columns_by_width() {
-    assert_eq!(panes(&lire(&["en.txt"], (80, 40))), 1);
+    assert_eq!(panes(&lire(&["--no-auto-paginate", "en.txt"], (80, 40))), 1);
     assert_eq!(panes(&lire(&["en.txt"], (170, 40))), 2);
     assert_eq!(panes(&lire(&["-C3", "en.txt"], (170, 40))), 3);
     assert_eq!(panes(&lire(&["-4", "en.txt"], (170, 40))), 4);
@@ -111,6 +111,21 @@ fn auto_paginate() {
     assert!(out.starts_with("# DESCRIPTION"));
     // not with two panes
     assert_eq!(panes(&lire(&["-A", "en.txt"], (170, 40))), 2);
+}
+
+#[test]
+fn auto_paginate_by_default() {
+    // one column: no pages, as -A
+    let out = strip(&lire(&["en.txt"], (80, 40)));
+    assert!(
+        !out.contains(['┏', '━', '┃', '\x0c']),
+        "{}",
+        out.lines().next().unwrap()
+    );
+    assert!(out.starts_with("# DESCRIPTION"));
+    assert_eq!(panes(&lire(&["en.txt"], (170, 40))), 2);
+    // and pages again without it
+    assert!(strip(&lire(&["--no-auto-paginate", "en.txt"], (80, 40))).starts_with('┏'));
 }
 
 #[test]
@@ -145,22 +160,35 @@ fn lire_opts_and_rc() {
         a.extend(args);
         strip(&String::from_utf8(lire_with(&a, (80, 40), env, None).stdout).unwrap())
     };
-    assert!(!run(&["en.txt"], &[("LIRE_OPTS", "-A")]).contains('┏'));
-    assert!(run(&["--no-auto-paginate", "en.txt"], &[("LIRE_OPTS", "-A")]).starts_with('┏'));
+    // -A is the default: the options and the rc can turn it off
+    let paged = |out: String| out.starts_with('┏');
+    assert!(!paged(run(&["en.txt"], &[])));
+    assert!(paged(run(
+        &["en.txt"],
+        &[("LIRE_OPTS", "--no-auto-paginate")]
+    )));
+    assert!(!paged(run(
+        &["-A", "en.txt"],
+        &[("LIRE_OPTS", "--no-auto-paginate")]
+    )));
     let dir = std::env::temp_dir().join(format!("lire-rc-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("lire")).unwrap();
-    std::fs::write(dir.join("lire/lirerc"), "option default -A\n").unwrap();
+    std::fs::write(
+        dir.join("lire/lirerc"),
+        "option default --no-auto-paginate\n",
+    )
+    .unwrap();
     let xdg = dir.to_str().unwrap();
-    assert!(
-        !run(
-            &["en.txt"],
-            &[("XDG_CONFIG_HOME", xdg), ("GETOPTEX_NO_USER_SETTINGS", "")]
-        )
-        .contains('┏')
-    );
-    assert!(run(&["en.txt"], &[("XDG_CONFIG_HOME", xdg)]).starts_with('┏'));
+    assert!(paged(run(
+        &["en.txt"],
+        &[("XDG_CONFIG_HOME", xdg), ("GETOPTEX_NO_USER_SETTINGS", "")]
+    )));
+    assert!(!paged(run(&["en.txt"], &[("XDG_CONFIG_HOME", xdg)])));
     // the names of nup are not read
-    assert!(run(&["en.txt"], &[("NUP_OPTS", "-A")]).starts_with('┏'));
+    assert!(!paged(run(
+        &["en.txt"],
+        &[("NUP_OPTS", "--no-auto-paginate")]
+    )));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

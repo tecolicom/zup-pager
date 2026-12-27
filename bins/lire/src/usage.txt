@@ -13,7 +13,7 @@ as mdee does (the files named .md, .markdown, .mkd and .mdown).
      -V  --parallel         parallel view mode
      -D  --document         document mode (default: on)
      -F  --no-paginate      disable page mode
-     -A  --auto-paginate    auto disable page mode for single column
+     -A  --auto-paginate    no pages in a single column (default: on)
      -L  --lateral          pages or files in one row, scrolled sideways
      -H  --filename         show filename headers (default: on)
      -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)

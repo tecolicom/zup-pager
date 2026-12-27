@@ -201,7 +201,7 @@ impl Default for LireOpts {
             output: None,
             parallel: false,
             paginate: true,
-            auto_paginate: false,
+            auto_paginate: true,
             lateral: false,
             grid: None,
             pane: None,

@@ -16,8 +16,9 @@ input=${ANSI_CONFORMANCE_DIR:-$here/../conformance}/data/column-input
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cargo build --release --quiet -p lire -p ac2 || exit
-# lire reads LIRE_OPTS, not NUP_OPTS
-export LIRE_OPTS="${NUP_OPTS:-}"
+# lire reads LIRE_OPTS, not NUP_OPTS; -A, which is the default of lire
+# but not of nup, is turned off first, so that NUP_OPTS gives it
+export LIRE_OPTS="--no-auto-paginate${NUP_OPTS:+ $NUP_OPTS}"
 quiet=
 if [ "${1:-}" = -q ]; then quiet=1; shift; fi
 
