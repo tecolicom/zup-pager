@@ -9,6 +9,7 @@ use std::io::Read;
 
 /// A text to lay out: the name of its file, the text, and whether the
 /// highlighter of the options may color it
+#[derive(Clone, Debug)]
 pub struct Input {
     pub name: String,
     pub text: String,

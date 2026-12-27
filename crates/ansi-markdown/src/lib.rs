@@ -16,6 +16,6 @@ mod table;
 
 pub use colormap::{Colormap, HIDE, LABELS, Mode};
 pub use parse::{Block, BlockKind, Document, ParseOptions, Span};
-pub use render::{Highlight, NoHighlight, render};
+pub use render::{Highlight, NoHighlight, render, render_lines};
 pub use role::Role;
 pub use settings::{Keep, KeepTable, Level, Omit, RefillMode, Settings, SettingsError, TableStyle};

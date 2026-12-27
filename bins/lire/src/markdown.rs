@@ -2,11 +2,12 @@
 //! ansi-markdown as mdee does.
 
 use crate::args::{LireOpts, Style};
+use crate::position;
 use ansi_cli::CliError;
 use ansi_cli::highlight::{Highlighter, Skylighting, highlighter};
 use ansi_markdown::{
     Document, Highlight, KeepTable, Level, Mode, NoHighlight, ParseOptions, RefillMode, Settings,
-    TableStyle, render,
+    TableStyle, render, render_lines,
 };
 
 /// The names of the files of Markdown, without the case
@@ -232,10 +233,36 @@ pub fn sky(want: bool, rgb24: bool, term_bgcolor: Option<&str>) -> Result<Option
 }
 
 /// The text of a file of Markdown, formatted in the stage
-pub fn format(text: &str, s: &Settings, level: Level, sky: Option<&Sky>) -> String {
+///
+/// With the number of the file, every line which is not blank has the
+/// mark of its source line at the end (see `position`).
+pub fn format(
+    text: &str,
+    s: &Settings,
+    level: Level,
+    sky: Option<&Sky>,
+    file: Option<usize>,
+) -> String {
     let doc = Document::parse(text, &ParseOptions::default());
-    match sky {
-        Some(h) => render(&doc, s, level, h),
-        None => render(&doc, s, level, &NoHighlight),
+    let hl: &dyn Highlight = match sky {
+        Some(h) => h,
+        None => &NoHighlight,
+    };
+    let Some(file) = file else {
+        return render(&doc, s, level, hl);
+    };
+    let mut out = String::with_capacity(text.len() * 2);
+    for (i, (line, src)) in render_lines(&doc, s, level, hl).into_iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        match src {
+            Some(src) => out.push_str(&position::mark(&line, (file, src))),
+            None => out.push_str(&line),
+        }
     }
+    if doc.text().ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }

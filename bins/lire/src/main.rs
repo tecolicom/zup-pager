@@ -5,6 +5,7 @@ mod args;
 mod geometry;
 mod markdown;
 mod pager;
+mod position;
 
 use ansi_cli::CliError;
 use ansi_cli::column_opts::{Action as ColumnAction, parse_column_opts};
@@ -177,9 +178,10 @@ fn run() -> Result<u8, CliError> {
     if (plan.pager.is_some() || o.output.is_some()) && env("ANSICOLOR_NO_RESET_EL").is_none() {
         config.no_reset_el = true;
     }
-    let (mut inputs, status) = inputs(&o)?;
-    if any_markdown {
-        // the width inside a pane, in which the text is folded
+    let (inputs, status) = inputs(&o)?;
+    // Markdown: the settings of the width inside a pane, in which the
+    // text is folded
+    let md = if any_markdown {
         let mut cs = opts.settings(names.len(), &config)?;
         if cs.parallel && cs.panes.is_none() {
             cs.panes = Some(names.len());
@@ -188,21 +190,72 @@ fn run() -> Result<u8, CliError> {
         let mode = markdown::mode(&o, bg.as_deref());
         let s = markdown::settings(&o, g.span, Style::Nup, mode, config.clone())?;
         let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg.as_deref())?;
-        for input in &mut inputs {
-            if markdown::is_markdown(&input.name, o.markdown) {
-                input.text = markdown::format(&input.text, &s, level(&o), sky.as_ref());
-                input.highlight = false;
+        Some((s, sky))
+    } else {
+        None
+    };
+    // the keys of the levels, for less: the lines are marked with their
+    // source, to show the same place at another level
+    let levels = match (&plan.pager, any_markdown && plan.less) {
+        (Some(_), true) => {
+            Some(pager::LevelDir::new().map_err(|e| CliError::new(format!("lire: {e}"), 1))?)
+        }
+        _ => None,
+    };
+    let lesskey = match (&levels, &plan.lesskey) {
+        (None, k) => k.clone(),
+        (Some(_), None) => Some(geometry::LEVEL_KEYS.to_string()),
+        (Some(_), Some(k)) => Some(format!("{k};{}", geometry::LEVEL_KEYS)),
+    };
+    // the lines of the screen of less
+    let screen = size.1.saturating_sub(1).max(1);
+    let mut level = level(&o);
+    let mut back: Option<position::Source> = None;
+    loop {
+        let mut drawn = inputs.clone();
+        if let Some((s, sky)) = &md {
+            for (i, input) in drawn.iter_mut().enumerate() {
+                if markdown::is_markdown(&input.name, o.markdown) {
+                    let file = levels.is_some().then_some(i);
+                    input.text = markdown::format(&input.text, s, level, sky.as_ref(), file);
+                    input.highlight = false;
+                }
             }
         }
-    }
-    let text = column_text(&opts, inputs, &config, bg.as_deref())?;
-    if let Some(file) = &o.output {
-        std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
-    } else if let Some(p) = &plan.pager {
-        pager::page(p, &text, plan.lesskey.as_deref())
+        let text = column_text(&opts, drawn, &config, bg.as_deref())?;
+        if let Some(file) = &o.output {
+            std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
+            break;
+        }
+        let Some(p) = &plan.pager else {
+            print(&text)?;
+            break;
+        };
+        let (text, sources) = if levels.is_some() {
+            position::strip(&text)
+        } else {
+            (text, position::Sources::default())
+        };
+        // the place where it was, at the top of its page when the text
+        // is in pages of a screen
+        let command = match back.take() {
+            Some(src) => {
+                let page = (sources.len() % screen == 0).then_some(screen);
+                with_line(p, sources.line_for(src, page) + 1)
+            }
+            None => p.clone(),
+        };
+        let asked = pager::page(&command, &text, lesskey.as_deref(), levels.as_ref())
             .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
-    } else {
-        print(&text)?;
+        let Some((new, bottom)) = asked else {
+            break;
+        };
+        back = sources.at_screen(bottom.saturating_sub(screen), screen);
+        level = match new {
+            0 => Level::Source,
+            1 => Level::Color,
+            _ => Level::Format,
+        };
     }
     Ok(status)
 }
@@ -232,6 +285,22 @@ fn inputs(o: &LireOpts) -> Result<(Vec<Input>, u8), CliError> {
     Ok((vec![input], status))
 }
 
+/// The pager going to the line (from 1): in place of +Gg, after G (so
+/// that all the text is read), or at the end
+fn with_line(pager: &str, line: usize) -> String {
+    let words: Vec<&str> = pager.split(' ').collect();
+    if words.contains(&"+Gg") {
+        let to = format!("+G{line}g");
+        words
+            .iter()
+            .map(|w| if *w == "+Gg" { to.as_str() } else { w })
+            .collect::<Vec<_>>()
+            .join(" ")
+    } else {
+        format!("{pager} +{line}g")
+    }
+}
+
 /// The stage of formatting of Markdown
 fn level(o: &LireOpts) -> Level {
     o.level.unwrap_or(Level::Format)
@@ -255,7 +324,7 @@ fn show(
         let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg)?;
         for input in &inputs {
             if markdown::is_markdown(&input.name, o.markdown) {
-                text += &markdown::format(&input.text, &s, level(o), sky.as_ref());
+                text += &markdown::format(&input.text, &s, level(o), sky.as_ref(), None);
             } else {
                 text += &input.text;
             }
@@ -273,9 +342,20 @@ fn show(
             .clone()
             .or_else(|| env("LIRE_PAGER").filter(|p| !p.is_empty()))
             .unwrap_or_else(|| "less".into());
-        pager::page(&p, &text, None).map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
+        pager::page(&p, &text, None, None).map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
     } else {
         print(&text)?;
     }
     Ok(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_line;
+
+    #[test]
+    fn pager_with_line() {
+        assert_eq!(with_line("less -F +Gg -R", 40), "less -F +G40g -R");
+        assert_eq!(with_line("less", 1), "less +1g");
+    }
 }

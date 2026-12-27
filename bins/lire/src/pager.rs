@@ -1,6 +1,9 @@
 //! The pager.
 
+use std::ffi::OsString;
 use std::io::{self, Write};
+use std::os::unix::ffi::OsStringExt;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// The variables for less, given to the pager when they are not set
@@ -38,11 +41,65 @@ impl Drop for IgnoreInterrupt {
     }
 }
 
+/// A directory of this process, in which the keys of the levels of
+/// less leave what they tell, and which is removed at the end
+pub struct LevelDir(PathBuf);
+
+impl LevelDir {
+    pub fn new() -> io::Result<LevelDir> {
+        let template = std::env::temp_dir().join("lire.XXXXXX");
+        let mut bytes = template.into_os_string().into_vec();
+        bytes.push(0);
+        // SAFETY: the template ends with a NUL, and mkdtemp writes only
+        // the X's in it
+        let p = unsafe { libc::mkdtemp(bytes.as_mut_ptr().cast()) };
+        if p.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        bytes.pop();
+        Ok(LevelDir(PathBuf::from(OsString::from_vec(bytes))))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    /// The level asked for by a key, and the lines to the bottom of the
+    /// screen; the file of the key is taken away
+    fn take(&self) -> Option<(u8, usize)> {
+        for level in 0..=2u8 {
+            let file = self.0.join(level.to_string());
+            if let Ok(text) = std::fs::read_to_string(&file) {
+                let _ = std::fs::remove_file(&file);
+                return Some((level, text.trim().parse().unwrap_or(0)));
+            }
+        }
+        None
+    }
+}
+
+impl Drop for LevelDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Give the text to the pager, run by `sh -c`, and wait for it
-/// with the keys for less after those of the user in LESSKEY_CONTENT
-pub fn page(command: &str, text: &str, lesskey: Option<&str>) -> io::Result<()> {
+/// with the keys for less after those of the user in LESSKEY_CONTENT.
+/// With the directory of the levels, the level asked for by a key, and
+/// the lines to the bottom of the screen then, are given back.
+pub fn page(
+    command: &str,
+    text: &str,
+    lesskey: Option<&str>,
+    levels: Option<&LevelDir>,
+) -> io::Result<Option<(u8, usize)>> {
     let mut cmd = Command::new("sh");
     cmd.arg("-c").arg(command).stdin(Stdio::piped());
+    if let Some(d) = levels {
+        // the command of the keys is for sh: $PPID is less
+        cmd.env("LIRE_LEVEL_DIR", d.path()).env("SHELL", "/bin/sh");
+    }
     if let Some(keys) = lesskey {
         let user = std::env::var("LESSKEY_CONTENT").unwrap_or_default();
         cmd.env(
@@ -70,7 +127,7 @@ pub fn page(command: &str, text: &str, lesskey: Option<&str>) -> io::Result<()> 
     }
     drop(stdin);
     child.wait()?;
-    Ok(())
+    Ok(levels.and_then(LevelDir::take))
 }
 
 /// The version of less, and whether it takes --align-shift and

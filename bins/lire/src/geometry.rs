@@ -18,6 +18,17 @@ const PAGE_KEYS: &str = concat!(
     "J goto-end;K goto-line",
 );
 
+/// The keys of less for the levels of Markdown: ESC and 0, 1 or 2,
+/// which less does not have.  "|^" gives the lines from the start to
+/// the bottom of the screen to wc, whose count is left in the file of
+/// the level, and less is ended: the keys after a "|" in a noaction are
+/// not read, and ";" would end the line of LESSKEY_CONTENT.
+pub const LEVEL_KEYS: &str = concat!(
+    r#"\e0 noaction |\^wc -l >"$LIRE_LEVEL_DIR/0" && kill -TERM $PPID\r;"#,
+    r#"\e1 noaction |\^wc -l >"$LIRE_LEVEL_DIR/1" && kill -TERM $PPID\r;"#,
+    r#"\e2 noaction |\^wc -l >"$LIRE_LEVEL_DIR/2" && kill -TERM $PPID\r"#,
+);
+
 /// What is decided
 #[derive(Clone, Debug)]
 pub struct Plan {
@@ -27,6 +38,8 @@ pub struct Plan {
     pub pager: Option<String>,
     /// The keys of less, for LESSKEY_CONTENT
     pub lesskey: Option<String>,
+    /// Whether the pager is less
+    pub less: bool,
     /// The lines of `-d`
     pub debug: Vec<String>,
 }
@@ -261,6 +274,7 @@ pub fn plan(
         u8::from(align_record)
     ));
     Ok(Plan {
+        less: less.is_some() && pager.is_some(),
         lesskey,
         ac_args,
         pager,

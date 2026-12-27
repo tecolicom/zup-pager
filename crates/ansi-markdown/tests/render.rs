@@ -157,3 +157,39 @@ fn show_hides_color() {
     s.show.insert("header".into(), false);
     assert_eq!(draw("# T\n", &s, Level::Format), "# T\n");
 }
+
+#[test]
+fn render_lines_tell_the_source() {
+    // the lines drawn, each with the line of the source it comes from
+    let text = "# Title\n\nsome text\nmore text\n\n- an item\n\n|a|b|\n|-|-|\n|1|2|\n";
+    let doc = Document::parse(text, &ParseOptions::default());
+    let mut s = Settings::mdee_default(Mode::Light);
+    s.fold_width = 6;
+    for level in [Level::Source, Level::Color, Level::Format] {
+        let lines = ansi_markdown::render_lines(&doc, &s, level, &NoHighlight);
+        let joined: Vec<&str> = lines.iter().map(|l| l.0.as_str()).collect();
+        assert_eq!(
+            joined.join("\n") + "\n",
+            render(&doc, &s, level, &NoHighlight),
+            "{level:?}"
+        );
+        let from = |t: &str| {
+            lines
+                .iter()
+                .find(|l| strip_sequences(&l.0).contains(t))
+                .unwrap_or_else(|| panic!("{t} in {level:?}: {lines:?}"))
+                .1
+        };
+        assert_eq!(from("Title"), Some(0), "{level:?}");
+        assert_eq!(from("some"), Some(2), "{level:?}");
+        assert_eq!(from("item"), Some(5), "{level:?}");
+    }
+    // the folded lines of a paragraph are of it
+    let lines = ansi_markdown::render_lines(&doc, &s, Level::Format, &NoHighlight);
+    assert!(
+        lines
+            .iter()
+            .any(|l| strip_sequences(&l.0).trim() == "more" && l.1 == Some(2)),
+        "{lines:?}"
+    );
+}

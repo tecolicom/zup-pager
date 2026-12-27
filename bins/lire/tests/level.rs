@@ -1,0 +1,253 @@
+//! The stage of formatting changed by the keys of less: a fake less
+//! which does what the keys do.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+fn data(name: &str) -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../conformance/data/mdee-input")
+        .join(name)
+        .to_str()
+        .unwrap()
+        .to_string()
+}
+
+/// A directory of its own for a test
+fn temp(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("lire-level-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// A fake less in the directory: it answers --version, keeps what it is
+/// given in out.N, args.N and keys.N, and, when level.N says a level,
+/// does what the key of the level does: it writes the lines to the
+/// bottom of the screen (bottom.N, or 39) in $LIRE_LEVEL_DIR/LEVEL, and
+/// ends by SIGTERM
+const FAKE_LESS: &str = r#"#!/bin/sh
+for a; do case $a in --version) echo "less 716"; exit 0;; esac; done
+T=$(dirname "$0")
+n=$(cat "$T/count" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$T/count"
+cat > "$T/out.$n"
+printf '%s\n' "$@" > "$T/args.$n"
+printf '%s' "$LESSKEY_CONTENT" > "$T/keys.$n"
+if [ -f "$T/level.$n" ]; then
+    [ -n "$LIRE_LEVEL_DIR" ] || exit 7
+    b=$(cat "$T/bottom.$n" 2>/dev/null || echo 39)
+    echo "    $b" > "$LIRE_LEVEL_DIR/$(cat "$T/level.$n")"
+    kill -TERM $$
+fi
+exit 0
+"#;
+
+fn fake_less(dir: &Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let less = dir.join("less");
+    fs::write(&less, FAKE_LESS).unwrap();
+    fs::set_permissions(&less, fs::Permissions::from_mode(0o755)).unwrap();
+    less.to_str().unwrap().to_string()
+}
+
+fn run(args: &[&str], stdin: Option<&str>, env: &[(&str, &str)]) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
+    for (k, _) in std::env::vars() {
+        if ["LIRE", "NUP", "LESS", "ANSICOLOR"]
+            .iter()
+            .any(|p| k.starts_with(p))
+            || k == "GETOPTEX_NO_USER_SETTINGS"
+            || k == "TERM_BGCOLOR"
+        {
+            cmd.env_remove(&k);
+        }
+    }
+    cmd.env("GETOPTEX_NO_USER_SETTINGS", "1")
+        .env("HOME", std::env::temp_dir())
+        .env("COLUMNS", "170")
+        .env("LINES", "40")
+        .envs(env.iter().copied())
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    let mut input = child.stdin.take().unwrap();
+    if let Some(s) = stdin {
+        input.write_all(s.as_bytes()).unwrap();
+    }
+    drop(input);
+    child.wait_with_output().unwrap()
+}
+
+fn read(dir: &Path, name: &str) -> String {
+    fs::read_to_string(dir.join(name)).unwrap_or_default()
+}
+
+fn uncolor(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(at) = rest.find('\x1b') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let end = if let Some(osc) = after.strip_prefix(']') {
+            1 + osc.find("\x1b\\").map_or(osc.len(), |i| i + 2)
+        } else {
+            after
+                .find(|c: char| c.is_ascii_alphabetic())
+                .map_or(after.len(), |i| i + 1)
+        };
+        rest = &after[end..];
+    }
+    out + rest
+}
+
+/// The line of +Ng or +GNg in the arguments of less
+fn goto(args: &str) -> Option<usize> {
+    args.lines().find_map(|a| {
+        let n = a.strip_prefix('+')?.strip_suffix('g')?;
+        n.strip_prefix('G').unwrap_or(n).parse().ok()
+    })
+}
+
+#[test]
+fn level_key_rerenders() {
+    let dir = temp("rerender");
+    let less = fake_less(&dir);
+    fs::write(dir.join("level.1"), "1").unwrap();
+    let f = data("test.md");
+    let out = run(&["--pager", &less, &f], None, &[]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(read(&dir, "count").trim(), "2");
+    // the first at level 2, the second at level 1
+    assert!(!uncolor(&read(&dir, "out.1")).contains("**bold**"));
+    assert!(uncolor(&read(&dir, "out.2")).contains("**bold**"));
+    // no mark of the source lines is left for less, and the marks do
+    // not change the layout: the same as without them, in a file
+    for n in ["out.1", "out.2"] {
+        assert!(!read(&dir, n).contains("\x1b]2675;"), "{n}");
+    }
+    for (n, level) in [("out.1", "2"), ("out.2", "1")] {
+        let file = dir.join(format!("file.{level}"));
+        let out = run(
+            &["--level", level, "-o", file.to_str().unwrap(), &f],
+            None,
+            &[],
+        );
+        assert_eq!(out.status.code(), Some(0));
+        assert!(read(&dir, n) == read(&dir, &format!("file.{level}")), "{n}");
+    }
+    // the second goes back to where the first was, not to the start
+    assert!(
+        goto(&read(&dir, "args.2")).is_some(),
+        "{}",
+        read(&dir, "args.2")
+    );
+    // Markdown from the standard input, kept for the second
+    let dir = temp("stdin");
+    let less = fake_less(&dir);
+    fs::write(dir.join("level.1"), "0").unwrap();
+    let text = fs::read_to_string(&f).unwrap();
+    let out = run(&["--pager", &less, "--markdown"], Some(&text), &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(uncolor(&read(&dir, "out.2")).contains("**bold**"));
+}
+
+#[test]
+fn level_position_round_trip() {
+    // the screen at the top of the second page: the lines to its bottom
+    // are 78 (pages of 39 lines); at level 1 the page shown has what
+    // the first lines of that page have
+    let dir = temp("position");
+    let less = fake_less(&dir);
+    fs::write(dir.join("level.1"), "1").unwrap();
+    fs::write(dir.join("bottom.1"), "78").unwrap();
+    let f = data("test.md");
+    let out = run(&["--pager", &less, &f], None, &[]);
+    assert_eq!(out.status.code(), Some(0));
+    let first: Vec<String> = uncolor(&read(&dir, "out.1"))
+        .lines()
+        .map(String::from)
+        .collect();
+    let second: Vec<String> = uncolor(&read(&dir, "out.2"))
+        .lines()
+        .map(String::from)
+        .collect();
+    let args = read(&dir, "args.2");
+    let n = goto(&args).unwrap_or_else(|| panic!("{args}"));
+    let arg = format!("+{n}g");
+    assert!(n > 1, "{arg}");
+    assert_eq!((n - 1) % 39, 0, "the top of a page: {arg}");
+    // a word of the first heading on the second page of level 2 is on
+    // the page of level 1, or on the page before it at most
+    let heading = first[39..78]
+        .iter()
+        .flat_map(|l| l.split('┃'))
+        .map(str::trim)
+        .find(|t| t.starts_with('#') || t.chars().next().is_some_and(char::is_alphabetic))
+        .unwrap()
+        .to_string();
+    let word = heading
+        .split_whitespace()
+        .find(|w| w.chars().all(char::is_alphanumeric) && w.len() > 2)
+        .unwrap_or(&heading)
+        .to_string();
+    let page = second[(n - 1).saturating_sub(39)..(n - 1 + 39).min(second.len())].join("\n");
+    assert!(page.contains(&word), "{word:?} not near line {n}");
+}
+
+#[test]
+fn level_keys_in_lesskey() {
+    let dir = temp("keys");
+    let less = fake_less(&dir);
+    let f = data("test.md");
+    let out = run(
+        &["--pager", &less, &f],
+        None,
+        &[("LESSKEY_CONTENT", "#command\nX quit")],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    let keys = read(&dir, "keys.1");
+    assert!(keys.starts_with("#command\nX quit"), "{keys}");
+    for n in 0..=2 {
+        assert!(keys.contains(&format!("\\e{n} noaction |")), "{n}: {keys}");
+    }
+    // the keys of the pages are there too
+    assert!(keys.contains("j forw-screen"), "{keys}");
+}
+
+#[test]
+fn no_level_keys_without_less() {
+    let f = data("test.md");
+    // another pager, a file, no pager: no keys and no marks
+    let out = run(&["--pager=cat", &f], None, &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("\x1b]2675;"));
+    let dir = temp("nokeys");
+    let file = dir.join("out.txt");
+    let out = run(&["-o", file.to_str().unwrap(), &f], None, &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!read(&dir, "out.txt").is_empty());
+    assert!(!read(&dir, "out.txt").contains("\x1b]2675;"));
+    let out = run(&["--no-pager", &f], None, &[]);
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("\x1b]2675;"));
+    // plain text only: less without the keys of the levels
+    let less = fake_less(&dir);
+    let txt = dir.join("a.txt");
+    fs::write(&txt, "a\nb\n").unwrap();
+    let out = run(&["--pager", &less, txt.to_str().unwrap()], None, &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(
+        !read(&dir, "keys.1").contains("noaction |"),
+        "{}",
+        read(&dir, "keys.1")
+    );
+    assert_eq!(read(&dir, "count").trim(), "1");
+}

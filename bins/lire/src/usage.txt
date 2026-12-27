@@ -45,7 +45,8 @@ as mdee does (the files named .md, .markdown, .mkd and .mdown).
 
 Markdown:
          --[no-]markdown    Markdown or not, whatever the names are
-         --level=#          0: the source, 1: colored, 2: formatted (default)
+         --level=#          0: the source, 1: colored, 2: formatted (default);
+                            ESC 0, ESC 1 and ESC 2 change it in less
      -s  --style=#          nup (default), pager, cat, filter or raw
      -f  --filter           same as --style=filter
      -p  --plain            same as --style=pager

@@ -37,6 +37,44 @@ pub fn render(
     if level == Level::Source {
         return doc.source().to_string();
     }
+    if level == Level::Color {
+        return inline(doc, settings, level, highlight, &[]).paint(0..doc.text().len());
+    }
+    let lines = render_lines(doc, settings, level, highlight);
+    let mut out = lines
+        .iter()
+        .map(|l| l.0.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if doc.text().ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+/// The lines of the document drawn at a level, each with the line of
+/// the source (from 0) it comes from: the line where its paragraph or
+/// its table starts, or none.  The lines joined with newlines, and a
+/// newline at the end when the text has one, are what `render` gives.
+pub fn render_lines(
+    doc: &Document,
+    settings: &Settings,
+    level: Level,
+    highlight: &dyn Highlight,
+) -> Vec<(String, Option<usize>)> {
+    let numbered = |text: &str| {
+        let text = text.strip_suffix('\n').unwrap_or(text);
+        text.split('\n')
+            .enumerate()
+            .map(|(i, l)| (l.to_string(), Some(i)))
+            .collect()
+    };
+    if level == Level::Source {
+        return numbered(doc.text());
+    }
+    if level == Level::Color {
+        return numbered(&render(doc, settings, level, highlight));
+    }
     let tables: Vec<_> = if level >= Level::Format && settings.table {
         doc.blocks()
             .iter()
@@ -46,7 +84,19 @@ pub fn render(
     } else {
         Vec::new()
     };
-    let inline = Inline {
+    format(&inline(doc, settings, level, highlight, &tables), &tables)
+}
+
+/// What paints the text: with the tables of level 2 (of which the cells
+/// are not painted as text)
+fn inline<'a>(
+    doc: &'a Document,
+    settings: &'a Settings,
+    level: Level,
+    highlight: &dyn Highlight,
+    tables: &[(&Block, table::Cells)],
+) -> Inline<'a> {
+    Inline {
         doc,
         settings,
         level,
@@ -59,11 +109,7 @@ pub fn render(
             .iter()
             .map(|(b, _)| doc.line_range(b.lines.start).start..doc.line_range(b.lines.end - 1).end)
             .collect(),
-    };
-    if level == Level::Color {
-        return inline.paint(0..doc.text().len());
     }
-    format(&inline, &tables)
 }
 
 /// What takes the place of some lines at level 2.
@@ -72,9 +118,13 @@ enum Region<'a> {
     Paragraph(&'a Block),
 }
 
+/// What marks a line: its mark by the source line, and the line it
+/// comes from
+type MarkLine<'a> = dyn FnMut(&mut Vec<keep::Mark>, Option<usize>, Option<usize>) + 'a;
+
 /// Level 2: the tables formatted, the paragraphs joined, and the lines
 /// folded.
-fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
+fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> Vec<(String, Option<usize>)> {
     let doc = inline.doc;
     let s = inline.settings;
     let mut regions: Vec<(std::ops::Range<usize>, Region)> = tables
@@ -94,8 +144,11 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
     let source_marks = keep::source_marks(doc, s);
     // the lines, whether each is folded, and its mark
     let mut lines: Vec<(String, bool)> = Vec::new();
+    let mut sources: Vec<Option<usize>> = Vec::new();
     let mut marks: Vec<keep::Mark> = Vec::new();
-    let mut mark = |marks: &mut Vec<keep::Mark>, src: Option<usize>| {
+    // the mark of a line by its source, and the line it comes from
+    let mut mark = |marks: &mut Vec<keep::Mark>, src: Option<usize>, from: Option<usize>| {
+        sources.push(from);
         marks.push(
             src.and_then(|i| source_marks.get(i).copied())
                 .unwrap_or_default(),
@@ -103,7 +156,7 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
     };
     let paint_lines = |lines: &mut Vec<(String, bool)>,
                        marks: &mut Vec<keep::Mark>,
-                       mark: &mut dyn FnMut(&mut Vec<keep::Mark>, Option<usize>),
+                       mark: &mut MarkLine,
                        from: usize,
                        to: usize| {
         if from >= to {
@@ -115,7 +168,7 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
                 line.to_string(),
                 foldable.get(from + k).copied().unwrap_or(false),
             ));
-            mark(marks, Some(from + k));
+            mark(marks, Some(from + k), Some(from + k));
         }
     };
     let mut at = 0;
@@ -127,15 +180,17 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
         match region {
             Region::Table(cells) => {
                 let t = table::format_table(inline, cells);
+                // the lines of a table come from its start, but have no
+                // mark of a source line
                 for l in t.lines() {
                     lines.push((l.to_string(), false));
-                    mark(&mut marks, None);
+                    mark(&mut marks, None, Some(range.start));
                 }
             }
             Region::Paragraph(block) => {
                 for (l, src) in refill::refill(inline, block, s.refill) {
                     lines.push((l, s.fold));
-                    mark(&mut marks, Some(src));
+                    mark(&mut marks, Some(src), Some(src));
                 }
             }
         }
@@ -150,18 +205,17 @@ fn format(inline: &Inline, tables: &[(&Block, table::Cells)]) -> String {
         }
     }
     let folder = s.fold.then(|| LineFolder::new(s));
-    let mut out = String::new();
-    for (i, (line, fold)) in lines.iter().enumerate() {
-        if i > 0 {
-            out.push('\n');
-        }
+    let mut out = Vec::with_capacity(lines.len());
+    for ((line, fold), src) in lines.iter().zip(sources) {
         match &folder {
-            Some(f) if *fold => out.push_str(&f.fold(line).join("\n")),
-            _ => out.push_str(line),
+            Some(f) if *fold => {
+                // a line may hold newlines, which the folder keeps
+                for l in f.fold(line).join("\n").split('\n') {
+                    out.push((l.to_string(), src));
+                }
+            }
+            _ => out.extend(line.split('\n').map(|l| (l.to_string(), src))),
         }
-    }
-    if doc.text().ends_with('\n') {
-        out.push('\n');
     }
     out
 }
