@@ -192,3 +192,411 @@ pub(crate) fn is_missing(url: &str, dir: Option<&Path>) -> bool {
     let decoded = percent_decode(&path.to_string_lossy());
     !(path.exists() || Path::new(&decoded).exists())
 }
+
+/// What joins the lines kept in one pane (intact=image)
+const GROUP_SEP: char = '\x1d';
+
+/// `\h` of Perl
+fn is_h(c: char) -> bool {
+    c == '\t'
+        || (c.is_whitespace() && !matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}'))
+}
+
+/// An image of a line which is an image and nothing else: its URL, and
+/// the size of an `<img>` (pixels of CSS) when it has one
+#[derive(Debug, PartialEq)]
+pub(crate) struct ImageRef {
+    pub url: String,
+    pub size: Option<(Option<f64>, Option<f64>)>,
+    /// an `<img>`, whose attributes of pandoc are not looked at
+    pub html: bool,
+}
+
+/// The image of a line which is an image alone (md.pm image_blocks): a
+/// Markdown image, alone or as a link, with the attributes of pandoc,
+/// or an HTML `<img>` with only `<p>`, `<div>`, `<a>` or `<center>`
+/// around it.
+pub(crate) fn image_line(line: &str) -> Option<ImageRef> {
+    let t = line.trim_matches(is_h);
+    markdown_image(t).or_else(|| html_image(t))
+}
+
+/// `\[?!\[(?:$LT)?\]\(<?(?<url>[^>)\s\n]+)>?\)(?:$ATTRIBUTES)?(?:\]\([^)\n]*\)(?:$ATTRIBUTES)?)?`
+fn markdown_image(t: &str) -> Option<ImageRef> {
+    let t = t.strip_prefix('[').unwrap_or(t);
+    let t = t.strip_prefix("![")?;
+    let t = skip_link_text(t)?;
+    let t = t.strip_prefix("](")?;
+    let t = t.strip_prefix('<').unwrap_or(t);
+    let end = t
+        .find(|c: char| c == '>' || c == ')' || c.is_whitespace())
+        .unwrap_or(t.len());
+    if end == 0 {
+        return None;
+    }
+    let url = &t[..end];
+    let t = &t[end..];
+    let t = t.strip_prefix('>').unwrap_or(t);
+    let mut t = t.strip_prefix(')')?;
+    t = skip_attributes(t).unwrap_or(t);
+    if let Some(r) = t.strip_prefix("](") {
+        let close = r.find(')')?;
+        t = &r[close + 1..];
+        t = skip_attributes(t).unwrap_or(t);
+    }
+    t.is_empty().then(|| ImageRef {
+        url: url.to_string(),
+        size: None,
+        html: false,
+    })
+}
+
+/// `(?:$LT)?\]`: the text of a link, up to its `]` (not taken): code
+/// spans, escapes, and characters but `` ` ``, `\` and `]`
+fn skip_link_text(t: &str) -> Option<&str> {
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b']' => return Some(&t[i..]),
+            b'\\' => {
+                // `\.`: any character but a newline
+                let c = t[i + 1..].chars().next()?;
+                i += 1 + c.len_utf8();
+            }
+            b'`' => i += 1 + t[i + 1..].find('`')? + 1,
+            _ => i += t[i..].chars().next()?.len_utf8(),
+        }
+    }
+    None
+}
+
+/// `$ATTRIBUTES` of md.pm: `{#id .class key="value"}`, `{-}`; what is
+/// after them, or none
+fn skip_attributes(t: &str) -> Option<&str> {
+    let mut r = t.strip_prefix('{')?.trim_start_matches(is_h);
+    let mut first = true;
+    loop {
+        if let Some(rest) = r.strip_prefix('}') {
+            return (!first).then_some(rest);
+        }
+        if !first {
+            let n = r.len() - r.trim_start_matches(is_h).len();
+            if n == 0 {
+                return None;
+            }
+            r = &r[n..];
+            if let Some(rest) = r.strip_prefix('}') {
+                return Some(rest);
+            }
+        }
+        r = skip_attribute(r)?;
+        first = false;
+    }
+}
+
+/// `-|[#.][^\s{}"'=]++|[\w:.-]++=(?:"[^"\n]*+"|'[^'\n]*+'|[^\s{}"']++)`
+fn skip_attribute(r: &str) -> Option<&str> {
+    let not_in = |c: char, set: &str| !c.is_whitespace() && !set.contains(c);
+    if let Some(rest) = r.strip_prefix('-')
+        && rest.starts_with(|c: char| is_h(c) || c == '}')
+    {
+        return Some(rest);
+    }
+    if let Some(rest) = r.strip_prefix(['#', '.']) {
+        let n = rest.find(|c| !not_in(c, "{}\"'=")).unwrap_or(rest.len());
+        return (n > 0).then(|| &rest[n..]);
+    }
+    let n = r
+        .find(|c: char| !(c.is_alphanumeric() || c == '_' || matches!(c, ':' | '.' | '-')))
+        .unwrap_or(r.len());
+    let rest = r[n..].strip_prefix('=').filter(|_| n > 0)?;
+    for q in ['"', '\''] {
+        if let Some(v) = rest.strip_prefix(q) {
+            let close = v.find(q)?;
+            return Some(&v[close + 1..]);
+        }
+    }
+    let m = rest.find(|c| !not_in(c, "{}\"'")).unwrap_or(rest.len());
+    (m > 0).then(|| &rest[m..])
+}
+
+/// `(?:<(?:p|div|a|center)\b[^>\n]*>\h*)*<img\b(?<attr>[^>\n]*)>(?:\h*</(?:p|div|a|center)>)*`
+fn html_image(t: &str) -> Option<ImageRef> {
+    let tag_of = |t: &str, open: &str| -> Option<usize> {
+        ["p", "div", "a", "center"].iter().find_map(|name| {
+            let r = t.strip_prefix(open)?.strip_prefix(name)?;
+            // \b
+            (!r.starts_with(|c: char| c.is_alphanumeric() || c == '_')).then(|| t.len() - r.len())
+        })
+    };
+    let mut t = t;
+    while let Some(n) = tag_of(t, "<") {
+        let close = t[n..].find('>')?;
+        t = t[n + close + 1..].trim_start_matches(is_h);
+    }
+    let r = t.strip_prefix("<img")?;
+    if r.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    let close = r.find('>')?;
+    let attr = &r[..close];
+    let mut t = &r[close + 1..];
+    loop {
+        let s = t.trim_start_matches(is_h);
+        match tag_of(s, "</") {
+            Some(n) if s[n..].starts_with('>') => t = &s[n + 1..],
+            _ => break,
+        }
+    }
+    if !t.is_empty() {
+        return None;
+    }
+    let url = html_attr(attr, "src", false)?;
+    let num = |name| {
+        html_attr(attr, name, true).and_then(|v| {
+            let v = v.strip_suffix("px").unwrap_or(&v).to_string();
+            v.parse::<f64>().ok()
+        })
+    };
+    let (w, h) = (num("width"), num("height"));
+    Some(ImageRef {
+        url,
+        size: (w.is_some() || h.is_some()).then_some((w, h)),
+        html: true,
+    })
+}
+
+/// The value of an attribute of a tag, without the case of its name.
+/// `number`: `(?<![-\w])NAME\h*=\h*(["']?)\h*(\d+(?:\.\d+)?)(?:px)?\h*\1(?=[\s/>]|\z)`,
+/// the number with its px; else `\bNAME\h*=\h*(?|"([^"]*)"|'([^']*)'|([^\s"'>]+))`.
+fn html_attr(attr: &str, name: &str, number: bool) -> Option<String> {
+    let lower = attr.to_ascii_lowercase();
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut from = 0;
+    while let Some(at) = lower[from..].find(name).map(|p| p + from) {
+        from = at + name.len();
+        let before = lower[..at].chars().next_back();
+        if before.is_some_and(|c| word(c) || (number && c == '-')) {
+            continue;
+        }
+        let r = attr[at + name.len()..].trim_start_matches(is_h);
+        let Some(r) = r.strip_prefix('=') else {
+            continue;
+        };
+        let r = r.trim_start_matches(is_h);
+        if !number {
+            for q in ['"', '\''] {
+                if let Some(v) = r.strip_prefix(q) {
+                    return v.find(q).map(|c| v[..c].to_string());
+                }
+            }
+            let n = r
+                .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '>'))
+                .unwrap_or(r.len());
+            return (n > 0).then(|| r[..n].to_string());
+        }
+        let (q, r) = match r.strip_prefix(['"', '\'']) {
+            Some(v) => (&r[..1], v),
+            None => ("", r),
+        };
+        let r = r.trim_start_matches(is_h);
+        let digits = r
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(r.len());
+        let value = &r[..digits];
+        let valid = !value.is_empty()
+            && !value.starts_with('.')
+            && !value.ends_with('.')
+            && value.matches('.').count() <= 1;
+        if !valid {
+            continue;
+        }
+        let r = &r[digits..];
+        let px = r.strip_prefix("px").or_else(|| r.strip_prefix("PX"));
+        let r = px.unwrap_or(r).trim_start_matches(is_h);
+        let Some(r) = r.strip_prefix(q) else {
+            continue;
+        };
+        if r.is_empty() || r.starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>') {
+            return Some(value.to_string());
+        }
+    }
+    None
+}
+
+/// The lines which may be images: out of the code blocks, the front
+/// matter and the comments
+pub(crate) fn candidates(doc: &crate::parse::Document) -> Vec<bool> {
+    use crate::parse::BlockKind;
+    let mut out = vec![true; doc.line_count()];
+    for b in doc.blocks() {
+        let excluded = match &b.kind {
+            BlockKind::CodeBlock { .. } | BlockKind::FrontMatter => true,
+            BlockKind::Html => doc.line(b.lines.start).trim_start().starts_with("<!--"),
+            _ => false,
+        };
+        if excluded {
+            for i in b.lines.clone() {
+                if let Some(f) = out.get_mut(i) {
+                    *f = false;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// md.pm heading_lines: the lines from the headings right above the
+/// line `at` to it (the headings, the empty lines, and a line of an HTML
+/// tag around the image), when the headings are kept with it
+fn heading_lines(doc: &crate::parse::Document, s: &crate::settings::Settings, at: usize) -> usize {
+    if s.keep.heading_with == 0 || !s.is_intact("image") {
+        return 0;
+    }
+    let is_heading = |l: &str| {
+        let lead = l.len() - l.trim_start_matches(' ').len();
+        let r = &l[lead..];
+        let n = r.len() - r.trim_start_matches('#').len();
+        lead <= 3 && (1..=6).contains(&n) && (r.len() == n || r[n..].starts_with(is_h))
+    };
+    let is_blank = |l: &str| l.chars().all(is_h);
+    let is_tag = |l: &str| {
+        let t = l.trim_matches(is_h);
+        t.starts_with('<') && t.ends_with('>') && !t[1..t.len() - 1].contains('>')
+    };
+    let mut i = at;
+    // a tag right above the image
+    if i > 0 && is_tag(doc.line(i - 1)) {
+        i -= 1;
+    }
+    let mut top = None;
+    loop {
+        let mut j = i;
+        while j > 0 && is_blank(doc.line(j - 1)) {
+            j -= 1;
+        }
+        if j > 0 && is_heading(doc.line(j - 1)) {
+            i = j - 1;
+            top = Some(i);
+        } else {
+            break;
+        }
+    }
+    top.map_or(0, |t| at - t)
+}
+
+/// The color of a label, as inline.rs gives it
+fn paint(s: &crate::settings::Settings, label: &str, text: &str) -> String {
+    if !s.is_shown(label) {
+        return text.to_string();
+    }
+    match s
+        .colormap
+        .get(label)
+        .filter(|spec| !spec.is_empty() && *spec != crate::colormap::HIDE)
+    {
+        Some(spec) => ansi_color::Painter::new(spec, &s.color)
+            .map(|p| p.paint(text))
+            .unwrap_or_else(|_| text.to_string()),
+        None => text.to_string(),
+    }
+}
+
+/// The line `at` of the document shown with the rows of its image
+/// below, when it is an image alone whose file is shown: the line, as
+/// it is in the color of `code_info`, and the rows, put in the middle;
+/// joined by GS into one when they are kept in one pane (intact=image).
+/// None when it is not shown.
+pub(crate) fn image_entry(
+    doc: &crate::parse::Document,
+    s: &crate::settings::Settings,
+    at: usize,
+) -> Option<Vec<String>> {
+    let im = &s.image;
+    let line = doc.line(at);
+    let found = image_line(line)?;
+    let dir = im.dir.clone().unwrap_or_else(|| PathBuf::from("."));
+    let path = local_path(&found.url, &dir)?;
+    let (term_cols, term_rows) = im.room.term;
+    // the fold width, or that of the terminal
+    let width = if s.fold { s.fold_width } else { 0 };
+    let full = if width > 0 { width } else { term_cols };
+    if full == 0 {
+        return None;
+    }
+    let intact = s.is_intact("image");
+    let mut above = heading_lines(doc, s, at);
+    // a long line of an image is folded in the pane, and takes more
+    // lines than the one in the margin
+    if width > 0 && intact {
+        let w = ansi_text::display_width(line, ansi_text::Ambiguous::Narrow, None);
+        above += w.saturating_sub(1) / width;
+    }
+    let max_cols = ((full as f64 * 0.9) as usize).max(1);
+    // md.pm image_rows: the rows of the pane, or of the terminal, but
+    // the lines above kept with it
+    let height = match im.pane_height {
+        Some(p) => p + 1,
+        None if above > 0 => term_rows,
+        None => 0,
+    };
+    let max_rows = if height == 0 {
+        0
+    } else {
+        let most = height as isize - ansi_image::MARGIN as isize;
+        let mut room = most - above as isize;
+        if room < 1 {
+            room = most;
+        }
+        if room < 1 {
+            usize::from(im.pane_height.is_some())
+        } else {
+            room as usize
+        }
+    };
+    let room = ansi_image::Room {
+        width: max_cols,
+        rows: max_rows,
+        ..im.room.clone()
+    };
+    let rows = ansi_image::rows(&path, &im.types, found.size, &room, im.screen_cell_width);
+    if rows.is_empty() {
+        return None;
+    }
+    // in the middle of the width, and of the room at its right
+    let cols = rows[0].matches(ansi_image::PLACEHOLDER).count();
+    let center = if width > 0 {
+        width + im.room_right
+    } else {
+        term_cols
+    };
+    let pad = " ".repeat(center.saturating_sub(cols) / 2);
+    let indent: String = line.chars().take_while(|c| is_h(*c)).collect();
+    let mut tags = line.trim_matches(is_h).to_string();
+    if !found.html && s.omit.contains(&crate::settings::Omit::Attribute) {
+        tags = strip_attributes(&tags);
+    }
+    let mut out = vec![indent + &paint(s, "code_info", &tags)];
+    out.extend(rows.into_iter().map(|r| format!("{pad}{r}")));
+    Some(if intact {
+        vec![out.join(&GROUP_SEP.to_string())]
+    } else {
+        out
+    })
+}
+
+/// `s/\)\K$ATTRIBUTES//g`
+fn strip_attributes(t: &str) -> String {
+    let mut out = String::new();
+    let mut r = t;
+    while let Some(p) = r.find(')') {
+        out.push_str(&r[..=p]);
+        r = &r[p + 1..];
+        if let Some(rest) = skip_attributes(r) {
+            r = rest;
+        }
+    }
+    out.push_str(r);
+    out
+}

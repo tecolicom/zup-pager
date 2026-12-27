@@ -15,4 +15,5 @@ ansi-text.workspace = true
 ansi-image = { path = "../ansi-image" }
 
 [dev-dependencies]
+image.workspace = true
 fancy-regex.workspace = true

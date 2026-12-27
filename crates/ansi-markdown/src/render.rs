@@ -37,7 +37,7 @@ pub fn render(
     if level == Level::Source {
         return doc.source().to_string();
     }
-    if level == Level::Color {
+    if level == Level::Color && settings.image.types.is_empty() {
         return inline(doc, settings, level, highlight, &[]).paint(0..doc.text().len());
     }
     let lines = render_lines(doc, settings, level, highlight);
@@ -73,7 +73,16 @@ pub fn render_lines(
         return numbered(doc.text());
     }
     if level == Level::Color {
-        return numbered(&render(doc, settings, level, highlight));
+        let painted = inline(doc, settings, level, highlight, &[]).paint(0..doc.text().len());
+        let lines: Vec<(String, Option<Range<usize>>)> = numbered(&painted);
+        if settings.image.types.is_empty() {
+            return lines;
+        }
+        let (lines, mut sources): (Vec<String>, Vec<_>) = lines.into_iter().unzip();
+        let mut lines: Vec<(String, bool)> = lines.into_iter().map(|l| (l, false)).collect();
+        let mut marks = vec![keep::Mark::default(); lines.len()];
+        with_images(doc, settings, &mut lines, &mut sources, &mut marks);
+        return lines.into_iter().map(|l| l.0).zip(sources).collect();
     }
     let tables: Vec<_> = if level >= Level::Format && settings.table {
         doc.blocks()
@@ -204,6 +213,9 @@ fn format(
         at = range.end;
     }
     paint_lines(&mut lines, &mut marks, &mut mark, at, doc.line_count());
+    if !s.image.types.is_empty() {
+        with_images(doc, s, &mut lines, &mut sources, &mut marks);
+    }
     if s.keep.heading_with > 0 || s.keep.item_with > 0 {
         let mut texts: Vec<String> = lines.iter().map(|l| l.0.clone()).collect();
         keep::keep_needs(&mut texts, &marks, s);
@@ -225,6 +237,49 @@ fn format(
         }
     }
     out
+}
+
+/// The lines which are an image alone, each the only one of its source
+/// line, followed by the rows of the image (md.pm image_blocks); the
+/// line and the rows are not folded, and have the source of the line
+fn with_images(
+    doc: &Document,
+    s: &Settings,
+    lines: &mut Vec<(String, bool)>,
+    sources: &mut Vec<Option<Range<usize>>>,
+    marks: &mut Vec<keep::Mark>,
+) {
+    let candidates = crate::image::candidates(doc);
+    let mut i = 0;
+    while i < lines.len() {
+        let Some(src) = sources[i].clone() else {
+            i += 1;
+            continue;
+        };
+        let alone = src.len() == 1
+            && candidates.get(src.start).copied().unwrap_or(false)
+            && (i == 0 || sources[i - 1] != sources[i]);
+        let n = sources[i..]
+            .iter()
+            .take_while(|x| **x == sources[i])
+            .count();
+        let entries = alone
+            .then(|| crate::image::image_entry(doc, s, src.start))
+            .flatten();
+        let Some(entries) = entries else {
+            i += n;
+            continue;
+        };
+        let k = entries.len();
+        let mark = marks[i];
+        lines.splice(i..i + n, entries.into_iter().map(|e| (e, false)));
+        sources.splice(i..i + n, std::iter::repeat_n(Some(src), k));
+        marks.splice(
+            i..i + n,
+            std::iter::once(mark).chain(std::iter::repeat_n(keep::Mark::default(), k - 1)),
+        );
+        i += k;
+    }
 }
 
 /// The lines which `--fold-by` of md.pm folds, but the paragraphs

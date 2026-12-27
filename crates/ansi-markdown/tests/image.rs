@@ -1,7 +1,10 @@
 //! The images of a text: their files, the color of those not found,
 //! and the rows of those shown (md.pm image_blocks, App::Greple::md::Image)
 
-use ansi_markdown::{Document, Level, NoHighlight, ParseOptions, Settings, local_path, render};
+use ansi_image::Kind;
+use ansi_markdown::{
+    Document, Level, NoHighlight, ParseOptions, Settings, local_path, render, render_lines,
+};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -152,4 +155,170 @@ fn missing_colored() {
         "![a](https://example.com/none.png)\n",
         Some(&t.0)
     )));
+}
+
+/// An image of w x h pixels in the directory
+fn make(dir: &Temp, name: &str, w: u32, h: u32) -> PathBuf {
+    let path = dir.path(name);
+    image::RgbImage::from_fn(w, h, |x, y| image::Rgb([x as u8, y as u8, 9]))
+        .save(&path)
+        .unwrap();
+    path
+}
+
+/// The settings of the images: all the types, a terminal of 80x40, and
+/// the text folded in 80
+fn shown(dir: &Path) -> Settings {
+    let mut s = Settings {
+        fold: true,
+        fold_width: 80,
+        ..Default::default()
+    };
+    s.image.dir = Some(dir.to_path_buf());
+    s.image.types = vec![Kind::Png, Kind::Jpeg, Kind::Gif];
+    s.image.room.term = (80, 40);
+    s
+}
+
+fn lines(text: &str, s: &Settings, level: Level) -> Vec<String> {
+    let doc = Document::parse(text, &ParseOptions::default());
+    render_lines(&doc, s, level, &NoHighlight)
+        .into_iter()
+        .map(|l| l.0)
+        .collect()
+}
+
+fn image_rows(lines: &[String]) -> usize {
+    lines.iter().filter(|l| l.contains('\u{10EEEE}')).count()
+}
+
+#[test]
+fn image_rows_below() {
+    let t = Temp::new("below");
+    make(&t, "grid.png", 640, 400);
+    let out = lines(
+        "# T\n\n![a](grid.png)\n\ntext\n",
+        &shown(&t.0),
+        Level::Format,
+    );
+    let at = out.iter().position(|l| l.contains("grid.png")).unwrap();
+    // 72 columns (90% of 80), ceil(72*8*400/640/17) = 22 rows, put in
+    // the middle of 80
+    let rows = &out[at + 1..at + 23];
+    assert_eq!(image_rows(rows), 22, "{out:?}");
+    for r in rows {
+        assert!(r.starts_with("    \x1b"), "{r:?}");
+        assert_eq!(r.matches('\u{10EEEE}').count(), 72);
+    }
+    assert!(rows[0].starts_with("    \x1b_Ga=T,U=1,"));
+    assert_eq!(ansi_text::strip_sequences(&out[at + 24]), "text");
+}
+
+#[test]
+fn image_line_kinds() {
+    let t = Temp::new("kinds");
+    make(&t, "g.png", 64, 40);
+    let s = shown(&t.0);
+    for text in [
+        "[![a](g.png)](https://example.com/)\n",
+        "![](g.png){width=50%}\n",
+        "  ![a](<g.png>)  \n",
+        "<p align=\"center\"><img src=\"g.png\" width=\"100\"></p>\n",
+        "<img src='g.png'>\n",
+    ] {
+        assert!(image_rows(&lines(text, &s, Level::Format)) > 0, "{text:?}");
+    }
+    for text in [
+        "see ![a](g.png) here\n",
+        "```\n![a](g.png)\n```\n",
+        "<!--\n![a](g.png)\n-->\n",
+        "![a](g.png) ![b](g.png)\n",
+    ] {
+        assert_eq!(image_rows(&lines(text, &s, Level::Format)), 0, "{text:?}");
+    }
+}
+
+#[test]
+fn img_size_attr() {
+    let t = Temp::new("size");
+    make(&t, "g.png", 640, 400);
+    let s = shown(&t.0);
+    // 80 pixels of CSS: 10 columns, and the shape kept
+    let out = lines("<img src=\"g.png\" width=\"80\">\n", &s, Level::Format);
+    let rows: Vec<&String> = out.iter().filter(|l| l.contains('\u{10EEEE}')).collect();
+    assert_eq!(rows[0].matches('\u{10EEEE}').count(), 10);
+    assert_eq!(rows.len(), 3); // ceil(10*8*400/640/17) = 3
+    // px, and the height alone: 54.4x34, 7 columns and 3 rows (as
+    // Text::ANSI::Image cells gives)
+    let out = lines("<img src=\"g.png\" height=\"34px\">\n", &s, Level::Format);
+    assert_eq!(image_rows(&out), 3);
+    let row = out.iter().find(|l| l.contains('\u{10EEEE}')).unwrap();
+    assert_eq!(row.matches('\u{10EEEE}').count(), 7);
+}
+
+#[test]
+fn broken_image_is_a_link() {
+    let t = Temp::new("broken");
+    std::fs::write(t.path("bad.png"), b"not an image at all, but text").unwrap();
+    let s = shown(&t.0);
+    for text in ["![a](bad.png)\n", "![a](none.png)\n"] {
+        let with = lines(text, &s, Level::Format);
+        let mut off = s.clone();
+        off.image.types.clear();
+        assert_eq!(with, lines(text, &off, Level::Format), "{text:?}");
+        assert_eq!(image_rows(&with), 0);
+    }
+}
+
+#[test]
+fn centered() {
+    let t = Temp::new("centered");
+    make(&t, "g.png", 640, 400);
+    let mut s = shown(&t.0);
+    s.image.room_right = 4;
+    let out = lines("![a](g.png)\n", &s, Level::Format);
+    let row = out.iter().find(|l| l.contains('\u{10EEEE}')).unwrap();
+    // (80 + 4 - 72) / 2
+    assert!(
+        row.starts_with("      \x1b") && !row.starts_with("       "),
+        "{row:?}"
+    );
+}
+
+#[test]
+fn intact_joins_by_gs() {
+    let t = Temp::new("gs");
+    make(&t, "g.png", 640, 400);
+    let mut s = shown(&t.0);
+    s.intact = "table:image".into();
+    let out = lines("a\n\n![a](g.png)\n\nb\n", &s, Level::Format);
+    let line = out.iter().find(|l| l.contains('\u{10EEEE}')).unwrap();
+    assert!(ansi_text::strip_sequences(line).starts_with("![a](g.png)\x1d"));
+    assert_eq!(line.matches('\x1d').count(), 22);
+    assert_eq!(out.len(), 5, "{out:?}");
+}
+
+#[test]
+fn no_types_no_change() {
+    let t = Temp::new("nochange");
+    let s = shown(&t.0);
+    let mut off = s.clone();
+    off.image.types.clear();
+    let text = "# T\n\ntext **b**\n\n- a\n- b\n\n|a|b|\n|-|-|\n|1|2|\n";
+    for level in [Level::Color, Level::Format] {
+        assert_eq!(lines(text, &s, level), lines(text, &off, level));
+    }
+}
+
+#[test]
+fn level_color_too() {
+    let t = Temp::new("color");
+    make(&t, "g.png", 640, 400);
+    let s = shown(&t.0);
+    let text = "# T\n\n![a](g.png)\n";
+    assert_eq!(image_rows(&lines(text, &s, Level::Color)), 22);
+    let doc = Document::parse(text, &ParseOptions::default());
+    let joined = render(&doc, &s, Level::Color, &NoHighlight);
+    assert_eq!(joined.matches("\x1b_Ga=T").count(), 1);
+    assert_eq!(image_rows(&lines(text, &s, Level::Source)), 0);
 }
