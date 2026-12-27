@@ -167,12 +167,10 @@ fn lire_opts_and_rc() {
 #[test]
 fn unsupported() {
     for args in [
-        &["-e", "ls"][..],
-        &["--textconv", "en.txt"],
+        &["--textconv", "en.txt"][..],
         &["--geometry", "en.txt"],
         &["-o", "x.pdf", "en.txt"],
         &["-T", "a4", "en.txt"],
-        &["ls"],
     ] {
         let out = lire_with(args, (80, 24), &[], None);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
@@ -401,4 +399,56 @@ fn less_keys_and_options() {
         to(&["en.txt"], &[("LIRE_PAGER", "less -X")]).0,
         "-X --align-record=-1"
     );
+}
+
+#[test]
+fn exec_command() {
+    let out = lire(&["-e", "printf", "a\\nb\\n"], (80, 24));
+    let text = strip(&out);
+    assert!(text.contains('a') && text.contains('b'), "{text}");
+    assert!(!text.contains("\\n"), "{text}");
+}
+
+#[test]
+fn no_exec_without_e() {
+    let out = lire_with(&["--no-pager", "ls"], (80, 24), &[], None);
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("lire: ls:"), "{err}");
+    assert!(!err.contains("not supported"), "{err}");
+}
+
+#[test]
+fn exec_failure() {
+    let out = lire_with(
+        &["--no-pager", "-e", "no-such-command"],
+        (80, 24),
+        &[],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("lire: no-such-command:"));
+    let out = lire_with(
+        &[
+            "--no-pager",
+            "-e",
+            "sh",
+            "-c",
+            "echo x; echo err >&2; exit 3",
+        ],
+        (80, 24),
+        &[],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(3));
+    assert!(strip(&String::from_utf8_lossy(&out.stdout)).contains('x'));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("err"));
+}
+
+#[test]
+fn exec_markdown() {
+    let md = input_dir().join("../mdee-input/test.md");
+    let md = md.to_str().unwrap();
+    assert!(strip(&lire(&["-e", "cat", md], (170, 40))).contains("**bold**"));
+    assert!(!strip(&lire(&["--markdown", "-e", "cat", md], (170, 40))).contains("**bold**"));
 }

@@ -1,4 +1,5 @@
 lire [ options ] file ...
+lire [ options ] -e command [ argument ... ]
 
 Files in panes, paged, as nup shows them, and Markdown formatted,
 as mdee does (the files named .md, .markdown, .mkd and .mdown).
@@ -7,6 +8,8 @@ as mdee does (the files named .md, .markdown, .mkd and .mdown).
          --version          show version
      -d  --debug            show what is decided
      -n  --dryrun           print the options of ansicolumn and the pager
+     -e  --exec             run the command, and show its output: the
+                            options end at the command
      -V  --parallel         parallel view mode
      -D  --document         document mode (default: on)
      -F  --no-paginate      disable page mode

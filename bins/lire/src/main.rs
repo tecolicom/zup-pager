@@ -8,7 +8,7 @@ mod pager;
 
 use ansi_cli::CliError;
 use ansi_cli::column_opts::{Action as ColumnAction, parse_column_opts};
-use ansi_cli::output::{column_text, read_inputs};
+use ansi_cli::output::{Input, column_text, read_inputs};
 use ansi_cli::rc::Rc;
 use ansi_cli::{default_rc, term};
 use ansi_color::Config;
@@ -99,15 +99,12 @@ fn run() -> Result<u8, CliError> {
     };
     let why = match o.files.first() {
         None => "no argument: the standard input".to_string(),
-        Some(f) if Path::new(f).is_file() => format!("a file: {f}"),
-        Some(f) if is_command(f) => {
-            return Err(CliError::new(
-                format!("{f}: command mode is not supported"),
-                2,
-            ));
-        }
-        Some(f) => format!("{f} is not a command"),
+        Some(c) if o.exec => format!("-e: the command {c}"),
+        Some(f) => format!("a file: {f}"),
     };
+    if o.exec && o.files.is_empty() {
+        return Err(CliError::new("-e: a command expected", 2));
+    }
     if o.files.is_empty() && io::stdin().is_terminal() {
         return print(USAGE);
     }
@@ -147,7 +144,9 @@ fn run() -> Result<u8, CliError> {
         }
         return print(&out);
     }
-    let names: Vec<String> = if o.files.is_empty() {
+    let names: Vec<String> = if o.exec {
+        o.files[..1].to_vec()
+    } else if o.files.is_empty() {
         vec!["-".into()]
     } else {
         o.files.clone()
@@ -169,7 +168,7 @@ fn run() -> Result<u8, CliError> {
     }
     ac.extend(plan.ac_args.iter().cloned());
     ac.push("--".into());
-    ac.extend(o.files.iter().cloned());
+    ac.extend(names.iter().cloned());
     let (opts, _) = match parse_column_opts(rc.expand(ac)?, size)? {
         (ColumnAction::Run(opts), files) => (opts, files),
         _ => return Err(CliError::new("unexpected option of ansicolumn", 2)),
@@ -178,7 +177,7 @@ fn run() -> Result<u8, CliError> {
     if (plan.pager.is_some() || o.output.is_some()) && env("ANSICOLOR_NO_RESET_EL").is_none() {
         config.no_reset_el = true;
     }
-    let (mut inputs, status) = read_inputs("lire", &o.files);
+    let (mut inputs, status) = inputs(&o)?;
     if any_markdown {
         // the width inside a pane, in which the text is folded
         let mut cs = opts.settings(names.len(), &config)?;
@@ -208,6 +207,31 @@ fn run() -> Result<u8, CliError> {
     Ok(status)
 }
 
+/// The texts: of the files, or the output of the command of -e, with
+/// the status (that of the command, or 1 when a file is not read)
+fn inputs(o: &LireOpts) -> Result<(Vec<Input>, u8), CliError> {
+    if !o.exec {
+        return Ok(read_inputs("lire", &o.files));
+    }
+    let (cmd, args) = o.files.split_first().expect("a command");
+    let out = std::process::Command::new(cmd)
+        .args(args)
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .map_err(|e| CliError::new(format!("{cmd}: {e}"), 1))?;
+    let status = match out.status.code() {
+        Some(c) => c.clamp(0, 255) as u8,
+        // by a signal
+        None => 1,
+    };
+    let input = Input {
+        name: cmd.clone(),
+        text: String::from_utf8_lossy(&out.stdout).into_owned(),
+        highlight: false,
+    };
+    Ok((vec![input], status))
+}
+
 /// The stage of formatting of Markdown
 fn level(o: &LireOpts) -> Level {
     o.level.unwrap_or(Level::Format)
@@ -223,7 +247,7 @@ fn show(
     bg: Option<&str>,
 ) -> Result<u8, CliError> {
     let width = o.width.unwrap_or(term_width);
-    let (inputs, status) = read_inputs("lire", &o.files);
+    let (inputs, status) = inputs(o)?;
     let mut text = String::new();
     if names.iter().any(|n| markdown::is_markdown(n, o.markdown)) {
         let mode = markdown::mode(o, bg);

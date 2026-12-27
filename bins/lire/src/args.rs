@@ -153,6 +153,9 @@ pub struct LireOpts {
     pub mode: Option<Mode>,
     /// The options of mdee for the Markdown
     pub md: MdOpts,
+    /// `-e`: the first of the files is a command to run, and the others
+    /// are its arguments
+    pub exec: bool,
     pub debug: usize,
     pub dryrun: bool,
     /// The highlighter: pandoc by default
@@ -188,6 +191,7 @@ impl Default for LireOpts {
             style: Style::Nup,
             mode: None,
             md: MdOpts::default(),
+            exec: false,
             debug: 0,
             dryrun: false,
             highlight: Some("pandoc".into()),
@@ -259,7 +263,18 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
         column_args,
         ..LireOpts::default()
     };
-    for item in parse(SPECS, &argv, true)? {
+    // with -e, the options end at the command, whose arguments follow
+    let items = match parse(SPECS, &argv, false) {
+        Ok(items)
+            if items
+                .iter()
+                .any(|i| matches!(i, Item::Opt { name: "exec", .. })) =>
+        {
+            items
+        }
+        _ => parse(SPECS, &argv, true)?,
+    };
+    for item in items {
         let (name, value, negated) = match item {
             Item::Arg(a) => {
                 o.files.push(a);
@@ -384,7 +399,7 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
                     }
                 })
             }
-            "exec" => return Err(not_supported("command mode (-e)")),
+            "exec" => o.exec = true,
             "textconv" => return Err(not_supported("--textconv")),
             "device" => return Err(not_supported("--device")),
             "pdf_opts" => return Err(not_supported("--pdf-opts")),
