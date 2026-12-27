@@ -326,3 +326,50 @@ fn style_pager_without_pager() {
         assert!(uncolor(&out.stdout).contains("Heading 1"), "{args:?}");
     }
 }
+
+/// A file of its own, removed at the end
+struct TempFile(PathBuf);
+
+impl TempFile {
+    fn new(name: &str, text: &str) -> TempFile {
+        let dir = std::env::temp_dir().join(format!("lire-md-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        TempFile(path)
+    }
+    fn path(&self) -> &str {
+        self.0.to_str().unwrap()
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.0.parent().unwrap());
+    }
+}
+
+#[test]
+fn level0_and_text_as_nup() {
+    // level 0, and plain text with Markdown, are laid out as nup does:
+    // the run-in of Markdown and its marks of tables are not for them
+    let text = "abcdefghijklmnop qrstuvwxyz\n123\x1f456\n";
+    let md_file = TempFile::new("a.md", text);
+    let txt_file = TempFile::new("a.txt", text);
+    let opts = ["--no-pager", "--no-highlight", "-F", "-w", "20"];
+    let out = |args: &[&str]| {
+        let mut a = opts.to_vec();
+        a.extend(args);
+        let o = run(&a, None);
+        assert_eq!(o.status.code(), Some(0), "{args:?}");
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    let plain = out(&[txt_file.path()]);
+    assert_eq!(
+        out(&["--level=0", md_file.path()]).replace("a.md", "a.txt"),
+        plain
+    );
+    // the text beside Markdown: its line with US is not divided
+    let mixed = out(&[&md("test.md"), txt_file.path()]);
+    assert!(mixed.contains("123\x1f456"), "{mixed:?}");
+}

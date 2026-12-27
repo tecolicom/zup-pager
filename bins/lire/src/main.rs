@@ -171,19 +171,30 @@ fn run() -> Result<u8, CliError> {
     }
     // ansicolumn reads its own rc file
     let rc = Rc::load("ansicolumn", env).with(Rc::parse(default_rc::ANSICOLUMN));
-    let mut ac = vec![];
-    if any_markdown {
-        // as mdee gives nup: the text is folded with the run-in width
-        // free, and the tables are kept intact; the options of the user
-        // come after
-        ac.extend(["--runin=4", "--runout=4", "--boundary=word", "--intact"].map(String::from));
-    }
-    ac.extend(plan.ac_args.iter().cloned());
-    ac.push("--".into());
-    ac.extend(names.iter().cloned());
-    let (opts, _) = match parse_column_opts(rc.expand(ac)?, size)? {
-        (ColumnAction::Run(opts), files) => (opts, files),
-        _ => return Err(CliError::new("unexpected option of ansicolumn", 2)),
+    let column = |markdown: bool| {
+        let mut ac = vec![];
+        if markdown {
+            // as mdee gives nup: the text is folded with the run-in width
+            // free, and the tables are kept intact; the options of the
+            // user come after
+            ac.extend(["--runin=4", "--runout=4", "--boundary=word", "--intact"].map(String::from));
+        }
+        ac.extend(plan.ac_args.iter().cloned());
+        ac.push("--".into());
+        ac.extend(names.iter().cloned());
+        match parse_column_opts(rc.expand(ac)?, size)? {
+            (ColumnAction::Run(opts), _) => Ok(opts),
+            _ => Err(CliError::new("unexpected option of ansicolumn", 2)),
+        }
+    };
+    // the layout of mdee is for the files all of Markdown, at level 1 or
+    // 2; that of nup for the others, and for level 0
+    let all_markdown = names.iter().all(|n| markdown::is_markdown(n, o.markdown));
+    let opts = column(false)?;
+    let md_opts = if all_markdown {
+        Some(column(true)?)
+    } else {
+        None
     };
     // the pager (or the file of -o) keeps the colors to the end of a line
     if (plan.pager.is_some() || o.output.is_some()) && env("ANSICOLOR_NO_RESET_EL").is_none() {
@@ -199,7 +210,11 @@ fn run() -> Result<u8, CliError> {
         }
         let g = ansi_column::geometry(&cs, 0).map_err(|e| CliError::new(e.to_string(), 255))?;
         let mode = markdown::mode(&o, bg.as_deref());
-        let s = markdown::settings(&o, g.span, Style::Nup, mode, config.clone())?;
+        let mut s = markdown::settings(&o, g.span, Style::Nup, mode, config.clone())?;
+        if md_opts.is_none() {
+            // nothing is kept intact in the layout of nup
+            s.intact = String::new();
+        }
         let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg.as_deref())?;
         Some((s, sky))
     } else {
@@ -233,7 +248,11 @@ fn run() -> Result<u8, CliError> {
                 }
             }
         }
-        let text = column_text(&opts, drawn, &config, bg.as_deref())?;
+        let layout = match &md_opts {
+            Some(m) if level != Level::Source => m,
+            _ => &opts,
+        };
+        let text = column_text(layout, drawn, &config, bg.as_deref())?;
         if let Some(file) = &o.output {
             std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
             break;
