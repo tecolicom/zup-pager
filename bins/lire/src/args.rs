@@ -224,7 +224,12 @@ impl Default for LireOpts {
             width: None,
             border_style: None,
             page_number: true,
-            image: None,
+            // all the images are shown by default, as mdee does
+            image: Some(vec![
+                ansi_image::Kind::Png,
+                ansi_image::Kind::Jpeg,
+                ansi_image::Kind::Gif,
+            ]),
             page: false,
             // the file names are shown by default
             pass: vec!["--filename".into()],

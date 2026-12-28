@@ -121,12 +121,19 @@ fn image_shown() {
 }
 
 #[test]
-fn image_off_by_default() {
-    let d = temp("off");
-    let without = run(&["--no-pager", &file(&d, "t.md")], &[]);
+fn image_on_by_default() {
+    // as mdee: the images are shown without --image, and --no-image
+    // turns them off
+    let d = temp("on");
+    let default = run(&["--no-pager", &file(&d, "t.md")], &[]);
+    assert!(has_image(&stdout(&default)));
+    // the numbers of the images are by the process: not compared
+    let given = run(&["--no-pager", "--image", &file(&d, "t.md")], &[]);
+    assert!(has_image(&stdout(&given)));
+    let without = run(&["--no-pager", "--no-image", &file(&d, "t.md")], &[]);
     assert!(!stdout(&without).contains('\u{10EEEE}'));
     let other = run(&["--no-pager", &file(&d, "t.md")], &[("HERDR_ENV", "")]);
-    assert_eq!(without.stdout, other.stdout);
+    assert!(!stdout(&other).contains('\u{10EEEE}'));
 }
 
 #[test]
@@ -279,9 +286,9 @@ fn pager_env() {
     assert!(env.contains("LESSUTFCHARDEF=e000:w,10EEEE:p\n"), "{env}");
     assert!(env.contains("LESSANSIOSCCHARS=]P_*\n"), "{env}");
     assert!(env.contains("LESSANSIOSCALLOW=8,52,0\n"), "{env}");
-    // not without --image
+    // not with --no-image
     fs::remove_file(d.join("count")).unwrap();
-    run(&["--pager", &less, &t], &[]);
+    run(&["--pager", &less, "--no-image", &t], &[]);
     assert_eq!(
         read(&d, "env.1"),
         "LESSUTFCHARDEF=E000-F8FF:p,F0000-FFFFD:p,100000-10FFFD:p\nLESSANSIOSCCHARS=\nLESSANSIOSCALLOW=\n"

@@ -71,7 +71,7 @@ Markdown:
          --image[=#]        show the images below the lines which are
                             images: png, jpeg and gif (default: all), in
                             herdr, Ghostty, iTerm2 3.7.3 or kitty, with
-                            less 715 or later
-         --no-image         do not show the images (default)
+                            less 715 or later (default)
+         --no-image         do not show the images
          --image-inline=#   how the image is given: data only
          --show=LABEL[=#]   color the label or not (e.g., bold=0, all=)
