@@ -212,10 +212,16 @@ fn unsupported() {
 #[test]
 fn stdin() {
     let text = std::fs::read(input_dir().join("en.txt")).unwrap();
-    let out = lire_with(&["--no-pager"], (170, 40), &[], Some(&text));
+    // the total of the pages is not known as the input comes
+    let out = lire_with(
+        &["--no-pager", "--no-page-number"],
+        (170, 40),
+        &[],
+        Some(&text),
+    );
     assert_eq!(out.status.code(), Some(0));
     let from_stdin = String::from_utf8(out.stdout).unwrap();
-    let from_file = lire(&["en.txt"], (170, 40));
+    let from_file = lire(&["--no-page-number", "en.txt"], (170, 40));
     assert!(from_stdin.contains("DESCRIPTION"));
     let (a, b): (Vec<&str>, Vec<&str>) =
         (from_stdin.lines().collect(), from_file.lines().collect());
@@ -650,4 +656,95 @@ fn exec_status_kept() {
         None,
     );
     assert_eq!(out.status.code(), Some(3));
+}
+
+/// The output of a dry run, and its debug lines, with the input given
+fn dry_stream(args: &[&str]) -> (String, String) {
+    let mut a = vec!["-n", "-d"];
+    a.extend(args);
+    let out = lire_with(&a, (170, 40), &[], Some(b""));
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn stream_same_as_file() {
+    let text: String = (1..=1000).map(|i| format!("{i}\n")).collect();
+    let file = std::env::temp_dir().join(format!("lire-stream-{}.txt", std::process::id()));
+    std::fs::write(&file, &text).unwrap();
+    let from_file = lire(&["--no-page-number", file.to_str().unwrap()], (170, 40));
+    std::fs::remove_file(&file).unwrap();
+    let out = lire_with(
+        &["--no-pager", "--no-page-number"],
+        (170, 40),
+        &[],
+        Some(text.as_bytes()),
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), from_file);
+}
+
+#[test]
+fn stream_dryrun_pager() {
+    let (out, debug) = dry_stream(&[]);
+    let pager = out.lines().last().unwrap();
+    assert!(
+        pager.starts_with("less -F") && !pager.contains("+Gg"),
+        "{out}"
+    );
+    assert!(debug.contains("stream=1"), "{debug}");
+}
+
+#[test]
+fn file_dryrun_pager() {
+    let (out, debug) = dry_stream(&["en.txt"]);
+    assert!(
+        out.lines().last().unwrap().starts_with("less -F +Gg"),
+        "{out}"
+    );
+    assert!(debug.contains("stream=0"), "{debug}");
+}
+
+#[test]
+fn stream_user_pager_kept() {
+    let (out, _) = dry_stream(&["--pager=less -F +Gg"]);
+    assert!(
+        out.lines().last().unwrap().starts_with("less -F +Gg"),
+        "{out}"
+    );
+}
+
+#[test]
+fn stream_label_n() {
+    let (out, _) = dry_stream(&["--page-number"]);
+    assert!(out.contains("%n") && !out.contains("%N"), "{out}");
+    let (out, _) = dry_stream(&["--page-number", "en.txt"]);
+    assert!(out.contains("%n/%N"), "{out}");
+}
+
+#[test]
+fn no_stream_with_markdown() {
+    let (_, debug) = dry_stream(&["--markdown"]);
+    assert!(debug.contains("stream=0"), "{debug}");
+}
+
+#[test]
+fn no_stream_with_user_total() {
+    let (_, debug) = dry_stream(&["--ac", "--label", "S=%N", "--"]);
+    assert!(debug.contains("stream=0"), "{debug}");
+}
+
+#[test]
+fn exec_pager_gone_stops() {
+    let start = std::time::Instant::now();
+    let out = lire_with(
+        &["--pager=true", "-e", "sh", "-c", "echo a; sleep 60"],
+        (80, 24),
+        &[],
+        None,
+    );
+    assert!(start.elapsed() < std::time::Duration::from_secs(5));
+    assert_eq!(out.status.code(), Some(143));
 }

@@ -22,6 +22,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
 
 const USAGE: &str = include_str!("usage.txt");
 
@@ -123,7 +124,15 @@ fn run() -> Result<u8, CliError> {
     }
     let (size, source) = term::term_size_source(env);
     let skylighting = is_command("skylighting");
-    let plan = geometry::plan(&o, size, source, &env, skylighting, pager::less_features)?;
+    let plan = geometry::plan(
+        &o,
+        size,
+        source,
+        &env,
+        skylighting,
+        pager::less_features,
+        streams(&o),
+    )?;
     if o.debug > 0 {
         for a in &args {
             eprintln!("args: '{a}'");
@@ -218,6 +227,11 @@ fn run() -> Result<u8, CliError> {
     // the pager (or the file of -o) keeps the colors to the end of a line
     if (plan.pager.is_some() || o.output.is_some()) && env("ANSICOLOR_NO_RESET_EL").is_none() {
         config.no_reset_el = true;
+    }
+    if plan.stream
+        && let Some(status) = stream_input(&o, &plan, &opts, &config, size)?
+    {
+        return Ok(status);
     }
     let (inputs, status) = inputs(&o, &config)?;
     let images = images.filter(|_| {
@@ -357,6 +371,118 @@ fn run() -> Result<u8, CliError> {
         };
     }
     Ok(status)
+}
+
+/// Whether the input may be shown as it comes, by what is known before
+/// the layout (the plan knows the rest): the standard input or the
+/// output of -e, not of Markdown, not side by side, without a label of
+/// the user which tells the total of the panes or the pages
+fn streams(o: &LireOpts) -> bool {
+    let (input, name) = if o.exec {
+        (true, o.files[0].as_str())
+    } else {
+        (o.files.is_empty() || o.files == ["-"], "-")
+    };
+    input
+        && o.style == Style::Nup
+        && !o.parallel
+        && !markdown::is_markdown(name, o.markdown)
+        && !o
+            .column_args
+            .iter()
+            .any(|a| a.contains("%N") || a.contains("%P"))
+}
+
+/// The lines written to a file or to the standard output
+struct WriteSink<W: Write>(W);
+
+impl<W: Write> stream::Sink for WriteSink<W> {
+    fn write(&mut self, lines: &[String]) -> io::Result<bool> {
+        let mut text = String::new();
+        for l in lines {
+            text.push_str(l);
+            text.push('\n');
+        }
+        match self.0.write_all(text.as_bytes()) {
+            Ok(()) => Ok(true),
+            // the reader does not want any more
+            Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+    fn gone(&mut self) -> bool {
+        false
+    }
+}
+
+/// Show the standard input or the output of -e as it comes, with the
+/// status; none when its layout needs all the text, which is then read
+/// before
+fn stream_input(
+    o: &LireOpts,
+    plan: &geometry::Plan,
+    opts: &ansi_cli::column_opts::ColumnOpts,
+    config: &Config,
+    size: (usize, usize),
+) -> Result<Option<u8>, CliError> {
+    if opts.pages {
+        return Ok(None);
+    }
+    let s = opts.settings(1, config)?;
+    let name = if o.exec { o.files[0].as_str() } else { "-" };
+    let st = match ansi_column::Stream::new(&s, name) {
+        Ok(st) => st,
+        Err(ansi_column::ColumnError::NotStreamable) => return Ok(None),
+        Err(e) => return Err(CliError::new(e.to_string(), 255)),
+    };
+    let (child, rx, stderr) = if o.exec {
+        let (child, rx) = exec(o)?;
+        (Some(child), rx, Some(stderr_painter(o, config)?))
+    } else {
+        let (tx, rx) = channel();
+        stream::reader(io::stdin(), tx, false);
+        (None, rx, None)
+    };
+    let mut options = stream::Options {
+        wait: None,
+        screen_lines: size.1.saturating_sub(1).max(1),
+        page_lines: s.height,
+        stderr,
+    };
+    let write_err = |e: io::Error| CliError::new(format!("lire: {e}"), 1);
+    let done = if let Some(file) = &o.output {
+        let f =
+            std::fs::File::create(file).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
+        let mut sink = WriteSink(io::BufWriter::new(f));
+        let done = stream::run(rx, st, &mut sink, &options)?;
+        sink.0.flush().map_err(write_err)?;
+        done
+    } else if let Some(p) = &plan.pager {
+        // the page not full is shown only by the pager
+        options.wait = o.partial.then_some(Duration::from_secs(1));
+        let mut paging = pager::Paging::start(p, plan.lesskey.as_deref(), None, &[])
+            .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
+        let done = stream::run(rx, st, &mut paging, &options)?;
+        if done {
+            paging.finish().map_err(write_err)?;
+        } else {
+            let status = child.map_or(0, stop);
+            paging.finish().map_err(write_err)?;
+            return Ok(Some(status));
+        }
+        done
+    } else {
+        let mut sink = WriteSink(io::stdout().lock());
+        let done = stream::run(rx, st, &mut sink, &options)?;
+        sink.0.flush().map_err(write_err)?;
+        done
+    };
+    let status = match child {
+        Some(c) if done => wait(c),
+        Some(c) => stop(c),
+        None => 0,
+    };
+    Ok(Some(status))
 }
 
 /// The texts: of the files, or the output of the command of -e, with

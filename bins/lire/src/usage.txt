@@ -31,12 +31,15 @@ as mdee does (the files named .md, .markdown, .mkd and .mdown).
          --runlen=#         set both run-in and run-out
          --boundary=#       fold boundary: word, space or none
     --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and BORDER of
-                            the panes, h1 and the others of Markdown
+                            the panes, h1 and the others of Markdown,
+                            STDERR of -e (default: R)
          --[no-]page-number page number on border (default: on)
     --hi --highlight[=#]    syntax highlight of files (default: on)
          --no-highlight     disable syntax highlight (--no-hi)
          --pager=#          pager command (empty to disable)
          --no-pager         disable pager
+         --[no-]partial     show a page not full when the input stops for a
+                            second (default: on)
      -o  --output=FILE      output file
          --white-board      black on white board
          --black-board      white on black board

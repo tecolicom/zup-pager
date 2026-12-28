@@ -26,6 +26,7 @@ const SPECS: &[Spec] = &[
     spec("parallel", &["V"], Kind::Negatable),
     spec("document", &["D"], Kind::Negatable),
     spec("paginate", &[], Kind::Negatable),
+    spec("partial", &[], Kind::Negatable),
     spec("F", &[], Kind::Flag),
     spec("auto_paginate", &["A"], Kind::Negatable),
     spec("lateral", &["L"], Kind::Negatable),
@@ -170,6 +171,9 @@ pub struct LireOpts {
     pub output: Option<String>,
     pub parallel: bool,
     pub paginate: bool,
+    /// The page not full shown when the input stops (with the input
+    /// shown as it comes)
+    pub partial: bool,
     pub auto_paginate: bool,
     pub lateral: bool,
     pub grid: Option<String>,
@@ -210,6 +214,7 @@ impl Default for LireOpts {
             output: None,
             parallel: false,
             paginate: true,
+            partial: true,
             auto_paginate: true,
             lateral: false,
             grid: None,
@@ -352,6 +357,7 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
             "output" => o.output = Some(v),
             "parallel" => o.parallel = on,
             "paginate" => o.paginate = on,
+            "partial" => o.partial = on,
             "F" => o.paginate = false,
             "auto_paginate" => o.auto_paginate = on,
             "lateral" => o.lateral = on,

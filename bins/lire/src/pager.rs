@@ -228,6 +228,20 @@ pub fn less_features(less: &str) -> (u32, bool, bool) {
     (version, has("align-shift"), has("align-record"))
 }
 
+impl crate::stream::Sink for Paging<'_> {
+    fn write(&mut self, lines: &[String]) -> io::Result<bool> {
+        let mut text = String::new();
+        for l in lines {
+            text.push_str(l);
+            text.push('\n');
+        }
+        Paging::write(self, &text)
+    }
+    fn gone(&mut self) -> bool {
+        Paging::gone(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

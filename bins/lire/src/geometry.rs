@@ -65,6 +65,8 @@ pub struct Plan {
     pub image_pane: bool,
     /// The lines of `-d`
     pub debug: Vec<String>,
+    /// Whether the input is shown as it comes
+    pub stream: bool,
 }
 
 fn invalid(message: String) -> CliError {
@@ -79,7 +81,12 @@ fn numbers(s: &str, seps: &[char]) -> Option<(usize, Option<usize>)> {
 }
 
 /// The plan for the options, the terminal and the environment.
-/// `highlight` is whether the highlighter can be used.
+/// `highlight` is whether the highlighter can be used, `stream` whether
+/// the input can be shown as it comes, by what is known before (the
+/// input, Markdown, the labels of the user): not either with -L, or
+/// with the panes side by side without pages, whose height is made of
+/// all the lines.
+#[allow(clippy::too_many_arguments)]
 pub fn plan(
     o: &LireOpts,
     term: (usize, usize),
@@ -87,6 +94,7 @@ pub fn plan(
     get_env: &impl Fn(&str) -> Option<String>,
     highlight: bool,
     less_features: impl Fn(&str) -> (u32, bool, bool),
+    stream: bool,
 ) -> Result<Plan, CliError> {
     let mut debug = vec![];
     let mut pass = o.pass.clone();
@@ -170,12 +178,23 @@ pub fn plan(
         (None, false) => vec!["--bs=heavy-box".into()],
     };
     let env = |k: &str| get_env(k).filter(|v| !v.is_empty());
+    let stream = stream && !lateral && (!no_page || single);
+    if stream {
+        // the total of the pages is not known
+        for p in &mut pass {
+            if p.contains("%n/%N") {
+                *p = p.replace("%n/%N", "%n");
+            }
+        }
+    }
     let mut pager = o.pager.clone().unwrap_or_else(|| {
         (!no_page)
             .then(|| env("LIRE_PAGE_PAGER"))
             .flatten()
             .or_else(|| env("LIRE_PAGER"))
-            .unwrap_or("less -F +Gg".into())
+            // +Gg reads all the input before showing it, for -F and the
+            // percentage
+            .unwrap_or(if stream { "less -F" } else { "less -F +Gg" }.into())
     });
     let lateral_width = (term_width / cols.max(1)).max(1);
     debug.push(format!(
@@ -298,7 +317,9 @@ pub fn plan(
         u8::from(align_shift),
         u8::from(align_record)
     ));
+    debug.push(format!("stream={}", u8::from(stream)));
     Ok(Plan {
+        stream,
         less: less.is_some() && pager.is_some(),
         paged: !no_page && !lateral,
         lateral,
