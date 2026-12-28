@@ -236,3 +236,16 @@ fn new_rejects_parallel() {
         Err(ColumnError::NotStreamable)
     ));
 }
+
+#[test]
+fn empty_page_is_a_page() {
+    let s = doc_settings(80, 3, 10);
+    let mut st = Stream::new(&s, "-").unwrap();
+    let page = st.empty_page();
+    assert_eq!(page.len(), 10);
+    assert!(
+        page[1..9]
+            .iter()
+            .all(|l| !l.chars().any(char::is_alphanumeric))
+    );
+}

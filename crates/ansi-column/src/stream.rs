@@ -143,6 +143,17 @@ impl Stream {
         out
     }
 
+    /// A page of no line, with its border: after a flush, to fill up a
+    /// screen higher than the page.  Nothing with one pane of all the
+    /// lines.
+    pub fn empty_page(&mut self) -> Vec<String> {
+        if self.h == 0 {
+            return vec![];
+        }
+        let lines = vec![self.s.fillup_str.clone(); self.panes * self.h];
+        self.draw(lines, false)
+    }
+
     /// The end of the text: the lines of the pages left
     pub fn finish(mut self) -> Result<Vec<String>, ColumnError> {
         let mut out = vec![];

@@ -7,6 +7,7 @@ mod image;
 mod markdown;
 mod pager;
 mod position;
+mod stream;
 
 use ansi_cli::CliError;
 use ansi_cli::column_opts::{Action as ColumnAction, parse_column_opts};
