@@ -196,8 +196,9 @@ fn run() -> Result<u8, CliError> {
             && image::terminal(&env)
             && (plan.pager.is_none() || (plan.less && plan.less_version >= image::LESS_VERSION))
     });
-    // ansicolumn reads its own rc file
-    let rc = Rc::load("ansicolumn", env).with(Rc::parse(default_rc::ANSICOLUMN));
+    // the definitions built in ansicolumn; its rc file is not read: the
+    // settings of lire are in that of lire
+    let rc = Rc::parse(default_rc::ANSICOLUMN);
     let column = |markdown: bool, intact: bool| {
         let mut ac = vec![];
         if markdown {
@@ -408,7 +409,7 @@ fn layout_streams(
     plan: &geometry::Plan,
     size: (usize, usize),
 ) -> Result<bool, CliError> {
-    let rc = Rc::load("ansicolumn", env).with(Rc::parse(default_rc::ANSICOLUMN));
+    let rc = Rc::parse(default_rc::ANSICOLUMN);
     let name = if o.exec {
         o.files[0].clone()
     } else {

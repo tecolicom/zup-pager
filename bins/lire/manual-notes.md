@@ -22,3 +22,7 @@ lire のマニュアルはまだ書いていない。中身は mdee（と nup）
     1 秒たっても終わらなければ SIGKILL を送る（ステータスは 137）。
 - `-e` の標準エラー出力（2026-12-28）: nup と同じく、標準出力とまとめて段組に入れる。
   その行には色を付ける。色は `--cm STDERR=色`、デフォルトは `R`。
+- ansicolumn の設定ファイルを読まないこと（2026-12-28）: nup は ansicolumn を起動するので、
+  ansicolumn の設定ファイル（`~/.config/ansicolumn/ansicolumnrc`）が nup の段組にも効く。
+  lire は段組を自分の中で組み、このファイルを読まない。lire の設定は lirerc に書く。
+  ansicolumn の組み込みの定義（`--white-board` など）は `--ac ... --` で使える。

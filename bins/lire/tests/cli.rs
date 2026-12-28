@@ -154,6 +154,32 @@ fn ac_passthrough() {
 }
 
 #[test]
+fn no_ansicolumn_rc() {
+    // the rc file of ansicolumn is not read: that of lire is
+    let dir = std::env::temp_dir().join(format!("lire-acrc-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("ansicolumn")).unwrap();
+    std::fs::write(
+        dir.join("ansicolumn/ansicolumnrc"),
+        "option default --fillup-str=QQ\n",
+    )
+    .unwrap();
+    let env = [
+        ("XDG_CONFIG_HOME", dir.to_str().unwrap()),
+        ("GETOPTEX_NO_USER_SETTINGS", ""),
+    ];
+    let args = ["--no-pager", "--no-auto-paginate", "-C2"];
+    let file = lire_with(&[&args[..], &["en.txt"]].concat(), (80, 40), &env, None);
+    let stdin = lire_with(&args, (80, 40), &env, Some(b"a\nb\n"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    for out in [file, stdin] {
+        assert!(out.status.success());
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(!text.is_empty());
+        assert!(!text.contains("QQ"), "{text}");
+    }
+}
+
+#[test]
 fn lire_opts_and_rc() {
     let run = |args: &[&str], env: &[(&str, &str)]| {
         let mut a = vec!["--no-pager"];
