@@ -328,6 +328,22 @@ fn space_layout(dp: &mut Vec<String>, height: usize, s: &Settings) {
     }
     let mut rest: VecDeque<String> = std::mem::take(dp).into();
     let mut out: Vec<String> = Vec::with_capacity(rest.len());
+    while !rest.is_empty() {
+        next_pane(&mut out, &mut rest, height, s);
+    }
+    *dp = out;
+}
+
+/// One pane of `space_layout`: the lines of the next pane, from `rest`,
+/// are put at the end of `out`, which has the panes before (only its
+/// last two lines are looked at).  The decision looks at most
+/// `2 * height` lines of `rest`.  `height` is not 0.
+pub(crate) fn next_pane(
+    out: &mut Vec<String>,
+    rest: &mut VecDeque<String>,
+    height: usize,
+    s: &Settings,
+) {
     // the line before the bottom is the first of a paragraph going on in
     // the next pane: the lines from the bottom are rest[bottom..]
     let isolated = |rest: &VecDeque<String>, bottom: usize| {
@@ -338,59 +354,56 @@ fn space_layout(dp: &mut Vec<String>, height: usize, s: &Settings) {
             && !is_blank(&rest[bottom - 1])
             && !is_blank(&rest[bottom])
     };
-    while !rest.is_empty() {
-        let top = out.len();
-        let moved = !s.isolation
-            && height >= 4
-            && top > 2
-            && is_blank(&out[top - 2])
-            && !is_blank(&out[top - 1])
-            && !is_blank(&rest[0]);
-        if moved {
-            let last = out.pop().unwrap();
-            out.push(String::new());
-            rest.push_front(last);
-        } else if !s.white_space {
-            while rest.front().is_some_and(|l| is_blank(l)) {
-                rest.pop_front();
-            }
+    let top = out.len();
+    let moved = !s.isolation
+        && height >= 4
+        && top > 2
+        && is_blank(&out[top - 2])
+        && !is_blank(&out[top - 1])
+        && !is_blank(&rest[0]);
+    if moved {
+        let last = out.pop().unwrap();
+        out.push(String::new());
+        rest.push_front(last);
+    } else if !s.white_space {
+        while rest.front().is_some_and(|l| is_blank(l)) {
+            rest.pop_front();
         }
-        let mut i = 1;
-        while i < height && i < rest.len() {
-            let mut need = line_need(&rest[i]);
-            if i.saturating_add(need) == height && height >= 4 && isolated(&rest, height) {
-                need += 1;
+    }
+    let mut i = 1;
+    while i < height && i < rest.len() {
+        let mut need = line_need(&rest[i]);
+        if i.saturating_add(need) == height && height >= 4 && isolated(&rest, height) {
+            need += 1;
+        }
+        if need <= height && i.saturating_add(need).min(rest.len()) > height {
+            for _ in i..height {
+                rest.insert(i, String::new());
             }
-            if need <= height && i.saturating_add(need).min(rest.len()) > height {
-                for _ in i..height {
-                    rest.insert(i, String::new());
+            break;
+        }
+        if rest[i].starts_with(GROUP_FIRST) {
+            let mut end = i;
+            while end + 1 < rest.len()
+                && end < i + height
+                && rest[end + 1].starts_with(GROUP_SEP)
+            {
+                end += 1;
+            }
+            if end >= height {
+                if end - i < height {
+                    for _ in i..height {
+                        rest.insert(i, String::new());
+                    }
                 }
                 break;
             }
-            if rest[i].starts_with(GROUP_FIRST) {
-                let mut end = i;
-                while end + 1 < rest.len()
-                    && end < i + height
-                    && rest[end + 1].starts_with(GROUP_SEP)
-                {
-                    end += 1;
-                }
-                if end >= height {
-                    if end - i < height {
-                        for _ in i..height {
-                            rest.insert(i, String::new());
-                        }
-                    }
-                    break;
-                }
-                i = end;
-            }
-            i += 1;
+            i = end;
         }
-        let n = height.min(rest.len());
-        out.extend(rest.drain(..n));
+        i += 1;
     }
-    *dp = out;
+    let n = height.min(rest.len());
+    out.extend(rest.drain(..n));
 }
 
 /// The marks of the groups and the OSCs of the lines taken out, after
