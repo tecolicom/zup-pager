@@ -748,3 +748,18 @@ fn exec_pager_gone_stops() {
     assert!(start.elapsed() < std::time::Duration::from_secs(5));
     assert_eq!(out.status.code(), Some(143));
 }
+
+#[test]
+fn no_stream_with_layout_of_all() {
+    // the layouts which need all the text: the pager and the labels are
+    // those of a file
+    for args in [&["--ac", "--pages", "--"][..], &["--ac", "-V", "--"][..]] {
+        let (out, debug) = dry_stream(args);
+        assert!(debug.contains("stream=0"), "{args:?}: {debug}");
+        assert!(
+            out.lines().last().unwrap().starts_with("less -F +Gg"),
+            "{args:?}: {out}"
+        );
+        assert!(out.contains("%n/%N"), "{args:?}: {out}");
+    }
+}

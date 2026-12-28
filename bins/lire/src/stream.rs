@@ -5,7 +5,7 @@ use ansi_cli::CliError;
 use ansi_color::Painter;
 use ansi_column::{ColumnError, Stream};
 use std::io::{self, BufRead, BufReader, Read};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -17,11 +17,21 @@ pub enum Line {
     Err(String),
 }
 
+/// The lines held between the readers and the layout
+pub const CAPACITY: usize = 1024;
+
+/// The channel of the lines read: a reader waits while it is full, so
+/// that the input is not read faster than the pager takes it (the
+/// command waits as with a pipe to less)
+pub fn lines() -> (SyncSender<Line>, Receiver<Line>) {
+    std::sync::mpsc::sync_channel(CAPACITY)
+}
+
 /// Read the lines of `r` and send them, of the standard error with
 /// `err`.  The bytes which are not UTF-8 are replaced, as
 /// `from_utf8_lossy` does, and the last line is sent without its line
 /// end too.
-pub fn reader<R: Read + Send + 'static>(r: R, tx: Sender<Line>, err: bool) -> JoinHandle<()> {
+pub fn reader<R: Read + Send + 'static>(r: R, tx: SyncSender<Line>, err: bool) -> JoinHandle<()> {
     std::thread::spawn(move || {
         let mut r = BufReader::new(r);
         let mut buf = vec![];
@@ -319,9 +329,33 @@ mod tests {
         assert!(!plain.contains("\x1b["), "{plain:?}");
     }
 
+    /// Lines without end, which tell how many are read
+    struct Endless(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+    impl Read for Endless {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = buf.len().min(2);
+            buf[..n].copy_from_slice(&b"y\n"[..n]);
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn reader_waits_for_the_lines_taken() {
+        let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (tx, rx) = lines();
+        reader(Endless(count.clone()), tx, false);
+        std::thread::sleep(Duration::from_millis(300));
+        let read = count.load(std::sync::atomic::Ordering::Relaxed);
+        // the lines not taken are not more than the channel holds
+        assert!(read < 10 * CAPACITY, "{read}");
+        drop(rx);
+    }
+
     #[test]
     fn reader_last_line_without_newline() {
-        let (tx, rx) = channel();
+        let (tx, rx) = lines();
         reader(Cursor::new(b"a\r\nb\n\xffc".to_vec()), tx, false)
             .join()
             .unwrap();

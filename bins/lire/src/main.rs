@@ -21,7 +21,7 @@ use std::io::{self, IsTerminal, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Child, ExitCode, Stdio};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 const USAGE: &str = include_str!("usage.txt");
@@ -124,15 +124,23 @@ fn run() -> Result<u8, CliError> {
     }
     let (size, source) = term::term_size_source(env);
     let skylighting = is_command("skylighting");
-    let plan = geometry::plan(
-        &o,
-        size,
-        source,
-        &env,
-        skylighting,
-        pager::less_features,
-        streams(&o),
-    )?;
+    let plan_for = |stream: bool| {
+        geometry::plan(
+            &o,
+            size,
+            source,
+            &env,
+            skylighting,
+            pager::less_features,
+            stream,
+        )
+    };
+    let mut plan = plan_for(streams(&o))?;
+    // the options of ansicolumn may make a layout which needs all the
+    // text: then the pager and the labels are those of all the text
+    if plan.stream && !layout_streams(&o, &plan, size)? {
+        plan = plan_for(false)?;
+    }
     if o.debug > 0 {
         for a in &args {
             eprintln!("args: '{a}'");
@@ -393,6 +401,32 @@ fn streams(o: &LireOpts) -> bool {
             .any(|a| a.contains("%N") || a.contains("%P"))
 }
 
+/// Whether the layout of ansicolumn by the plan can be made a few lines
+/// at a time
+fn layout_streams(
+    o: &LireOpts,
+    plan: &geometry::Plan,
+    size: (usize, usize),
+) -> Result<bool, CliError> {
+    let rc = Rc::load("ansicolumn", env).with(Rc::parse(default_rc::ANSICOLUMN));
+    let name = if o.exec {
+        o.files[0].clone()
+    } else {
+        "-".into()
+    };
+    let mut ac = plan.ac_args.clone();
+    ac.extend(["--".into(), name.clone()]);
+    let opts = match parse_column_opts(rc.expand(ac)?, size)? {
+        (ColumnAction::Run(opts), _) => opts,
+        _ => return Ok(false),
+    };
+    if opts.pages {
+        return Ok(false);
+    }
+    let s = opts.settings(1, &Config::from_env(env))?;
+    Ok(ansi_column::Stream::new(&s, &name).is_ok())
+}
+
 /// The lines written to a file or to the standard output
 struct WriteSink<W: Write>(W);
 
@@ -439,7 +473,7 @@ fn stream_input(
         let (child, rx) = exec(o)?;
         (Some(child), rx, Some(stderr_painter(o, config)?))
     } else {
-        let (tx, rx) = channel();
+        let (tx, rx) = stream::lines();
         stream::reader(io::stdin(), tx, false);
         (None, rx, None)
     };
@@ -527,7 +561,7 @@ fn exec(o: &LireOpts) -> Result<(Child, Receiver<stream::Line>), CliError> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| CliError::new(format!("{cmd}: {e}"), 1))?;
-    let (tx, rx) = channel();
+    let (tx, rx) = stream::lines();
     stream::reader(child.stdout.take().expect("piped"), tx.clone(), false);
     stream::reader(child.stderr.take().expect("piped"), tx, true);
     Ok((child, rx))

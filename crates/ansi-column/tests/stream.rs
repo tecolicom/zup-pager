@@ -249,3 +249,35 @@ fn empty_page_is_a_page() {
             .all(|l| !l.chars().any(char::is_alphanumeric))
     );
 }
+
+#[test]
+fn stream_same_as_layout_blank_runs() {
+    // runs of blank lines longer than twice the height, empty and of
+    // spaces, at the top of the panes
+    let mut t = String::new();
+    for p in 0..30 {
+        for l in 0..(p % 4 + 1) {
+            t.push_str(&format!("p{p} l{l}\n"));
+        }
+        let blank = if p % 2 == 0 { "" } else { "   " };
+        for _ in 0..(p * 7 % 60) {
+            t.push_str(blank);
+            t.push('\n');
+        }
+    }
+    for height in [6, 10, 23] {
+        same(&t, &doc_settings(80, 3, height));
+    }
+}
+
+#[test]
+fn flush_blank_after_flush_is_empty() {
+    let s = doc_settings(80, 3, 10);
+    let mut st = Stream::new(&s, "-").unwrap();
+    st.push("a").unwrap();
+    assert!(!st.flush().is_empty());
+    // a line of spaces at the top of a pane is taken out: nothing to show
+    st.push("   ").unwrap();
+    assert!(st.flush().is_empty());
+    assert!(!st.pending());
+}

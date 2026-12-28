@@ -251,7 +251,19 @@ impl Stream {
     /// at most `2 * h` lines
     fn decide(&mut self, all: bool) {
         let h = self.h;
-        while !self.rest.is_empty() && (all || self.rest.len() > 2 * h) {
+        loop {
+            // the blank lines at the top of a pane are taken out before
+            // the lines after it are counted; no line is moved to a pane
+            // whose top is blank
+            if !self.s.white_space && self.rest.front().is_some_and(|l| is_blank(l)) {
+                while self.rest.front().is_some_and(|l| is_blank(l)) {
+                    self.rest.pop_front();
+                }
+                self.fresh = true;
+            }
+            if self.rest.is_empty() || !(all || self.rest.len() > 2 * h) {
+                break;
+            }
             let before = self.out.len();
             if self.fresh {
                 let mut t = vec![];
