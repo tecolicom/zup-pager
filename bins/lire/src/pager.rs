@@ -193,6 +193,22 @@ impl<'a> Paging<'a> {
     }
 }
 
+/// Whether the pager is less with -F (in its options or in LESS),
+/// which shows nothing before it has a screen of lines
+pub fn quits_if_one_screen(pager: &str, less_env: &str) -> bool {
+    let mut words = pager.split_whitespace();
+    if !words
+        .next()
+        .is_some_and(|c| c == "less" || c.ends_with("/less"))
+    {
+        return false;
+    }
+    words.chain(less_env.split_whitespace()).any(|w| {
+        w == "--quit-if-one-screen"
+            || (w.starts_with('-') && !w.starts_with("--") && w[1..].contains('F'))
+    })
+}
+
 /// The version of less, and whether it takes --align-shift and
 /// --align-record, by its --version with them; 0 and false when it does
 /// not run
@@ -246,6 +262,19 @@ impl crate::stream::Sink for Paging<'_> {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn quits_if_one_screen_by_f() {
+        assert!(quits_if_one_screen("less -F", ""));
+        assert!(quits_if_one_screen("/opt/bin/less -RF +Gg", ""));
+        assert!(quits_if_one_screen("less --quit-if-one-screen", ""));
+        assert!(quits_if_one_screen("less", "-FRX"));
+        assert!(quits_if_one_screen("less", "-R --quit-if-one-screen"));
+        assert!(!quits_if_one_screen("less", "-crM"));
+        assert!(!quits_if_one_screen("less --file-size", ""));
+        assert!(!quits_if_one_screen("less --follow-name", ""));
+        assert!(!quits_if_one_screen("more -F", ""));
+    }
 
     #[test]
     fn paging_writes_to_pager() {

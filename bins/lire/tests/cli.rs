@@ -409,38 +409,41 @@ fn less_keys_and_options() {
     let to = |args: &[&str], env: &[(&str, &str)]| to_less(args, env);
     assert_eq!(
         to(&["en.txt"], &[]),
-        ("-F +Gg --align-record=-1".into(), PAGE_KEYS.into())
+        ("--file-size --align-record=-1".into(), PAGE_KEYS.into())
     );
     assert_eq!(
         to(&["-L", "en.txt"], &[]),
         (
-            "-F --align-record=-1 -S --shift=85 --rscroll=- --align-shift".into(),
+            "--file-size --align-record=-1 -S --shift=85 --rscroll=- --align-shift".into(),
             LATERAL_KEYS.into()
         )
     );
     assert_eq!(
         to(&["-L", "en.txt", "yamanashi.txt"], &[]),
         (
-            "-F -S --shift=85 --rscroll=- --align-shift".into(),
+            "--file-size -S --shift=85 --rscroll=- --align-shift".into(),
             SIDE_KEYS.into()
         )
     );
     assert_eq!(
         to(&["-L", "en.txt"], &[("FAKE_LESS_OLD", "1")]),
         (
-            "-F -S --shift=85 --rscroll=-".into(),
+            "--file-size -S --shift=85 --rscroll=-".into(),
             OLD_LATERAL_KEYS.into()
         )
     );
     assert_eq!(
         to(&["en.txt"], &[("FAKE_LESS_OLD", "1")]),
-        ("-F +Gg".into(), PAGE_KEYS.into())
+        ("--file-size".into(), PAGE_KEYS.into())
     );
     // no pages: no keys
-    assert_eq!(to(&["-F", "en.txt"], &[]), ("-F +Gg".into(), String::new()));
+    assert_eq!(
+        to(&["-F", "en.txt"], &[]),
+        ("--file-size".into(), String::new())
+    );
     assert_eq!(
         to(&["en.txt", "yamanashi.txt"], &[]),
-        ("-F +Gg".into(), String::new())
+        ("--file-size".into(), String::new())
     );
     // the keys of the user come first
     assert_eq!(
@@ -450,11 +453,14 @@ fn less_keys_and_options() {
     // LIRE_LESSKEY: the keys of -L, and no keys of the pages
     assert_eq!(
         to(&["en.txt"], &[("LIRE_LESSKEY", "z")]),
-        ("-F +Gg --align-record=-1".into(), String::new())
+        ("--file-size --align-record=-1".into(), String::new())
     );
     assert_eq!(to(&["-L", "en.txt"], &[("LIRE_LESSKEY", "z")]).1, "z");
     // --align-record of the user is kept
-    assert_eq!(to(&["en.txt"], &[("LESS", "--align-record=2")]).0, "-F +Gg");
+    assert_eq!(
+        to(&["en.txt"], &[("LESS", "--align-record=2")]).0,
+        "--file-size"
+    );
     assert_eq!(
         to(&["en.txt"], &[("LIRE_PAGER", "less -X")]).0,
         "-X --align-record=-1"
@@ -717,7 +723,10 @@ fn stream_dryrun_pager() {
     let (out, debug) = dry_stream(&[]);
     let pager = out.lines().last().unwrap();
     assert!(
-        pager.starts_with("less -F") && !pager.contains("+Gg"),
+        pager.split(' ').next() == Some("less")
+            && !pager
+                .split(' ')
+                .any(|w| ["-F", "+Gg", "--file-size"].contains(&w)),
         "{out}"
     );
     assert!(debug.contains("stream=1"), "{debug}");
@@ -727,7 +736,7 @@ fn stream_dryrun_pager() {
 fn file_dryrun_pager() {
     let (out, debug) = dry_stream(&["en.txt"]);
     assert!(
-        out.lines().last().unwrap().starts_with("less -F +Gg"),
+        out.lines().last().unwrap().starts_with("less --file-size"),
         "{out}"
     );
     assert!(debug.contains("stream=0"), "{debug}");
@@ -780,13 +789,64 @@ fn exec_pager_gone_kills() {
     // a command which ignores SIGTERM gets SIGKILL after a grace
     let start = std::time::Instant::now();
     let out = lire_with(
-        &["--pager=true", "-e", "sh", "-c", "trap '' TERM; echo a; exec sleep 60"],
+        &[
+            "--pager=true",
+            "-e",
+            "sh",
+            "-c",
+            "trap '' TERM; echo a; exec sleep 60",
+        ],
         (80, 24),
         &[],
         None,
     );
     assert!(start.elapsed() < std::time::Duration::from_secs(5));
     assert_eq!(out.status.code(), Some(137));
+}
+
+/// The lines a less in PATH gets from lire -e with a pause in the
+/// output, with the pager given
+fn to_less_stream(pager: &str) -> usize {
+    let dir = std::env::temp_dir().join(format!(
+        "lire-less-stream-{}-{}",
+        std::process::id(),
+        pager.replace(' ', "_")
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let less = dir.join("less");
+    std::fs::write(
+        &less,
+        "#!/bin/sh\ncase \"$*\" in *--version*) echo 'less 716'; exit 0 ;; esac\ncat > \"$FAKE_LESS_OUT\"\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&less, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = dir.join("out");
+    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let env = [
+        ("PATH", path.as_str()),
+        ("FAKE_LESS_OUT", out.to_str().unwrap()),
+        ("LIRE_PAGER", pager),
+    ];
+    let o = lire_with(
+        &["-C2", "-P8", "-e", "sh", "-c", "seq 3; sleep 2; seq 4 5"],
+        (80, 24),
+        &env,
+        None,
+    );
+    assert_eq!(o.status.code(), Some(0));
+    let n = std::fs::read_to_string(&out).unwrap().lines().count();
+    std::fs::remove_dir_all(&dir).unwrap();
+    n
+}
+
+#[test]
+fn stream_fills_screen_only_for_f() {
+    // less -F shows nothing before a screen of lines: the page not full
+    // is followed by empty pages for it, and not for less without -F
+    let with_f = to_less_stream("less -F");
+    let without = to_less_stream("less");
+    assert!(without < with_f, "{without} {with_f}");
 }
 
 #[test]
@@ -797,7 +857,7 @@ fn no_stream_with_layout_of_all() {
         let (out, debug) = dry_stream(args);
         assert!(debug.contains("stream=0"), "{args:?}: {debug}");
         assert!(
-            out.lines().last().unwrap().starts_with("less -F +Gg"),
+            out.lines().last().unwrap().starts_with("less --file-size"),
             "{args:?}: {out}"
         );
         assert!(out.contains("%n/%N"), "{args:?}: {out}");

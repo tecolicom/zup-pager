@@ -192,9 +192,10 @@ pub fn plan(
             .then(|| env("LIRE_PAGE_PAGER"))
             .flatten()
             .or_else(|| env("LIRE_PAGER"))
-            // +Gg reads all the input before showing it, for -F and the
-            // percentage
-            .unwrap_or(if stream { "less -F" } else { "less -F +Gg" }.into())
+            // without -F, so that less acts the same with any length;
+            // --file-size reads all the input before showing it, for the
+            // percentage, which a stream has not
+            .unwrap_or(if stream { "less" } else { "less --file-size" }.into())
     });
     let lateral_width = (term_width / cols.max(1)).max(1);
     debug.push(format!(

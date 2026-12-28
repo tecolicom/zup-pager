@@ -480,7 +480,12 @@ fn stream_input(
     };
     let mut options = stream::Options {
         wait: None,
-        screen_lines: size.1.saturating_sub(1).max(1),
+        // a screen to fill only for less -F
+        screen_lines: plan
+            .pager
+            .as_deref()
+            .filter(|p| pager::quits_if_one_screen(p, &env("LESS").unwrap_or_default()))
+            .map_or(0, |_| size.1.saturating_sub(1).max(1)),
         page_lines: s.height,
         stderr,
     };

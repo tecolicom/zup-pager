@@ -75,7 +75,8 @@ pub struct Options {
     pub wait: Option<Duration>,
     /// The lines of the screen of the pager, and of a page drawn: the
     /// screen is filled up with empty pages after a page not full, for
-    /// `less -F`, which shows nothing before a screen of lines
+    /// `less -F`, which shows nothing before a screen of lines (0 for
+    /// none)
     pub screen_lines: usize,
     pub page_lines: usize,
     /// The color of the lines of the standard error
