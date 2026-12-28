@@ -750,6 +750,20 @@ fn exec_pager_gone_stops() {
 }
 
 #[test]
+fn exec_pager_gone_kills() {
+    // a command which ignores SIGTERM gets SIGKILL after a grace
+    let start = std::time::Instant::now();
+    let out = lire_with(
+        &["--pager=true", "-e", "sh", "-c", "trap '' TERM; echo a; exec sleep 60"],
+        (80, 24),
+        &[],
+        None,
+    );
+    assert!(start.elapsed() < std::time::Duration::from_secs(5));
+    assert_eq!(out.status.code(), Some(137));
+}
+
+#[test]
 fn no_stream_with_layout_of_all() {
     // the layouts which need all the text: the pager and the labels are
     // those of a file

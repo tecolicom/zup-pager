@@ -579,13 +579,24 @@ fn wait(mut child: Child) -> u8 {
     }
 }
 
+/// How long a command has to end after SIGTERM, before SIGKILL
+const GRACE: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Stop the command, when the pager has quit before its end, and give
-/// its status
-fn stop(child: Child) -> u8 {
+/// its status: SIGTERM, and SIGKILL if it has not ended after GRACE
+fn stop(mut child: Child) -> u8 {
     if let Ok(pid) = libc::pid_t::try_from(child.id()) {
         // SAFETY: kill() with the pid of a child which is not waited for
         unsafe { libc::kill(pid, libc::SIGTERM) };
     }
+    let start = std::time::Instant::now();
+    while start.elapsed() < GRACE {
+        match child.try_wait() {
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            _ => return wait(child),
+        }
+    }
+    let _ = child.kill();
     wait(child)
 }
 
