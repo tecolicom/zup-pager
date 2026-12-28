@@ -15,6 +15,8 @@ pub enum ColumnError {
     NotEnoughSpace,
     /// The pages have no room for the text
     NotEnoughHeight,
+    /// The layout needs all the text: it is not made a few lines at a time
+    NotStreamable,
     /// A setting of the folding the width of the panes cannot take
     Fold(ansi_text::FoldError),
     /// An item format which is not PRE%sPOST
@@ -30,6 +32,7 @@ impl fmt::Display for ColumnError {
             ColumnError::UnknownMark(s) => write!(f, "{s}: unknown mark"),
             ColumnError::NotEnoughSpace => write!(f, "Not enough space."),
             ColumnError::NotEnoughHeight => write!(f, "Not enough height."),
+            ColumnError::NotStreamable => write!(f, "the layout needs all the text"),
             ColumnError::Fold(e) => write!(f, "{e}"),
             ColumnError::BadFormat(s) => write!(f, "{s}: only a format of one %s is supported."),
         }

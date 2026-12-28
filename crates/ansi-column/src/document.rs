@@ -23,6 +23,16 @@ fn eol(s: &str) -> usize {
 /// Split the text into lines as Perl's split does: the empty lines at
 /// the end are not kept.
 fn split_lines(text: &str) -> Vec<String> {
+    let mut lines = split_eol(text);
+    while lines.last().is_some_and(String::is_empty) {
+        lines.pop();
+    }
+    lines
+}
+
+/// Split the text into lines at `\R`, all of them: a text without a line
+/// end is a line
+pub(crate) fn split_eol(text: &str) -> Vec<String> {
     let mut lines = vec![];
     let (mut start, mut i) = (0, 0);
     while i < text.len() {
@@ -36,9 +46,6 @@ fn split_lines(text: &str) -> Vec<String> {
         }
     }
     lines.push(text[start..].to_string());
-    while lines.last().is_some_and(String::is_empty) {
-        lines.pop();
-    }
     lines
 }
 
@@ -61,6 +68,18 @@ fn sgr(s: &str, params: impl Fn(u8) -> bool) -> usize {
 /// form feed and a reset just after it go with it.  No part is made
 /// after the last form feed when nothing follows it.
 fn split_formfeed(text: &str) -> Vec<String> {
+    let mut parts = formfeed_parts(text);
+    while parts.last().is_some_and(String::is_empty) {
+        parts.pop();
+    }
+    if parts.is_empty() {
+        parts.push(String::new());
+    }
+    parts
+}
+
+/// The parts of the text between form feeds, all of them
+pub(crate) fn formfeed_parts(text: &str) -> Vec<String> {
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < text.len() {
@@ -91,14 +110,7 @@ fn split_formfeed(text: &str) -> Vec<String> {
             i += c.len_utf8();
         }
     }
-    let mut parts: Vec<String> = out.split('\x0c').map(str::to_string).collect();
-    while parts.last().is_some_and(String::is_empty) {
-        parts.pop();
-    }
-    if parts.is_empty() {
-        parts.push(String::new());
-    }
-    parts
+    out.split('\x0c').map(str::to_string).collect()
 }
 
 impl Document {
