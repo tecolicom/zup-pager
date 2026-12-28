@@ -20,7 +20,8 @@ use args::{Action, LireOpts, Style, parse_lire};
 use std::io::{self, IsTerminal, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::process::ExitCode;
+use std::process::{Child, ExitCode, Stdio};
+use std::sync::mpsc::{Receiver, channel};
 
 const USAGE: &str = include_str!("usage.txt");
 
@@ -218,7 +219,7 @@ fn run() -> Result<u8, CliError> {
     if (plan.pager.is_some() || o.output.is_some()) && env("ANSICOLOR_NO_RESET_EL").is_none() {
         config.no_reset_el = true;
     }
-    let (inputs, status) = inputs(&o)?;
+    let (inputs, status) = inputs(&o, &config)?;
     let images = images.filter(|_| {
         md_opts.is_some()
             || inputs
@@ -360,29 +361,72 @@ fn run() -> Result<u8, CliError> {
 
 /// The texts: of the files, or the output of the command of -e, with
 /// the status (that of the command, or 1 when a file is not read)
-fn inputs(o: &LireOpts) -> Result<(Vec<Input>, u8), CliError> {
+fn inputs(o: &LireOpts, config: &Config) -> Result<(Vec<Input>, u8), CliError> {
     if !o.exec {
         return Ok(read_inputs("lire", &o.files));
     }
-    let (cmd, args) = o.files.split_first().expect("a command");
-    let out = std::process::Command::new(cmd)
-        .args(args)
-        .stdin(std::process::Stdio::inherit())
-        .stderr(std::process::Stdio::inherit())
-        .output()
-        .map_err(|e| CliError::new(format!("{cmd}: {e}"), 1))?;
-    let status = match (out.status.code(), out.status.signal()) {
-        (Some(c), _) => c.clamp(0, 255) as u8,
-        // by a signal, as a shell tells it
-        (None, Some(sig)) => (128 + sig).clamp(0, 255) as u8,
-        (None, None) => 1,
-    };
+    let (child, rx) = exec(o)?;
+    let painter = stderr_painter(o, config)?;
+    let mut text = String::new();
+    for line in rx {
+        let l = match line {
+            stream::Line::Out(l) => l,
+            stream::Line::Err(l) => painter.paint(&l),
+        };
+        text.push_str(&l);
+        text.push('\n');
+    }
     let input = Input {
-        name: cmd.clone(),
-        text: String::from_utf8_lossy(&out.stdout).into_owned(),
+        name: o.files[0].clone(),
+        text,
         highlight: false,
     };
-    Ok((vec![input], status))
+    Ok((vec![input], wait(child)))
+}
+
+/// The color of the lines of the standard error of -e
+fn stderr_painter(o: &LireOpts, config: &Config) -> Result<ansi_color::Painter, CliError> {
+    ansi_color::Painter::new(&o.stderr_color, config)
+        .map_err(|e| CliError::new(format!("{}: {e}", o.stderr_color), 2))
+}
+
+/// Run the command of -e, with the lines of its standard output and of
+/// its standard error read as they come, in the order they come
+fn exec(o: &LireOpts) -> Result<(Child, Receiver<stream::Line>), CliError> {
+    let (cmd, args) = o.files.split_first().expect("a command");
+    let mut child = std::process::Command::new(cmd)
+        .args(args)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| CliError::new(format!("{cmd}: {e}"), 1))?;
+    let (tx, rx) = channel();
+    stream::reader(child.stdout.take().expect("piped"), tx.clone(), false);
+    stream::reader(child.stderr.take().expect("piped"), tx, true);
+    Ok((child, rx))
+}
+
+/// The status of the command: by a signal, as a shell tells it
+fn wait(mut child: Child) -> u8 {
+    match child.wait() {
+        Ok(status) => match (status.code(), status.signal()) {
+            (Some(c), _) => c.clamp(0, 255) as u8,
+            (None, Some(sig)) => (128 + sig).clamp(0, 255) as u8,
+            (None, None) => 1,
+        },
+        Err(_) => 1,
+    }
+}
+
+/// Stop the command, when the pager has quit before its end, and give
+/// its status
+fn stop(child: Child) -> u8 {
+    if let Ok(pid) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: kill() with the pid of a child which is not waited for
+        unsafe { libc::kill(pid, libc::SIGTERM) };
+    }
+    wait(child)
 }
 
 /// The pager going to the line (from 1): in place of +Gg, after G (so
@@ -451,7 +495,7 @@ fn show(
                     && pager::less_features(cmd).0 >= image::LESS_VERSION
             })
     });
-    let (inputs, status) = inputs(o)?;
+    let (inputs, status) = inputs(o, &config)?;
     let mut text = String::new();
     if names.iter().any(|n| markdown::is_markdown(n, o.markdown)) {
         let mode = markdown::mode(o, bg);

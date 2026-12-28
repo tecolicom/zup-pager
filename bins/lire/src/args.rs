@@ -157,6 +157,9 @@ pub struct LireOpts {
     /// `-e`: the first of the files is a command to run, and the others
     /// are its arguments
     pub exec: bool,
+    /// The color of the lines of the standard error of `-e`, by
+    /// `--cm STDERR=COLOR`
+    pub stderr_color: String,
     pub debug: usize,
     pub dryrun: bool,
     /// The highlighter: pandoc by default
@@ -198,6 +201,7 @@ impl Default for LireOpts {
             mode: None,
             md: MdOpts::default(),
             exec: false,
+            stderr_color: "R".into(),
             debug: 0,
             dryrun: false,
             highlight: Some("pandoc".into()),
@@ -383,6 +387,10 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
             // the labels of Markdown are in lower case, those of the
             // panes (TEXT, BORDER) in upper case
             "colormap" if v.starts_with(|c: char| c.is_ascii_lowercase()) => o.md.colormap.push(v),
+            // that of the standard error of -e is of lire
+            "colormap" if v.starts_with("STDERR=") => {
+                o.stderr_color = v["STDERR=".len()..].to_string()
+            }
             "colormap" => pass(vec![format!("--cm={v}")]),
             "fold" => o.md.fold = Some(on),
             "refill" => o.md.refill = Some(v),

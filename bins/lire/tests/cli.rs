@@ -470,7 +470,8 @@ fn exec_failure() {
     );
     assert_eq!(out.status.code(), Some(3));
     assert!(strip(&String::from_utf8_lossy(&out.stdout)).contains('x'));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("err"));
+    // the standard error is in the output, as with nup
+    assert!(strip(&String::from_utf8_lossy(&out.stdout)).contains("err"));
 }
 
 #[test]
@@ -574,4 +575,79 @@ fn exec_killed_by_a_signal() {
         None,
     );
     assert_eq!(out.status.code(), Some(143));
+}
+
+/// The SGR sequence just before the word in the output, if any
+fn color_before(out: &str, word: &str) -> Option<String> {
+    let at = out.find(word)?;
+    let before = &out[..at];
+    let start = before.rfind('\x1b')?;
+    let seq = &before[start..];
+    (seq.ends_with('m') && !seq[1..].contains(|c: char| c.is_whitespace())).then(|| seq.to_string())
+}
+
+#[test]
+fn exec_merges_stderr() {
+    let out = lire_with(
+        &[
+            "--no-pager",
+            "-e",
+            "sh",
+            "-c",
+            "echo outline; echo errline >&2",
+        ],
+        (80, 24),
+        &[],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("outline") && text.contains("errline"),
+        "{text}"
+    );
+    assert!(color_before(&text, "errline").is_some(), "{text:?}");
+    assert!(color_before(&text, "outline").is_none(), "{text:?}");
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("errline"));
+}
+
+#[test]
+fn exec_stderr_color() {
+    let red = lire(&["-e", "sh", "-c", "echo errline >&2"], (80, 24));
+    let blue = lire(
+        &["--cm", "STDERR=B", "-e", "sh", "-c", "echo errline >&2"],
+        (80, 24),
+    );
+    let (r, b) = (
+        color_before(&red, "errline"),
+        color_before(&blue, "errline"),
+    );
+    assert!(r.is_some() && b.is_some() && r != b, "{r:?} {b:?}");
+}
+
+#[test]
+fn exec_many_lines_both() {
+    let text = lire(
+        &["-e", "sh", "-c", "seq 1 20000; seq 20001 40000 >&2"],
+        (80, 24),
+    );
+    let mut numbers: Vec<u32> = strip(&text)
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|w| w.parse().ok())
+        .filter(|&n| n > 0)
+        .collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    assert_eq!(numbers.len(), 40000);
+}
+
+#[test]
+fn exec_status_kept() {
+    let out = lire_with(
+        &["--no-pager", "-e", "sh", "-c", "echo a; exit 3"],
+        (80, 24),
+        &[],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(3));
 }
