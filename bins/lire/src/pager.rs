@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 
 /// The variables for less, given to the pager when they are not set
 pub const LESS_ENV: &[(&str, &str)] = &[
@@ -99,49 +99,98 @@ pub fn page(
     levels: Option<&LevelDir>,
     env: &[(&str, String)],
 ) -> io::Result<Option<(u8, usize)>> {
-    let mut cmd = Command::new("sh");
-    cmd.arg("-c").arg(command).stdin(Stdio::piped());
-    if let Some(d) = levels {
-        cmd.env("LIRE_LEVEL_DIR", d.path());
-    }
-    if let Some(keys) = lesskey {
-        let user = std::env::var("LESSKEY_CONTENT").unwrap_or_default();
-        cmd.env(
-            "LESSKEY_CONTENT",
-            if user.is_empty() {
-                keys.to_string()
-            } else {
-                format!("{user}\n#command\n{keys}")
-            },
-        );
-    }
-    for (k, v) in LESS_ENV {
-        if std::env::var_os(k).is_none() {
+    let mut p = Paging::start(command, lesskey, levels, env)?;
+    p.write(text)?;
+    p.finish()
+}
+
+/// The pager, run by `sh -c`, to which the text is written a part at a
+/// time: as `page`, which is the text written at once
+pub struct Paging<'a> {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    levels: Option<&'a LevelDir>,
+    _ignore: IgnoreInterrupt,
+}
+
+impl<'a> Paging<'a> {
+    /// Start the pager, with the keys and the variables of `page`
+    pub fn start(
+        command: &str,
+        lesskey: Option<&str>,
+        levels: Option<&'a LevelDir>,
+        env: &[(&str, String)],
+    ) -> io::Result<Paging<'a>> {
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c").arg(command).stdin(Stdio::piped());
+        if let Some(d) = levels {
+            cmd.env("LIRE_LEVEL_DIR", d.path());
+        }
+        if let Some(keys) = lesskey {
+            let user = std::env::var("LESSKEY_CONTENT").unwrap_or_default();
+            cmd.env(
+                "LESSKEY_CONTENT",
+                if user.is_empty() {
+                    keys.to_string()
+                } else {
+                    format!("{user}\n#command\n{keys}")
+                },
+            );
+        }
+        for (k, v) in LESS_ENV {
+            if std::env::var_os(k).is_none() {
+                cmd.env(k, v);
+            }
+        }
+        // those given, which are made of the values of the user, in place of
+        // the defaults
+        for (k, v) in env {
             cmd.env(k, v);
         }
+        // the pager is started first, so that it takes the signals as usual
+        let mut child = cmd.spawn()?;
+        let _ignore = IgnoreInterrupt::new();
+        let stdin = child.stdin.take();
+        Ok(Paging {
+            child,
+            stdin,
+            levels,
+            _ignore,
+        })
     }
-    // those given, which are made of the values of the user, in place of
-    // the defaults
-    for (k, v) in env {
-        cmd.env(k, v);
+
+    /// Write the text to the pager: false when the pager has quit
+    pub fn write(&mut self, text: &str) -> io::Result<bool> {
+        let Some(stdin) = self.stdin.as_mut() else {
+            return Ok(false);
+        };
+        match stdin.write_all(text.as_bytes()) {
+            Ok(()) => Ok(true),
+            // the pager has quit
+            Err(e) if e.kind() == io::ErrorKind::BrokenPipe => {
+                self.stdin = None;
+                Ok(false)
+            }
+            Err(e) => Err(e),
+        }
     }
-    // the pager is started first, so that it takes the signals as usual
-    let mut child = cmd.spawn()?;
-    let _ignore = IgnoreInterrupt::new();
-    let mut stdin = child.stdin.take().expect("piped");
-    match stdin.write_all(text.as_bytes()) {
-        // the pager has quit
-        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => {}
-        other => other?,
+
+    /// Whether the pager has quit
+    pub fn gone(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(Some(_)))
     }
-    drop(stdin);
-    let status = child.wait()?;
-    // a level asked for by a key, which ends less by SIGTERM: a count
-    // left by a key whose less went on is not taken
-    let ended =
-        status.signal() == Some(libc::SIGTERM) || status.code() == Some(128 + libc::SIGTERM);
-    let asked = levels.and_then(LevelDir::take);
-    Ok(asked.filter(|_| ended))
+
+    /// The end of the text: wait for the pager, and give what `page` gives
+    pub fn finish(mut self) -> io::Result<Option<(u8, usize)>> {
+        drop(self.stdin.take());
+        let status = self.child.wait()?;
+        // a level asked for by a key, which ends less by SIGTERM: a count
+        // left by a key whose less went on is not taken
+        let ended =
+            status.signal() == Some(libc::SIGTERM) || status.code() == Some(128 + libc::SIGTERM);
+        let asked = self.levels.and_then(LevelDir::take);
+        Ok(asked.filter(|_| ended))
+    }
 }
 
 /// The version of less, and whether it takes --align-shift and
@@ -177,4 +226,38 @@ pub fn less_features(less: &str) -> (u32, bool, bool) {
         })
     };
     (version, has("align-shift"), has("align-record"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn paging_writes_to_pager() {
+        let file = std::env::temp_dir().join(format!("lire-paging-{}", std::process::id()));
+        let command = format!("cat > '{}'", file.display());
+        let mut p = Paging::start(&command, None, None, &[]).unwrap();
+        assert!(p.write("one\n").unwrap());
+        assert!(p.write("two\n").unwrap());
+        assert_eq!(p.finish().unwrap(), None);
+        let text = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(text, "one\ntwo\n");
+    }
+
+    #[test]
+    fn paging_tells_pager_gone() {
+        let mut p = Paging::start("true", None, None, &[]).unwrap();
+        let start = Instant::now();
+        while !p.gone() {
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "the pager goes on"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!p.write("line\n").unwrap());
+        assert_eq!(p.finish().unwrap(), None);
+    }
 }
