@@ -33,3 +33,18 @@ lire のマニュアルはまだ書いていない。中身は mdee（と nup）
   長さによって振る舞いが変わらない。`--file-size` は `+Gg` と同じく表示の前に入力を
   全部読み、パーセントを出せるようにする（less 590 以降）。前の形にしたいときは
   `--pager='less -F +Gg'` か、lirerc の `option default` で与える。
+- 端末への問い合わせ（2026-12-29、段階 3b-2）: Markdown を表示し、出力が端末のとき、
+  端末に名前と版（XTVERSION）、kitty の画像を受け取るか、手元のファイルをパスで読むかを
+  一度に聞き、DA1 の答えまで、または 1 秒まで待つ。答えを環境変数（`TERM_PROGRAM` など）より
+  先に信じる。screen、Emacs の中、`TERM` が `linux`、`dumb` のときは聞かない。聞いている
+  あいだに打ったキーは捨てられる（mdee と同じ）。
+- `--image-inline=file|data`（2026-12-29）: 付けなければ、ファイルを読む端末では `file`
+  （画像のパスを送る。JPEG と GIF は PNG にして `$TMPDIR/lire-UID/` に置き、消さない）、
+  ほかと herdr では `data`。`rows` と `none` は受け付けない。
+- tmux（2026-12-29）: 外の端末を tmux に聞き（iTerm2 3.7.3 以上、Ghostty、kitty、herdr。
+  24 ビットの色（`RGB`）が要る）、画像を less を起こす前に一度だけ、tmux の passthrough に
+  包んで送る。less は 632 以上でよい。`allow-passthrough` が `off` なら、lire が動いている
+  あいだだけそのペインで `on` にし、終わると（SIGTERM などで終わっても、less が終わってから）
+  元に戻す。別の端末から attach し直すと画像は描かれない（lire をもう一度動かす）。screen では
+  出さない。tmux の中の less でマウスのホイールを使うには、less に `--mouse` が要る（lire に
+  限らない。tmux がホイールを less に渡すが、less がマウスを受け付けないと何も起きない）。
