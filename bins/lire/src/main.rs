@@ -135,19 +135,7 @@ fn run() -> Result<u8, CliError> {
             stream,
         )
     };
-    // the standard input or the output of -e is read for a while
-    // first: when it ends meanwhile, it is shown as a file (less reads it
-    // all, and the labels tell the total)
-    let mut source = if streams(&o) && !o.dryrun {
-        Some(start(&o)?)
-    } else {
-        None
-    };
-    let streaming = match &source {
-        Some((_, src)) => !src.ended,
-        None => streams(&o),
-    };
-    let mut plan = plan_for(streaming)?;
+    let mut plan = plan_for(streams(&o))?;
     // the options of ansicolumn may make a layout which needs all the
     // text: then the pager and the labels are those of all the text
     if plan.stream && !layout_streams(&o, &plan, size)? {
@@ -220,7 +208,7 @@ fn run() -> Result<u8, CliError> {
     // the definitions built in ansicolumn; its rc file is not read: the
     // settings of lire are in that of lire
     let rc = Rc::parse(default_rc::ANSICOLUMN);
-    let column = |markdown: bool, intact: bool| {
+    let column = |ac_args: &[String], markdown: bool, intact: bool| {
         let mut ac = vec![];
         if markdown {
             // as mdee gives nup: the text is folded with the run-in width
@@ -231,7 +219,7 @@ fn run() -> Result<u8, CliError> {
             // the images are kept in a pane, among the other files too
             ac.push("--intact".into());
         }
-        ac.extend(plan.ac_args.iter().cloned());
+        ac.extend(ac_args.iter().cloned());
         ac.push("--".into());
         ac.extend(names.iter().cloned());
         match parse_column_opts(rc.expand(ac)?, size)? {
@@ -242,21 +230,39 @@ fn run() -> Result<u8, CliError> {
     // the layout of mdee is for the files all of Markdown, at level 1 or
     // 2; that of nup for the others, and for level 0
     let all_markdown = names.iter().all(|n| markdown::is_markdown(n, o.markdown));
-    let opts = column(false, false)?;
+    let mut opts = column(&plan.ac_args, false, false)?;
     // with the images among the other files, which are laid out as they
     // are unless they have the separators of --intact
-    let opts_intact = match &images {
-        Some(_) if !all_markdown => Some(column(false, true)?),
+    let mut opts_intact = match &images {
+        Some(_) if !all_markdown => Some(column(&plan.ac_args, false, true)?),
         _ => None,
     };
     let md_opts = if all_markdown {
-        Some(column(true, true)?)
+        Some(column(&plan.ac_args, true, true)?)
     } else {
         None
     };
     // the pager (or the file of -o) keeps the colors to the end of a line
     if (plan.pager.is_some() || o.output.is_some()) && env("ANSICOLOR_NO_RESET_EL").is_none() {
         config.no_reset_el = true;
+    }
+    // the standard input or the output of -e is read for a while first,
+    // all being checked: when it ends meanwhile, it is shown as a file
+    // (less reads it all, and the labels tell the total)
+    let mut source = None;
+    if plan.stream {
+        let (child, src) = start(&o)?;
+        if src.ended {
+            plan = plan_for(false)?;
+            opts = column(&plan.ac_args, false, false)?;
+            if opts_intact.is_some() {
+                opts_intact = Some(column(&plan.ac_args, false, true)?);
+            }
+            if o.debug > 0 {
+                eprintln!("debug: the input ended in the first second: stream=0");
+            }
+        }
+        source = Some((child, src));
     }
     if plan.stream
         && let Some((child, src)) = source.take()

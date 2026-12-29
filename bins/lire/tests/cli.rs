@@ -715,15 +715,36 @@ fn stream_same_as_file() {
     let file = std::env::temp_dir().join(format!("lire-stream-{}.txt", std::process::id()));
     std::fs::write(&file, &text).unwrap();
     let from_file = lire(&["--no-page-number", file.to_str().unwrap()], (170, 40));
-    std::fs::remove_file(&file).unwrap();
+    // the input goes on after the first second: it is streamed
+    let cat = format!("cat {}; sleep 1.5", file.display());
     let out = lire_with(
-        &["--no-pager", "--no-page-number"],
+        &["--no-pager", "--no-page-number", "-e", "sh", "-c", &cat],
         (170, 40),
         &[],
-        Some(text.as_bytes()),
+        None,
     );
+    std::fs::remove_file(&file).unwrap();
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(String::from_utf8(out.stdout).unwrap(), from_file);
+}
+
+#[test]
+fn exec_not_run_on_error() {
+    // the options are all checked before the command of -e runs
+    let mark = std::env::temp_dir().join(format!("lire-ran-{}", std::process::id()));
+    let start = std::time::Instant::now();
+    let cmd = format!("touch {}; sleep 60", mark.display());
+    let out = lire_with(
+        &["--heading-markup=zz", "-e", "sh", "-c", &cmd],
+        (170, 40),
+        &[],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("--heading-markup"), "{err}");
+    assert!(start.elapsed() < std::time::Duration::from_secs(1));
+    assert!(!mark.exists());
 }
 
 #[test]
