@@ -234,8 +234,13 @@ pub fn ask(tty: &File, query: &[u8], timeout: Duration, done: impl Fn(&[u8]) -> 
             };
             // SAFETY: one pollfd; a while at a time, for a signal
             // taken by another thread
-            let r =
-                unsafe { libc::poll(&mut p, 1, left.as_micros().div_ceil(1000).min(50) as libc::c_int) };
+            let r = unsafe {
+                libc::poll(
+                    &mut p,
+                    1,
+                    left.as_micros().div_ceil(1000).min(50) as libc::c_int,
+                )
+            };
             if r < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
                 continue;
             }
