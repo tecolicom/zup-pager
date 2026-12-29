@@ -277,7 +277,7 @@ pub fn probe(tty: &File, timeout: Duration) -> Option<Probe> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     use std::os::fd::FromRawFd;
@@ -285,10 +285,10 @@ mod tests {
 
     /// the terminals are asked one at a time: the handlers of the
     /// signals are of the process
-    static PTY: Mutex<()> = Mutex::new(());
+    pub(crate) static PTY: Mutex<()> = Mutex::new(());
 
     /// A pty: the terminal and the other side
-    fn pty() -> (File, File) {
+    pub(crate) fn pty() -> (File, File) {
         let (mut master, mut slave) = (0, 0);
         // SAFETY: openpty fills the two descriptors
         let r = unsafe {

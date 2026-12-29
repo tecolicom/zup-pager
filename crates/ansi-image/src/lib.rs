@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 include!("diacritics.rs");
 
 pub mod probe;
+pub mod tmux;
 
 /// The placeholder of a cell of an image
 pub const PLACEHOLDER: char = '\u{10EEEE}';
