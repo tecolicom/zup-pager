@@ -6,7 +6,11 @@
 //! another one.  The replies end with that of DA1, which every terminal
 //! gives.
 
+use std::fs::File;
+use std::os::fd::AsRawFd;
 use std::path::Path;
+use std::sync::atomic::{AtomicI32, AtomicPtr, AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
 /// What the terminal tells
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -119,9 +123,264 @@ pub fn replies(input: &[u8]) -> Option<Probe> {
     Some(p)
 }
 
+/// A PNG of a pixel, for the query of a file: iTerm2 reads nothing
+/// else by its path
+const PIXEL: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC";
+
+fn unbase64(s: &str) -> Vec<u8> {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let (mut n, mut bits) = (0u32, 0);
+    for c in s.bytes() {
+        let Some(v) = T.iter().position(|t| *t == c) else {
+            continue;
+        };
+        n = (n << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((n >> bits) as u8);
+        }
+    }
+    out
+}
+
+/// The modes of the terminal being asked, and its descriptor, for the
+/// handler of the signals
+static SAVED: AtomicPtr<libc::termios> = AtomicPtr::new(std::ptr::null_mut());
+static SAVED_FD: AtomicI32 = AtomicI32::new(-1);
+const SIGNALS: [libc::c_int; 3] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
+
+/// The modes put back, and the signal taken as it would have been
+extern "C" fn on_signal(sig: libc::c_int) {
+    let t = SAVED.load(Ordering::SeqCst);
+    // SAFETY: tcsetattr, signal and raise are async-signal-safe, and
+    // the modes are those saved, which live until they are taken back
+    unsafe {
+        if !t.is_null() {
+            let fd = SAVED_FD.load(Ordering::SeqCst);
+            libc::tcsetattr(fd, libc::TCSANOW, t);
+            libc::tcflush(fd, libc::TCIFLUSH);
+        }
+        libc::signal(sig, libc::SIG_DFL);
+        libc::raise(sig);
+    }
+}
+
+/// Writes `query` to the terminal and reads what it answers, until
+/// `done` says that it is all or for `timeout`.  On a terminal, echo and
+/// the input by lines are off meanwhile, and are put back, with the
+/// input not read thrown away, at the end and on SIGINT, SIGTERM and
+/// SIGHUP.
+pub fn ask(tty: &File, query: &[u8], timeout: Duration, done: impl Fn(&[u8]) -> bool) -> Vec<u8> {
+    use std::io::{Read, Write};
+    let fd = tty.as_raw_fd();
+    // SAFETY: a termios is filled by tcgetattr
+    let mut old: libc::termios = unsafe { std::mem::zeroed() };
+    let term = unsafe { libc::tcgetattr(fd, &mut old) } == 0;
+    let mut handlers = Vec::new();
+    if term {
+        SAVED_FD.store(fd, Ordering::SeqCst);
+        SAVED.store(Box::into_raw(Box::new(old)), Ordering::SeqCst);
+        for s in SIGNALS {
+            // SAFETY: the handler does only what is safe in it
+            let h = unsafe { libc::signal(s, on_signal as *const () as libc::sighandler_t) };
+            handlers.push((s, h));
+        }
+        let mut raw = old;
+        raw.c_lflag &= !(libc::ECHO | libc::ICANON);
+        raw.c_cc[libc::VMIN] = 1;
+        raw.c_cc[libc::VTIME] = 0;
+        // SAFETY: the modes of an open terminal
+        unsafe { libc::tcsetattr(fd, libc::TCSANOW, &raw) };
+    }
+    let mut got = Vec::new();
+    if (&*tty).write_all(query).is_ok() {
+        let end = Instant::now() + timeout;
+        let mut buf = [0; 4096];
+        while !done(&got) {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            let mut p = libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: one pollfd
+            let r = unsafe { libc::poll(&mut p, 1, left.as_millis().max(1) as libc::c_int) };
+            if r < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            if r <= 0 {
+                break;
+            }
+            match (&*tty).read(&mut buf) {
+                Ok(n) if n > 0 => got.extend_from_slice(&buf[..n]),
+                _ => break,
+            }
+        }
+    }
+    if term {
+        // SAFETY: the modes saved, of the same terminal
+        // not TCSAFLUSH, which waits until the output has gone
+        unsafe {
+            libc::tcsetattr(fd, libc::TCSANOW, &old);
+            libc::tcflush(fd, libc::TCIFLUSH);
+        }
+        for (s, h) in handlers {
+            // SAFETY: the handler which was there
+            unsafe { libc::signal(s, h) };
+        }
+        let t = SAVED.swap(std::ptr::null_mut(), Ordering::SeqCst);
+        if !t.is_null() {
+            // SAFETY: made by Box::into_raw above, and no longer seen
+            drop(unsafe { Box::from_raw(t) });
+        }
+    }
+    got
+}
+
+static SERIAL: AtomicU32 = AtomicU32::new(0);
+
+/// A PNG of a pixel in a file of its own, for a query: removed when it
+/// is dropped
+pub(crate) struct Pixel(pub std::path::PathBuf);
+
+impl Pixel {
+    pub(crate) fn new() -> Option<Pixel> {
+        let n = SERIAL.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "tty-graphics-protocol-{}-{n}.png",
+            std::process::id()
+        ));
+        std::fs::write(&path, unbase64(PIXEL)).ok()?;
+        Some(Pixel(path))
+    }
+}
+
+impl Drop for Pixel {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Asks the terminal (see the module), for `timeout`: none when it does
+/// not answer
+pub fn probe(tty: &File, timeout: Duration) -> Option<Probe> {
+    let pixel = Pixel::new()?;
+    let got = ask(tty, queries(&pixel.0).as_bytes(), timeout, da1_end);
+    drop(pixel);
+    replies(&got)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::os::fd::FromRawFd;
+    use std::sync::Mutex;
+
+    /// the terminals are asked one at a time: the handlers of the
+    /// signals are of the process
+    static PTY: Mutex<()> = Mutex::new(());
+
+    /// A pty: the terminal and the other side
+    fn pty() -> (File, File) {
+        let (mut master, mut slave) = (0, 0);
+        // SAFETY: openpty fills the two descriptors
+        let r = unsafe {
+            libc::openpty(
+                &mut master,
+                &mut slave,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        assert_eq!(r, 0);
+        // SAFETY: both are open and ours
+        unsafe { (File::from_raw_fd(slave), File::from_raw_fd(master)) }
+    }
+
+    fn lflag(f: &File) -> libc::tcflag_t {
+        // SAFETY: a termios is filled by tcgetattr
+        let mut t: libc::termios = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::tcgetattr(f.as_raw_fd(), &mut t) }, 0);
+        t.c_lflag
+    }
+
+    /// The other side reads the queries up to DA1, and answers.  It is
+    /// given back, not closed, which would throw away the reply not read.
+    fn answer(mut master: File, reply: &'static [u8]) -> std::thread::JoinHandle<(Vec<u8>, File)> {
+        use std::io::{Read, Write};
+        std::thread::spawn(move || {
+            let mut got = Vec::new();
+            let mut buf = [0; 4096];
+            // it ends when the terminal is closed
+            while !got.ends_with(b"\x1b[c") {
+                match master.read(&mut buf) {
+                    Ok(n) if n > 0 => got.extend_from_slice(&buf[..n]),
+                    _ => return (got, master),
+                }
+            }
+            let _ = master.write_all(reply);
+            (got, master)
+        })
+    }
+
+    fn left() -> Vec<String> {
+        let prefix = format!("tty-graphics-protocol-{}-", std::process::id());
+        std::fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| n.starts_with(&prefix))
+            .collect()
+    }
+
+    #[test]
+    fn probe_answered() {
+        let _l = PTY.lock().unwrap_or_else(|e| e.into_inner());
+        let (tty, master) = pty();
+        let t = answer(
+            master,
+            b"\x1bP>|ghostty 1.2.0\x1b\\\x1b_Gi=31;OK\x1b\\\x1b[?62c",
+        );
+        let p = probe(&tty, Duration::from_secs(2));
+        drop(tty);
+        let (got, _master) = t.join().unwrap();
+        assert!(got.starts_with(b"\x1b[>0q"));
+        assert_eq!(p, named("ghostty", Some("1.2.0"), true, false));
+    }
+
+    #[test]
+    fn probe_silent() {
+        let _l = PTY.lock().unwrap_or_else(|e| e.into_inner());
+        let (tty, _master) = pty();
+        let start = Instant::now();
+        assert_eq!(probe(&tty, Duration::from_millis(300)), None);
+        let took = start.elapsed();
+        assert!(took >= Duration::from_millis(300), "{took:?}");
+        assert!(took < Duration::from_millis(800), "{took:?}");
+    }
+
+    #[test]
+    fn probe_restores_termios() {
+        let _l = PTY.lock().unwrap_or_else(|e| e.into_inner());
+        let (tty, master) = pty();
+        let before = lflag(&tty);
+        assert_ne!(before & libc::ECHO, 0);
+        let t = answer(master, b"\x1b[?62c");
+        let p = probe(&tty, Duration::from_secs(2));
+        let after = lflag(&tty);
+        drop(tty);
+        t.join().unwrap();
+        assert!(p.is_some());
+        assert_eq!(after, before);
+        assert_eq!(left(), Vec::<String>::new());
+    }
 
     fn named(name: &str, version: Option<&str>, graphics: bool, file: bool) -> Option<Probe> {
         Some(Probe {
