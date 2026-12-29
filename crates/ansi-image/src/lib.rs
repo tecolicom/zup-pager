@@ -11,14 +11,18 @@
 //! way of `image_inline`).  The rows are plain text with a color, so
 //! they are laid out and paged as any text.
 //!
-//! Nothing here reads the terminal or the environment: their sizes are
-//! given in a [`Room`].
+//! The rows are made without the terminal or the environment: their
+//! sizes are given in a [`Room`].  The modules which ask the terminal
+//! keep what they read apart from what they write and send, which
+//! touch nothing (see [`probe`]).
 
 use std::io::{Cursor, Read};
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 include!("diacritics.rs");
+
+pub mod probe;
 
 /// The placeholder of a cell of an image
 pub const PLACEHOLDER: char = '\u{10EEEE}';
@@ -208,7 +212,7 @@ pub fn apc(keys: &str, data: &[u8]) -> String {
     s
 }
 
-fn base64(data: &[u8]) -> String {
+pub(crate) fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::with_capacity(data.len().div_ceil(3) * 4);
     for c in data.chunks(3) {
