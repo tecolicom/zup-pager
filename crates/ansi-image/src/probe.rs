@@ -9,7 +9,7 @@
 use std::fs::File;
 use std::os::fd::AsRawFd;
 use std::path::Path;
-use std::sync::atomic::{AtomicI32, AtomicPtr, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// What the terminal tells
@@ -151,20 +151,41 @@ fn unbase64(s: &str) -> Vec<u8> {
 static SAVED: AtomicPtr<libc::termios> = AtomicPtr::new(std::ptr::null_mut());
 static SAVED_FD: AtomicI32 = AtomicI32::new(-1);
 const SIGNALS: [libc::c_int; 3] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
+/// The handlers which were there, of each of SIGNALS
+static BEFORE: [AtomicUsize; 3] = [const { AtomicUsize::new(libc::SIG_DFL) }; 3];
+/// A signal came: the wait ends
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
-/// The modes put back, and the signal taken as it would have been
+/// The modes put back, and the signal taken as it would have been: by
+/// the handler which was there, ignored, or by its default action
 extern "C" fn on_signal(sig: libc::c_int) {
     let t = SAVED.load(Ordering::SeqCst);
-    // SAFETY: tcsetattr, signal and raise are async-signal-safe, and
-    // the modes are those saved, which live until they are taken back
+    INTERRUPTED.store(true, Ordering::SeqCst);
+    let Some(i) = SIGNALS.iter().position(|s| *s == sig) else {
+        return;
+    };
+    let before = BEFORE[i].load(Ordering::SeqCst);
+    // SAFETY: tcsetattr, tcflush, signal and raise are
+    // async-signal-safe, the modes are those saved, which live until
+    // they are taken back, and a handler which was there is a function
+    // of a signal
     unsafe {
         if !t.is_null() {
             let fd = SAVED_FD.load(Ordering::SeqCst);
             libc::tcsetattr(fd, libc::TCSANOW, t);
             libc::tcflush(fd, libc::TCIFLUSH);
         }
-        libc::signal(sig, libc::SIG_DFL);
-        libc::raise(sig);
+        match before {
+            libc::SIG_IGN => {}
+            libc::SIG_DFL => {
+                libc::signal(sig, libc::SIG_DFL);
+                libc::raise(sig);
+            }
+            f => {
+                let f: extern "C" fn(libc::c_int) = std::mem::transmute(f);
+                f(sig);
+            }
+        }
     }
 }
 
@@ -183,9 +204,11 @@ pub fn ask(tty: &File, query: &[u8], timeout: Duration, done: impl Fn(&[u8]) -> 
     if term {
         SAVED_FD.store(fd, Ordering::SeqCst);
         SAVED.store(Box::into_raw(Box::new(old)), Ordering::SeqCst);
-        for s in SIGNALS {
+        INTERRUPTED.store(false, Ordering::SeqCst);
+        for (i, s) in SIGNALS.into_iter().enumerate() {
             // SAFETY: the handler does only what is safe in it
             let h = unsafe { libc::signal(s, on_signal as *const () as libc::sighandler_t) };
+            BEFORE[i].store(h, Ordering::SeqCst);
             handlers.push((s, h));
         }
         let mut raw = old;
@@ -199,7 +222,7 @@ pub fn ask(tty: &File, query: &[u8], timeout: Duration, done: impl Fn(&[u8]) -> 
     if (&*tty).write_all(query).is_ok() {
         let end = Instant::now() + timeout;
         let mut buf = [0; 4096];
-        while !done(&got) {
+        while !done(&got) && !INTERRUPTED.load(Ordering::SeqCst) {
             let left = end.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;
@@ -209,9 +232,10 @@ pub fn ask(tty: &File, query: &[u8], timeout: Duration, done: impl Fn(&[u8]) -> 
                 events: libc::POLLIN,
                 revents: 0,
             };
-            // SAFETY: one pollfd
+            // SAFETY: one pollfd; a while at a time, for a signal
+            // taken by another thread
             let r =
-                unsafe { libc::poll(&mut p, 1, left.as_micros().div_ceil(1000) as libc::c_int) };
+                unsafe { libc::poll(&mut p, 1, left.as_micros().div_ceil(1000).min(50) as libc::c_int) };
             if r < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
                 continue;
             }
@@ -255,14 +279,36 @@ static SERIAL: AtomicU32 = AtomicU32::new(0);
 pub(crate) struct Pixel(pub std::path::PathBuf);
 
 impl Pixel {
+    /// A file made anew, for the user alone, of a name not known before
+    /// (the time in it), so that no file nor link put there is written
     pub(crate) fn new() -> Option<Pixel> {
-        let n = SERIAL.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "tty-graphics-protocol-{}-{n}.png",
-            std::process::id()
-        ));
-        std::fs::write(&path, unbase64(PIXEL)).ok()?;
-        Some(Pixel(path))
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        for _ in 0..16 {
+            let n = SERIAL.fetch_add(1, Ordering::Relaxed);
+            let t = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.subsec_nanos());
+            let path = std::env::temp_dir().join(format!(
+                "tty-graphics-protocol-{}-{n}-{t:08x}.png",
+                std::process::id()
+            ));
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&path)
+            {
+                Ok(mut f) => {
+                    let pixel = Pixel(path);
+                    f.write_all(&unbase64(PIXEL)).ok()?;
+                    return Some(pixel);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(_) => return None,
+            }
+        }
+        None
     }
 }
 
@@ -385,6 +431,57 @@ pub(crate) mod tests {
         assert!(p.is_some());
         assert_eq!(after, before);
         assert_eq!(left(), Vec::<String>::new());
+    }
+
+    static HUPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    extern "C" fn count_hup(_: libc::c_int) {
+        HUPS.fetch_add(1, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn ask_keeps_the_handler() {
+        let _l = PTY.lock().unwrap_or_else(|e| e.into_inner());
+        let (tty, _master) = pty();
+        // SAFETY: the handler only counts
+        let old =
+            unsafe { libc::signal(libc::SIGHUP, count_hup as *const () as libc::sighandler_t) };
+        let t = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(100));
+            // SAFETY: a signal to this process
+            unsafe { libc::kill(libc::getpid(), libc::SIGHUP) };
+        });
+        let before = lflag(&tty);
+        let start = Instant::now();
+        ask(&tty, b"?", Duration::from_secs(1), |_| false);
+        t.join().unwrap();
+        // the handler which was there took it, and the wait ended
+        assert_eq!(HUPS.load(Ordering::SeqCst), 1);
+        assert!(
+            start.elapsed() < Duration::from_millis(800),
+            "{:?}",
+            start.elapsed()
+        );
+        assert_eq!(lflag(&tty), before);
+        // SAFETY: the handler which was there before the test
+        unsafe { libc::signal(libc::SIGHUP, old) };
+    }
+
+    #[test]
+    fn pixel_of_its_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let p = Pixel::new().unwrap();
+        let q = Pixel::new().unwrap();
+        assert_ne!(p.0, q.0);
+        let mode = std::fs::metadata(&p.0).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        assert!(
+            p.0.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("tty-graphics-protocol-")
+        );
     }
 
     fn named(name: &str, version: Option<&str>, graphics: bool, file: bool) -> Option<Probe> {
