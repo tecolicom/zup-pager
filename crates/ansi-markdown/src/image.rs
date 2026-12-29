@@ -24,6 +24,10 @@ pub struct ImageSettings {
     /// Columns at the right of the fold width, free of text, over which
     /// an image is centered as well (md.pm image_room)
     pub room_right: usize,
+    /// How the images are sent
+    pub way: ansi_image::Way,
+    /// The images sent once (`way.once`), kept for the caller to send
+    pub queue: ansi_image::Queue,
 }
 
 // the sizes are never NaN
@@ -572,15 +576,18 @@ pub(crate) fn image_entry(
         rows: max_rows,
         ..im.room.clone()
     };
-    let rows = ansi_image::rows(
+    let image = ansi_image::rows(
         &path,
         &im.types,
         found.size,
         &room,
         im.screen_cell_width,
-        &ansi_image::Way::default(),
-    )?
-    .rows;
+        &im.way,
+    )?;
+    if let Some(send) = image.send {
+        im.queue.push(send);
+    }
+    let rows = image.rows;
     // in the middle of the width, and of the room at its right
     let cols = rows[0].matches(ansi_image::PLACEHOLDER).count();
     // (the terminal, when the fold width is wider)

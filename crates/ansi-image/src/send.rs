@@ -3,10 +3,9 @@
 //! ([`Queue`], [`send`]).
 
 use crate::Info;
-use std::cell::RefCell;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// What the terminal is given of an image: its data, or the path of
 /// its file
@@ -31,17 +30,29 @@ pub struct Way {
 
 /// The images to be sent once, kept by those who make the rows: the
 /// copies are of the same
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Queue(Rc<RefCell<Vec<String>>>);
+#[derive(Clone, Debug, Default)]
+pub struct Queue(Arc<Mutex<Vec<String>>>);
+
+impl PartialEq for Queue {
+    fn eq(&self, other: &Queue) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || *self.lock() == *other.lock()
+    }
+}
+
+impl Eq for Queue {}
 
 impl Queue {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn push(&self, s: String) {
-        self.0.borrow_mut().push(s);
+        self.lock().push(s);
     }
 
     /// Those kept, which are kept no more
     pub fn take(&self) -> Vec<String> {
-        std::mem::take(&mut self.0.borrow_mut())
+        std::mem::take(&mut self.lock())
     }
 }
 

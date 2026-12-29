@@ -403,3 +403,19 @@ fn not_wider_than_the_terminal() {
         assert!(w <= 48, "{fold} {fold_width}: {w}");
     }
 }
+
+#[test]
+fn once_queued() {
+    let t = Temp::new("once");
+    make(&t, "grid.png", 64, 40);
+    let mut s = shown(&t.0);
+    s.image.way.once = true;
+    // a copy keeps them in the same queue
+    let copy = s.clone();
+    let out = lines("![a](grid.png)\n\n![b](grid.png)\n", &copy, Level::Format);
+    assert_eq!(image_rows(&out), 6, "{out:?}");
+    assert!(out.iter().all(|l| !l.contains("\x1b_G")), "{out:?}");
+    let sent = s.image.queue.take();
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|a| a.starts_with("\x1b_Ga=T,U=1,")));
+}
