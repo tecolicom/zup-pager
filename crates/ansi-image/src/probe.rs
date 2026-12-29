@@ -210,11 +210,16 @@ pub fn ask(tty: &File, query: &[u8], timeout: Duration, done: impl Fn(&[u8]) -> 
                 revents: 0,
             };
             // SAFETY: one pollfd
-            let r = unsafe { libc::poll(&mut p, 1, left.as_millis().max(1) as libc::c_int) };
+            let r =
+                unsafe { libc::poll(&mut p, 1, left.as_micros().div_ceil(1000) as libc::c_int) };
             if r < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
                 continue;
             }
-            if r <= 0 {
+            if r == 0 {
+                // the time left is looked at again
+                continue;
+            }
+            if r < 0 {
                 break;
             }
             match (&*tty).read(&mut buf) {
