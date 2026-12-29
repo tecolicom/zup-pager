@@ -572,10 +572,15 @@ pub(crate) fn image_entry(
         rows: max_rows,
         ..im.room.clone()
     };
-    let rows = ansi_image::rows(&path, &im.types, found.size, &room, im.screen_cell_width);
-    if rows.is_empty() {
-        return None;
-    }
+    let rows = ansi_image::rows(
+        &path,
+        &im.types,
+        found.size,
+        &room,
+        im.screen_cell_width,
+        &ansi_image::Way::default(),
+    )?
+    .rows;
     // in the middle of the width, and of the room at its right
     let cols = rows[0].matches(ansi_image::PLACEHOLDER).count();
     // (the terminal, when the fold width is wider)

@@ -134,7 +134,17 @@ fn png_as_is() {
 fn rows_shape() {
     let d = Temp::new("rows");
     let f = make(&d, "a.png", 640, 400);
-    let rows = rows(&f, &[Kind::Png], None, &room(80, 40, 0, 0), None);
+    let img = rows(
+        &f,
+        &[Kind::Png],
+        None,
+        &room(80, 40, 0, 0),
+        None,
+        &Way::default(),
+    )
+    .unwrap();
+    assert_eq!(img.send, None);
+    let rows = img.rows;
     assert_eq!(rows.len(), 24);
     assert!(rows[0].starts_with("\x1b_Ga=T,U=1,i="));
     assert!(
@@ -157,9 +167,154 @@ fn rows_shape() {
 fn rows_type_filtered() {
     let d = Temp::new("filtered");
     let f = make(&d, "a.gif", 96, 96);
-    assert!(rows(&f, &[Kind::Png], None, &room(80, 40, 0, 0), None).is_empty());
+    let way = Way::default();
+    assert!(rows(&f, &[Kind::Png], None, &room(80, 40, 0, 0), None, &way).is_none());
     assert_eq!(
-        rows(&f, &[Kind::Gif], None, &room(80, 40, 0, 0), None).len(),
+        rows(&f, &[Kind::Gif], None, &room(80, 40, 0, 0), None, &way)
+            .unwrap()
+            .rows
+            .len(),
         6
     );
+}
+
+fn unbase64(s: &str) -> Vec<u8> {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (mut out, mut n, mut bits) = (Vec::new(), 0u32, 0);
+    for c in s.bytes() {
+        let Some(v) = T.iter().position(|t| *t == c) else {
+            continue;
+        };
+        n = (n << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((n >> bits) as u8);
+        }
+    }
+    out
+}
+
+/// The path of the APC which sends a file (t=f), or none
+fn sent_path(row: &str) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let at = row.find("\x1b_Ga=T,")?;
+    let apc = &row[at..at + row[at..].find("\x1b\\")?];
+    if !apc.contains(",t=f,") {
+        return None;
+    }
+    let b64 = &apc[apc.find(';')? + 1..];
+    Some(PathBuf::from(std::ffi::OsStr::from_bytes(&unbase64(b64))))
+}
+
+fn file_way(cache: Option<PathBuf>) -> Way {
+    Way {
+        form: Form::File,
+        cache,
+        ..Way::default()
+    }
+}
+
+#[test]
+fn rows_file_png() {
+    let d = Temp::new("file-png");
+    let f = make(&d, "a.png", 2000, 1000);
+    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &file_way(None)).unwrap();
+    assert_eq!(sent_path(&img.rows[0]), Some(f.canonicalize().unwrap()));
+    assert!(img.rows[0].contains(",c=80,"));
+    assert!(img.rows[1..].iter().all(|r| !r.contains("\x1b_G")));
+}
+
+#[test]
+fn rows_file_utf8_path() {
+    let d = Temp::new("file-utf8");
+    std::fs::create_dir_all(d.path("画 像 dir")).unwrap();
+    let f = d.path("画 像 dir/a.png");
+    image::RgbImage::from_fn(64, 32, |x, y| image::Rgb([x as u8, y as u8, 1]))
+        .save(&f)
+        .unwrap();
+    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &file_way(None)).unwrap();
+    assert_eq!(sent_path(&img.rows[0]), Some(f.canonicalize().unwrap()));
+}
+
+#[test]
+fn rows_file_jpeg_cache() {
+    let d = Temp::new("file-jpeg");
+    let f = make(&d, "a.jpg", 2000, 1000);
+    let cache = d.path("cache");
+    std::fs::create_dir_all(&cache).unwrap();
+    let way = file_way(Some(cache.clone()));
+    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &way).unwrap();
+    let png = sent_path(&img.rows[0]).unwrap();
+    assert!(png.starts_with(&cache), "{png:?}");
+    let made = image::open(&png).unwrap();
+    assert!(made.width() <= 80 * 8 * 2, "{}", made.width());
+    let time = std::fs::metadata(&png).unwrap().modified().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let again = rows(&f, &[], None, &room(80, 40, 0, 0), None, &way).unwrap();
+    assert_eq!(sent_path(&again.rows[0]), Some(png.clone()));
+    assert_eq!(std::fs::metadata(&png).unwrap().modified().unwrap(), time);
+}
+
+#[test]
+fn rows_file_jpeg_no_cache() {
+    let d = Temp::new("file-jpeg-none");
+    let f = make(&d, "a.jpg", 200, 100);
+    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &file_way(None)).unwrap();
+    assert!(img.rows[0].starts_with("\x1b_Ga=T,U=1,"));
+    assert_eq!(sent_path(&img.rows[0]), None);
+}
+
+#[test]
+fn rows_once() {
+    let d = Temp::new("once");
+    let f = make(&d, "a.png", 640, 400);
+    let way = Way {
+        once: true,
+        ..Way::default()
+    };
+    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &way).unwrap();
+    assert!(img.rows.iter().all(|r| !r.contains("\x1b_G")));
+    assert!(img.send.unwrap().starts_with("\x1b_Ga=T,U=1,"));
+}
+
+#[test]
+fn cache_dir_checks() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = Temp::new("cache-dir");
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let c = cache_dir(&d.0, "t").unwrap();
+    assert!(c.starts_with(&d.0));
+    assert_eq!(mode(&c), 0o700);
+    std::fs::set_permissions(&c, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(cache_dir(&d.0, "t"), Some(c.clone()));
+    assert_eq!(mode(&c), 0o700);
+    // a link is not taken
+    let other = d.path("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::os::unix::fs::symlink(&c, other.join(c.file_name().unwrap())).unwrap();
+    assert_eq!(cache_dir(&other, "t"), None);
+}
+
+#[test]
+fn send_tmux() {
+    let a = "\x1b_Ga=T,i=1;AAAA\x1b\\".to_string();
+    let b = "\x1b_Ga=T,i=2;AAAA\x1b\\".to_string();
+    let mut out = Vec::new();
+    send(&mut out, &[a.clone(), b.clone()], true).unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.starts_with("\x1bPtmux;"));
+    assert_eq!(out.matches("\x1bPtmux;").count(), 1);
+    let mut plain = Vec::new();
+    send(&mut plain, &[a.clone(), b.clone()], false).unwrap();
+    assert_eq!(String::from_utf8(plain).unwrap(), a + &b);
+}
+
+#[test]
+fn queue_shared() {
+    let q = Queue::default();
+    let r = q.clone();
+    r.push("x".into());
+    assert_eq!(q.take(), ["x"]);
+    assert!(q.take().is_empty());
 }

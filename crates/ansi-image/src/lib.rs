@@ -23,6 +23,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 include!("diacritics.rs");
 
 pub mod probe;
+mod send;
+pub use send::{Form, Queue, Way, cache_dir, cached_png, send};
 pub mod terminal;
 pub mod tmux;
 
@@ -260,25 +262,31 @@ pub fn png(path: &Path, info: &Info, max_width: u32) -> Option<Vec<u8>> {
     Some(out.into_inner())
 }
 
-/// The rows of an image: lines of text without newlines, or none when
-/// it is not shown, because the file is not an image, its type is not
-/// in `types` (any when it is empty), it cannot be read, or there is no
-/// room.  `size` is the size given (the width and height of an HTML
-/// `<img>`, in pixels of CSS), one of them alone keeping the shape, for
-/// the cells; the image is reduced to the pixels of its cells, of
-/// [`CELL`] or of the screen (`screen_cell_width`) when it is finer.
+/// The rows of an image: lines of text without newlines, and what is
+/// sent once, or none when it is not shown, because the file is not an
+/// image, its type is not in `types` (any when it is empty), it cannot
+/// be read, or there is no room.  `size` is the size given (the width
+/// and height of an HTML `<img>`, in pixels of CSS), one of them alone
+/// keeping the shape, for the cells.
+///
+/// The image is sent as `way` says: by its data, reduced to the pixels
+/// of its cells, of [`CELL`] or of the screen (`screen_cell_width`)
+/// when it is finer, as it is sent again whenever it is shown; or by
+/// the path of its file, a PNG as it is, which the terminal reduces,
+/// or one made of another type in the cache, twice as fine, as the
+/// data sent once.  It is at the beginning of the first row, or kept
+/// in [`Image::send`] when it is sent once.
 pub fn rows(
     path: &Path,
     types: &[Kind],
     size: Option<(Option<f64>, Option<f64>)>,
     room: &Room,
     screen_cell_width: Option<f64>,
-) -> Vec<String> {
-    let Some(info) = info(path) else {
-        return Vec::new();
-    };
+    way: &Way,
+) -> Option<Image> {
+    let info = info(path)?;
     if !types.is_empty() && !types.contains(&info.kind) {
-        return Vec::new();
+        return None;
     }
     let (w, h) = (f64::from(info.width), f64::from(info.height));
     let (sw, sh) = match size {
@@ -287,27 +295,54 @@ pub fn rows(
         Some((_, Some(ph))) if ph > 0.0 => (ph * w / h, ph),
         _ => (w, h),
     };
-    let Some((cols, rows)) = cells(sw, sh, room) else {
-        return Vec::new();
-    };
+    let (cols, rows) = cells(sw, sh, room)?;
     // not reduced below the pixels of the cells, of the screen when it
     // is finer, so that it is drawn finely
     let mut cw = room.cell.map_or(CELL.0, |c| c.0);
     if let Some(s) = screen_cell_width.filter(|s| *s > cw) {
         cw = s;
     }
-    let Some(data) = png(path, &info, (cols as f64 * cw) as u32) else {
-        return Vec::new();
+    let fine = if !way.once && way.form == Form::Data {
+        1.0
+    } else {
+        2.0
     };
+    let max = (cols as f64 * cw * fine) as u32;
     let id = new_id();
-    let send = apc(
-        &format!("a=T,U=1,i={id},f=100,q=2,c={cols},r={rows}"),
-        &data,
-    );
-    (0..rows)
-        .map(|r| {
-            let p = placeholders(id, r, cols);
-            if r == 0 { send.clone() + &p } else { p }
-        })
-        .collect()
+    let keys = format!("a=T,U=1,i={id},f=100,q=2,c={cols},r={rows}");
+    let file = match (way.form, info.kind, &way.cache) {
+        (Form::File, Kind::Png, _) => std::fs::canonicalize(path).ok(),
+        (Form::File, _, Some(cache)) => cached_png(cache, path, &info, max),
+        _ => None,
+    };
+    let send = match file {
+        Some(file) => {
+            use std::os::unix::ffi::OsStrExt;
+            format!(
+                "\x1b_Ga=T,U=1,i={id},f=100,t=f,q=2,c={cols},r={rows};{}\x1b\\",
+                base64(file.as_os_str().as_bytes())
+            )
+        }
+        None => apc(&keys, &png(path, &info, max)?),
+    };
+    let mut lines: Vec<String> = (0..rows).map(|r| placeholders(id, r, cols)).collect();
+    if way.once {
+        return Some(Image {
+            rows: lines,
+            send: Some(send),
+        });
+    }
+    lines[0] = send + &lines[0];
+    Some(Image {
+        rows: lines,
+        send: None,
+    })
+}
+
+/// The rows of an image, and what is sent once
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Image {
+    pub rows: Vec<String>,
+    /// The sequence which sends the image, when it is not in the rows
+    pub send: Option<String>,
 }
