@@ -71,9 +71,17 @@ fn fake_less(dir: &Path) -> String {
 fn run(args: &[&str], stdin: Option<&str>, env: &[(&str, &str)]) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
     for (k, _) in std::env::vars() {
-        if ["LIRE", "NUP", "LESS", "ANSICOLOR"]
-            .iter()
-            .any(|p| k.starts_with(p))
+        if [
+            "LIRE",
+            "NUP",
+            "LESS",
+            "ANSICOLOR",
+            "TMUX",
+            "STY",
+            "INSIDE_EMACS",
+        ]
+        .iter()
+        .any(|p| k.starts_with(p))
             || k == "GETOPTEX_NO_USER_SETTINGS"
             || k == "TERM_BGCOLOR"
         {
@@ -456,9 +464,17 @@ fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
     );
     let mut cmd = Command::new("sh");
     for (k, _) in std::env::vars() {
-        if ["LIRE", "NUP", "LESS", "ANSICOLOR"]
-            .iter()
-            .any(|p| k.starts_with(p))
+        if [
+            "LIRE",
+            "NUP",
+            "LESS",
+            "ANSICOLOR",
+            "TMUX",
+            "STY",
+            "INSIDE_EMACS",
+        ]
+        .iter()
+        .any(|p| k.starts_with(p))
         {
             cmd.env_remove(&k);
         }

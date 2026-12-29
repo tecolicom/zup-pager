@@ -43,9 +43,17 @@ fn run(args: &[&str], input: Option<&[u8]>) -> Output {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     for (k, _) in std::env::vars() {
-        if ["LIRE", "NUP", "LESS", "ANSICOLOR"]
-            .iter()
-            .any(|p| k.starts_with(p))
+        if [
+            "LIRE",
+            "NUP",
+            "LESS",
+            "ANSICOLOR",
+            "TMUX",
+            "STY",
+            "INSIDE_EMACS",
+        ]
+        .iter()
+        .any(|p| k.starts_with(p))
             || ["COLORTERM", "TERM_BGCOLOR", "NO_COLOR"].contains(&k.as_str())
         {
             cmd.env_remove(k);
