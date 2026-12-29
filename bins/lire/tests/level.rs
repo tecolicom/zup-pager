@@ -463,10 +463,13 @@ fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
             cmd.env_remove(&k);
         }
     }
+    // the terminal of script, which does not answer, is not asked: the
+    // keys would be read meanwhile
     cmd.env("GETOPTEX_NO_USER_SETTINGS", "1")
         .env("HOME", std::env::temp_dir())
         .env("COLUMNS", "170")
         .env("LINES", "40")
+        .env("LIRE_PROBE", "")
         .args(["-c", &script])
         .status()
         .ok()?;

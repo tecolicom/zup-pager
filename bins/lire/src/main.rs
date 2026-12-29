@@ -190,11 +190,20 @@ fn run() -> Result<u8, CliError> {
         return show(&o, &names, size, config, bg.as_deref());
     }
     // the images, when the output and the pager show them
-    let images = o.image.as_ref().filter(|_| {
-        o.output.is_none()
-            && image::output_shows()
-            && ansi_image::terminal::by_env(&env)
-            && (plan.pager.is_none() || (plan.less && plan.less_version >= image::LESS_VERSION))
+    let pager_kind = match &plan.pager {
+        None => image::Pager::None,
+        Some(_) if plan.less => image::Pager::Less(plan.less_version),
+        Some(_) => image::Pager::Other,
+    };
+    let images = o.image.as_ref().and_then(|types| {
+        image::images(
+            types,
+            o.image_inline,
+            pager_kind,
+            any_markdown,
+            o.output.is_some(),
+            &env,
+        )
     });
     // the definitions built in ansicolumn; its rc file is not read: the
     // settings of lire are in that of lire
@@ -224,7 +233,7 @@ fn run() -> Result<u8, CliError> {
     let opts = column(false, false)?;
     // with the images among the other files, which are laid out as they
     // are unless they have the separators of --intact
-    let opts_intact = match images {
+    let opts_intact = match &images {
         Some(_) if !all_markdown => Some(column(false, true)?),
         _ => None,
     };
@@ -243,14 +252,14 @@ fn run() -> Result<u8, CliError> {
         return Ok(status);
     }
     let (inputs, status) = inputs(&o, &config)?;
-    let images = images.filter(|_| {
+    let mut images = images.filter(|_| {
         md_opts.is_some()
             || inputs
                 .iter()
                 .filter(|i| !markdown::is_markdown(&i.name, o.markdown))
                 .all(|i| !i.text.contains(['\x1e', '\x1f', '\x1d']))
     });
-    let opts = match (images, opts_intact) {
+    let opts = match (&images, opts_intact) {
         (Some(_), Some(intact)) => intact,
         _ => opts,
     };
@@ -268,8 +277,8 @@ fn run() -> Result<u8, CliError> {
             // nothing is kept intact in the layout of nup
             s.intact = String::new();
         }
-        if let Some(types) = images {
-            s.image = image::settings(types, size, &env);
+        if let Some(im) = &images {
+            s.image = image::settings(im, size, &env);
             // not wider than a pane
             s.image.room.term.0 = s.image.room.term.0.min(g.span);
             // the height of a pane lower than the screen
@@ -334,6 +343,11 @@ fn run() -> Result<u8, CliError> {
             _ => &opts,
         };
         let text = column_text(layout, drawn, &config, bg.as_deref())?;
+        // those sent once, before they are shown
+        if let (Some(im), Some((s, _))) = (&images, &md) {
+            image::send_queued(im, &s.image.queue, &env);
+        }
+        image::check_signal(&mut images);
         if let Some(file) = &o.output {
             std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
             break;
@@ -356,11 +370,10 @@ fn run() -> Result<u8, CliError> {
             }
             None => p.clone(),
         };
-        let less_env = if images.is_some() {
-            image::less_env(&env)
-        } else {
-            vec![]
-        };
+        let less_env = images
+            .as_ref()
+            .map(|im| image::less_env(&env, !im.way.once))
+            .unwrap_or_default();
         let asked = pager::page(
             &command,
             &text,
@@ -369,6 +382,7 @@ fn run() -> Result<u8, CliError> {
             &less_env,
         )
         .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
+        image::check_signal(&mut images);
         let Some((new, bottom)) = asked else {
             break;
         };
@@ -662,23 +676,37 @@ fn show(
         // an empty --pager is no pager
         .filter(|p| !p.is_empty());
     // the images, when the output and the pager show them
-    let images = o.image.as_ref().filter(|_| {
-        o.output.is_none()
-            && image::output_shows()
-            && ansi_image::terminal::by_env(&env)
-            && pager.as_deref().is_none_or(|p| {
-                let cmd = p.split_whitespace().next().unwrap_or_default();
-                (cmd == "less" || cmd.ends_with("/less"))
-                    && pager::less_features(cmd).0 >= image::LESS_VERSION
-            })
+    let pager_kind = match pager.as_deref() {
+        None => image::Pager::None,
+        Some(p) => {
+            let cmd = p.split_whitespace().next().unwrap_or_default();
+            if cmd == "less" || cmd.ends_with("/less") {
+                image::Pager::Less(pager::less_features(cmd).0)
+            } else {
+                image::Pager::Other
+            }
+        }
+    };
+    let any_markdown = names.iter().any(|n| markdown::is_markdown(n, o.markdown));
+    let mut images = o.image.as_ref().and_then(|types| {
+        image::images(
+            types,
+            o.image_inline,
+            pager_kind,
+            any_markdown,
+            o.output.is_some(),
+            &env,
+        )
     });
     let (inputs, status) = inputs(o, &config)?;
     let mut text = String::new();
-    if names.iter().any(|n| markdown::is_markdown(n, o.markdown)) {
+    let mut queue = None;
+    if any_markdown {
         let mode = markdown::mode(o, bg);
         let mut s = markdown::settings(o, width, o.style, mode, config.clone())?;
-        if let Some(types) = images {
-            s.image = image::settings(types, term, &env);
+        if let Some(im) = &images {
+            s.image = image::settings(im, term, &env);
+            queue = Some(s.image.queue.clone());
         }
         let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg)?;
         for input in &inputs {
@@ -694,16 +722,21 @@ fn show(
             text += &input.text;
         }
     }
+    // those sent once, before they are shown
+    if let (Some(im), Some(q)) = (&images, &queue) {
+        image::send_queued(im, q, &env);
+    }
+    image::check_signal(&mut images);
     if let Some(file) = &o.output {
         std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
     } else if let Some(p) = pager {
-        let less_env = if images.is_some() {
-            image::less_env(&env)
-        } else {
-            vec![]
-        };
+        let less_env = images
+            .as_ref()
+            .map(|im| image::less_env(&env, !im.way.once))
+            .unwrap_or_default();
         pager::page(&p, &text, None, None, &less_env)
             .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
+        image::check_signal(&mut images);
     } else {
         print(&text)?;
     }

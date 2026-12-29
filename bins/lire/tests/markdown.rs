@@ -278,7 +278,6 @@ fn unsupported_mdee_options() {
         &["-x"],
         &["--expand"],
         &["--image=mermaid"],
-        &["--image-inline=file"],
         &["--bundle"],
         &["--upgrade"],
         &["--docker"],

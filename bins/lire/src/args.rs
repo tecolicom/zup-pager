@@ -187,6 +187,9 @@ pub struct LireOpts {
     /// --image: the types of the images shown below the lines which are
     /// images, or none
     pub image: Option<Vec<ansi_image::Kind>>,
+    /// --image-inline: how the images are put in the text, or as the
+    /// terminal tells
+    pub image_inline: Option<ansi_image::Form>,
     /// --page (-P) given, which makes the panes lower than the screen
     pub page: bool,
     /// The options for ansicolumn, in the order they are given
@@ -230,6 +233,7 @@ impl Default for LireOpts {
                 ansi_image::Kind::Jpeg,
                 ansi_image::Kind::Gif,
             ]),
+            image_inline: None,
             page: false,
             // the file names are shown by default
             pass: vec!["--filename".into()],
@@ -421,11 +425,12 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
             "show" => o.md.show.push(v),
             "image" => o.image = Some(image_types(&v)?),
             "no_image" => o.image = None,
-            // the images are put in the text by their data, which is the
-            // only way of lire
+            // the images are put in the text by their data or the paths
+            // of their files
             "image_inline" => match v.as_str() {
-                "data" => {}
-                "file" | "rows" | "none" => {
+                "data" => o.image_inline = Some(ansi_image::Form::Data),
+                "file" => o.image_inline = Some(ansi_image::Form::File),
+                "rows" | "none" => {
                     return Err(not_supported(&format!("--image-inline={v}")));
                 }
                 _ => {

@@ -63,11 +63,26 @@ fn fake_less(dir: &Path) -> String {
 /// lire in herdr (HERDR_ENV), without the settings of the user and the
 /// terminal, its output to a pipe
 fn run(args: &[&str], env: &[(&str, &str)]) -> Output {
+    run_without(args, env, &[])
+}
+
+/// lire as run(), without the variables `remove`
+fn run_without(args: &[&str], env: &[(&str, &str)], remove: &[&str]) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
     for (k, _) in std::env::vars() {
-        if ["LIRE", "NUP", "LESS", "ANSICOLOR", "TERM", "HERDR"]
-            .iter()
-            .any(|p| k.starts_with(p))
+        if [
+            "LIRE",
+            "NUP",
+            "LESS",
+            "ANSICOLOR",
+            "TERM",
+            "HERDR",
+            "TMUX",
+            "STY",
+            "INSIDE_EMACS",
+        ]
+        .iter()
+        .any(|p| k.starts_with(p))
             || k == "GETOPTEX_NO_USER_SETTINGS"
         {
             cmd.env_remove(&k);
@@ -85,6 +100,9 @@ fn run(args: &[&str], env: &[(&str, &str)]) -> Output {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    for r in remove {
+        cmd.env_remove(r);
+    }
     cmd.output().unwrap()
 }
 
@@ -238,7 +256,7 @@ fn image_options() {
     let (c, e) = code(&["--image=bmp"]);
     assert_eq!(c, Some(2));
     assert!(e.contains("--image: unknown type: bmp"), "{e}");
-    for how in ["file", "rows", "none"] {
+    for how in ["rows", "none"] {
         let (c, e) = code(&["--image", &format!("--image-inline={how}")]);
         assert_eq!(c, Some(2), "{how}");
         assert!(e.contains("not supported"), "{e}");
@@ -250,6 +268,7 @@ fn image_options() {
         "{e}"
     );
     assert_eq!(code(&["--image", "--image-inline=data"]).0, Some(0));
+    assert_eq!(code(&["--image", "--image-inline=file"]).0, Some(0));
     // the types given, and --no-image after --image
     let out = run(&["--no-pager", "--image=jpeg,gif", &t], &[]);
     assert!(!has_image(&stdout(&out)));
@@ -543,4 +562,206 @@ fn rows_whole_through_the_pager() {
             }
         }
     }
+}
+
+fn unbase64(s: &str) -> Vec<u8> {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (mut out, mut n, mut bits) = (Vec::new(), 0u32, 0);
+    for c in s.bytes() {
+        let Some(v) = T.iter().position(|t| *t == c) else {
+            continue;
+        };
+        n = (n << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((n >> bits) as u8);
+        }
+    }
+    out
+}
+
+/// The path of the first APC which sends a file (t=f), or none
+fn sent_path(s: &str) -> Option<String> {
+    let at = s.find("\x1b_Ga=T,")?;
+    let apc = &s[at..at + s[at..].find("\x1b\\")?];
+    if !apc.contains(",t=f,") {
+        return None;
+    }
+    String::from_utf8(unbase64(&apc[apc.find(';')? + 1..])).ok()
+}
+
+#[test]
+fn probe_file_form() {
+    let d = temp("probe-file");
+    let t = file(&d, "t.md");
+    let out = run_without(
+        &["--no-pager", &t],
+        &[("LIRE_PROBE", "kitty:0.40:1:1")],
+        &["HERDR_ENV"],
+    );
+    let png = fs::canonicalize(d.join("g.png")).unwrap();
+    assert_eq!(sent_path(&stdout(&out)).as_deref(), png.to_str());
+}
+
+#[test]
+fn probe_herdr_data() {
+    let d = temp("probe-herdr");
+    let out = run(
+        &["--no-pager", &file(&d, "t.md")],
+        &[("LIRE_PROBE", "::1:1")],
+    );
+    let s = stdout(&out);
+    assert!(has_image(&s));
+    assert_eq!(sent_path(&s), None);
+}
+
+#[test]
+fn probe_believed() {
+    let d = temp("probe-believed");
+    let out = run_without(
+        &["--no-pager", &file(&d, "t.md")],
+        &[("LIRE_PROBE", "kitty:0.40:0:0"), ("TERM", "xterm-kitty")],
+        &["HERDR_ENV"],
+    );
+    assert!(!stdout(&out).contains('\u{10EEEE}'));
+}
+
+#[test]
+fn image_inline_given() {
+    let d = temp("inline-given");
+    let t = file(&d, "t.md");
+    let out = run_without(
+        &["--no-pager", "--image-inline=data", &t],
+        &[("LIRE_PROBE", "kitty:0.40:1:1")],
+        &["HERDR_ENV"],
+    );
+    let s = stdout(&out);
+    assert!(has_image(&s));
+    assert_eq!(sent_path(&s), None);
+}
+
+/// lire in tmux, which tells of the terminal outside as `outside`, its
+/// sendings in the file tty
+fn in_tmux(d: &Path, args: &[&str], outside: &str, more: &[(&str, &str)]) -> Output {
+    let tty = file(d, "tty");
+    let mut env = vec![
+        ("TMUX", "/tmp/tmux-test,1,0"),
+        ("TMUX_PANE", "%1"),
+        ("LIRE_TMUX", outside),
+        ("LIRE_TTY", tty.as_str()),
+    ];
+    env.extend_from_slice(more);
+    run_without(args, &env, &["HERDR_ENV"])
+}
+
+#[test]
+fn tmux_sends_once() {
+    let d = temp("tmux-once");
+    let less = fake_less(&d);
+    let t = file(&d, "t.md");
+    let out = in_tmux(
+        &d,
+        &["--pager", &less, &t],
+        "ghostty:1.2:1:0",
+        &[("FAKE_VERSION", "650")],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = read(&d, "out.1");
+    assert!(text.contains('\u{10EEEE}'), "{text}");
+    assert!(!text.contains("\x1b_G"));
+    let sent = read(&d, "tty");
+    assert!(sent.starts_with("\x1bPtmux;\x1b\x1b_Ga=T,U=1,"), "{sent:?}");
+    let env = read(&d, "env.1");
+    assert!(env.contains("10EEEE:p\n"), "{env}");
+    assert!(env.contains("LESSANSIOSCCHARS=\n"), "{env}");
+}
+
+#[test]
+fn tmux_file() {
+    let d = temp("tmux-file");
+    let out = in_tmux(
+        &d,
+        &["--no-pager", &file(&d, "t.md")],
+        "ghostty:1.2:1:1",
+        &[],
+    );
+    assert!(stdout(&out).contains('\u{10EEEE}'));
+    let sent = read(&d, "tty");
+    assert!(sent.contains(",t=f,"), "{sent:?}");
+}
+
+#[test]
+fn tmux_refused() {
+    let d = temp("tmux-refused");
+    let t = file(&d, "t.md");
+    for outside in ["kitty:0.4:0:0", "iTerm2:3.6.0:1:1", ""] {
+        let out = in_tmux(&d, &["--no-pager", &t], outside, &[]);
+        assert!(!stdout(&out).contains('\u{10EEEE}'), "{outside}");
+    }
+    // not with a pager which is not less
+    let more = d.join("more");
+    fs::write(&more, "#!/bin/sh\ncat > /dev/null\n").unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&more, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let _ = fs::remove_file(d.join("tty"));
+    in_tmux(
+        &d,
+        &["--pager", more.to_str().unwrap(), &t],
+        "ghostty:1.2:1:0",
+        &[],
+    );
+    assert_eq!(read(&d, "tty"), "");
+}
+
+#[test]
+fn tmux_no_tty() {
+    let d = temp("tmux-no-tty");
+    let out = run_without(
+        &["--no-pager", &file(&d, "t.md")],
+        &[
+            ("TMUX", "/tmp/x,1,0"),
+            ("TMUX_PANE", "%1"),
+            ("LIRE_TMUX", "ghostty:1.2:1:0"),
+        ],
+        &["HERDR_ENV"],
+    );
+    assert_eq!(out.status.code(), Some(0));
+}
+
+#[test]
+fn tmux_level_switch() {
+    let d = temp("tmux-level");
+    let less = fake_less(&d);
+    let t = file(&d, "t.md");
+    fs::write(d.join("level.1"), "1").unwrap();
+    in_tmux(&d, &["--pager", &less, "-C1", &t], "ghostty:1.2:1:0", &[]);
+    assert_eq!(read(&d, "count").trim(), "2");
+    let sent = read(&d, "tty");
+    let ids: Vec<&str> = sent
+        .split("a=T,U=1,i=")
+        .skip(1)
+        .map(|s| &s[..s.find(',').unwrap()])
+        .collect();
+    assert_eq!(ids.len(), 2, "{sent:?}");
+    assert_ne!(ids[0], ids[1]);
+}
+
+#[test]
+fn plain_unchanged() {
+    let d = temp("plain");
+    fs::write(d.join("p.txt"), "plain text\n").unwrap();
+    let less = fake_less(&d);
+    let p = file(&d, "p.txt");
+    run(&["--pager", &less, &p], &[]);
+    run(&["--pager", &less, &p], &[("LIRE_PROBE", "kitty:0.40:0:0")]);
+    assert_eq!(read(&d, "out.1"), read(&d, "out.2"));
+    assert_eq!(read(&d, "env.1"), read(&d, "env.2"));
 }

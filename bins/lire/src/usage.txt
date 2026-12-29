@@ -73,5 +73,5 @@ Markdown:
                             herdr, Ghostty, iTerm2 3.7.3 or kitty, with
                             less 715 or later (default)
          --no-image         do not show the images
-         --image-inline=#   how the image is given: data only
+         --image-inline=#   how the image is given: file or data
          --show=LABEL[=#]   color the label or not (e.g., bold=0, all=)
