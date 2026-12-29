@@ -9,6 +9,7 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 | `crates/ansi-column` | ansicolumn 2.01 の段組、枠、ページ、ラベル |
 | `crates/ansi-markdown` | mdee 2.00 の Markdown の整形（段階 0〜2） |
 | `crates/ansi-cli` | ac2 と lire のオプション、設定ファイル、ハイライト |
+| `crates/ansi-image` | 端末の画像（kitty の画像のプロトコルの Unicode placeholder）、端末への問い合わせ、tmux |
 | `bins/af2` | ansifold 1.43 の折り返しのコマンド |
 | `bins/ac2` | ansicolumn 2.01 の段組のコマンド（表の形式などを除く） |
 | `bins/lire` | nup 2.04 のファイル表示と、mdee 2.00 の Markdown の表示を一つにしたコマンド |
@@ -27,6 +28,59 @@ make clean            # 作ったものを消す
 ```
 
 `make install` は `cargo install --path` で、`$(PREFIX)/bin` に入れる。入れずに使うときは `target/release/lire` のようにパスで呼ぶ。
+
+## 構成
+
+### 依存の関係
+
+```text
+ansi-text   ← 文字の幅、折り返し（ほかのすべての土台）
+ansi-color  ← 色の指定
+    ↑
+ansi-column ← 段組、枠、ページ、ラベル、表（ansi-text、ansi-color）
+    ↑
+ansi-cli      ← オプション、rc ファイル、ハイライト（ansi-text、ansi-color、ansi-column）
+ansi-markdown ← Markdown の整形（ansi-text、ansi-color、ansi-column、ansi-image）
+ansi-image    ← 画像（ほかの crate に依存しない）
+
+af2  ← ansi-text
+ac2  ← ansi-cli、ansi-column、ansi-color
+lire ← ansi-cli、ansi-column、ansi-color、ansi-markdown、ansi-image、ansi-text
+```
+
+外の crate は、comrak（Markdown の解析）、image（画像の読み書き）、
+unicode-segmentation、fancy-regex、terminal_size、libc。
+
+### 各部分と量
+
+行数は空行と注釈を除いた本体のおよその数（2026-12-29）。試験は含まない。
+
+| 部分 | 行数 | 中身 |
+|---|---|---|
+| ansi-text | 1,500 ＋表 2,900 | `fold`（折り返し）、`kinsoku`（禁則と単語）、`indent`、`unfold`（行の連結）、`substr`（切り出し）、`width`、`seq`（制御列）。`tables.rs` は文字の幅と性質の表で、`conformance/bin/gen-tables.pl` が作る（手で直さない） |
+| ansi-color | 1,900 | `spec`（記法の字句解析）、`numbers`、`paint`、`rgb`、`space`（色空間と変換）、`names`（色の名前の表）、`anstyle`（feature） |
+| ansi-column | 3,100 | `layout`（段への割り付け）、`render`（枠とラベルを付けて描く）、`stream`（数行ずつ組む）、`styles` と `border`（枠の定義）、`label`、`table`（`-t`）、`document`、`settings` |
+| ansi-cli | 2,300 | `getopt`（Getopt::Long の読み方）、`rc`（Getopt::EX の rc ファイル）、`rpn`、`column_opts`（ansicolumn のオプション → ansi-column の設定）、`highlight`（skylighting による色付け）、`table`、`output`、`term` |
+| ansi-markdown | 2,600 | `parse`（comrak の解析を元の位置に）、`role`、`inline`（色を元の文に付ける）、`render`（段階ごとの描画）、`table`、`refill`、`fold`、`keep`（段に一緒に入れるもの）、`image`（画像の行）、`colormap`、`settings` |
+| ansi-image | 800 | `lib`（画像を placeholder の行にする）、`probe`（端末への問い合わせ）、`terminal`（描ける端末か）、`tmux`（passthrough）、`send`（送り方とキャッシュ）、`diacritics` |
+| af2 | 800 | `args`、`widths`（幅の並びと RPN）、`run` |
+| ac2 | 100 | ansi-cli と ansi-column をつなぐだけ |
+| lire | 2,400 | 下を見よ |
+
+### lire の流れ
+
+`bins/lire/src/main.rs` の `run()` が、次の順に進める。
+
+1. 引数を読む（`args`）。`-e` のコマンドは読まずに分け、残りを lirerc で展開する（ansi-cli の `rc`）。
+2. 配置とページャを決める（`geometry`）。段の数、ページの高さ、ansicolumn に渡すオプション、ページャのコマンド。less の版は `pager` が調べる。
+3. 標準入力と `-e` は、流せる配置なら始めの 1 秒を読み、終わらなければ流す（`stream`、ansi-column の `stream`）。
+4. ファイルを読み、Markdown なら整形する（`markdown`、ansi-markdown）。画像を出すかは `image` が決め、端末と tmux に問い合わせる（ansi-image）。
+5. 段に組んで（ansi-column）、ページャに渡す（`pager`）。nup の段階の切り替えでは、ページャを起こし直す。`position` は、切り替えの前後で同じ場所を見せるための印。
+
+nup の形でない表示（`--style`）は `show()` が受け持つ。
+
+試験は、単体試験が各ソースの `#[cfg(test)]` に、結合試験と Perl 版との適合テストが
+各 crate とコマンドの `tests/` にある（動かし方は「テスト」）。
 
 ## ライブラリ
 
