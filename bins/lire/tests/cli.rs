@@ -871,3 +871,60 @@ fn no_stream_with_layout_of_all() {
         assert!(out.contains("%n/%N"), "{args:?}: {out}");
     }
 }
+
+/// The arguments a less in PATH gets from lire, and the lines given to
+/// it, with the standard input
+fn less_args(args: &[&str], stdin: Option<&[u8]>) -> (String, String) {
+    let dir = std::env::temp_dir().join(format!(
+        "lire-less-args-{}-{}",
+        std::process::id(),
+        args.join("_").replace(['/', ' ', ';'], "_")
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let less = dir.join("less");
+    std::fs::write(
+        &less,
+        "#!/bin/sh\ncase \"$*\" in *--version*) echo 'less 716'; exit 0 ;; esac\necho \"$*\" > \"$FAKE_LESS_ARGS\"\ncat > \"$FAKE_LESS_OUT\"\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&less, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (a, out) = (dir.join("args"), dir.join("out"));
+    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let env = [
+        ("PATH", path.as_str()),
+        ("FAKE_LESS_ARGS", a.to_str().unwrap()),
+        ("FAKE_LESS_OUT", out.to_str().unwrap()),
+    ];
+    let o = lire_with(args, (170, 40), &env, stdin);
+    assert_eq!(o.status.code(), Some(0));
+    let got = (
+        std::fs::read_to_string(&a).unwrap().trim().to_string(),
+        std::fs::read_to_string(&out).unwrap(),
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    got
+}
+
+#[test]
+fn stream_ended_as_file() {
+    // the input which ends at once is shown as a file: less reads it all
+    // (no empty page at the end) and the labels tell the total
+    let text: String = (1..=100).map(|i| format!("{i}\n")).collect();
+    let (args, out) = less_args(&["--page-number"], Some(text.as_bytes()));
+    assert!(args.starts_with("--file-size"), "{args}");
+    assert!(out.contains("1/"), "{out}");
+    let (args, out) = less_args(&["--page-number", "-e", "seq", "100"], None);
+    assert!(args.starts_with("--file-size"), "{args}");
+    assert!(out.contains("1/"), "{out}");
+}
+
+#[test]
+fn stream_going_on_streamed() {
+    let (args, out) = less_args(
+        &["--page-number", "-e", "sh", "-c", "seq 3; sleep 2; seq 4 5"],
+        None,
+    );
+    assert!(!args.contains("--file-size"), "{args}");
+    assert!(out.contains('5') && !out.contains("1/"), "{out}");
+}

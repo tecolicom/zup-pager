@@ -135,7 +135,19 @@ fn run() -> Result<u8, CliError> {
             stream,
         )
     };
-    let mut plan = plan_for(streams(&o))?;
+    // the standard input or the output of -e is read for a while
+    // first: when it ends meanwhile, it is shown as a file (less reads it
+    // all, and the labels tell the total)
+    let mut source = if streams(&o) && !o.dryrun {
+        Some(start(&o)?)
+    } else {
+        None
+    };
+    let streaming = match &source {
+        Some((_, src)) => !src.ended,
+        None => streams(&o),
+    };
+    let mut plan = plan_for(streaming)?;
     // the options of ansicolumn may make a layout which needs all the
     // text: then the pager and the labels are those of all the text
     if plan.stream && !layout_streams(&o, &plan, size)? {
@@ -247,11 +259,14 @@ fn run() -> Result<u8, CliError> {
         config.no_reset_el = true;
     }
     if plan.stream
-        && let Some(status) = stream_input(&o, &plan, &opts, &config, size)?
+        && let Some((child, src)) = source.take()
     {
-        return Ok(status);
+        match stream_input(&o, &plan, &opts, &config, size, child, src)? {
+            Ok(status) => return Ok(status),
+            Err(back) => source = Some(back),
+        }
     }
-    let (inputs, status) = inputs(&o, &config)?;
+    let (inputs, status) = inputs(&o, &config, source)?;
     let mut images = images.filter(|_| {
         md_opts.is_some()
             || inputs
@@ -464,33 +479,52 @@ impl<W: Write> stream::Sink for WriteSink<W> {
     }
 }
 
+/// How long the standard input or the output of -e is read before it is
+/// shown, to see whether it ends
+const FIRST: Duration = Duration::from_secs(1);
+
+/// The command of -e started, and the lines of the standard input or of
+/// the command, read for `FIRST` at most
+fn start(o: &LireOpts) -> Result<(Option<Child>, stream::Source), CliError> {
+    let (child, rx) = if o.exec {
+        let (child, rx) = exec(o)?;
+        (Some(child), rx)
+    } else {
+        let (tx, rx) = stream::lines();
+        stream::reader(io::stdin(), tx, false);
+        (None, rx)
+    };
+    Ok((child, stream::gather(rx, FIRST)))
+}
+
 /// Show the standard input or the output of -e as it comes, with the
-/// status; none when its layout needs all the text, which is then read
-/// before
+/// status; the command and the lines given back when its layout needs
+/// all the text, which is then read before
+#[allow(clippy::type_complexity)]
 fn stream_input(
     o: &LireOpts,
     plan: &geometry::Plan,
     opts: &ansi_cli::column_opts::ColumnOpts,
     config: &Config,
     size: (usize, usize),
-) -> Result<Option<u8>, CliError> {
+    child: Option<Child>,
+    src: stream::Source,
+) -> Result<Result<u8, (Option<Child>, stream::Source)>, CliError> {
     if opts.pages {
-        return Ok(None);
+        return Ok(Err((child, src)));
     }
     let s = opts.settings(1, config)?;
     let name = if o.exec { o.files[0].as_str() } else { "-" };
     let st = match ansi_column::Stream::new(&s, name) {
         Ok(st) => st,
-        Err(ansi_column::ColumnError::NotStreamable) => return Ok(None),
+        Err(ansi_column::ColumnError::NotStreamable) => return Ok(Err((child, src))),
         Err(e) => return Err(CliError::new(e.to_string(), 255)),
     };
-    let (child, rx, stderr) = if o.exec {
-        let (child, rx) = exec(o)?;
-        (Some(child), rx, Some(stderr_painter(o, config)?))
+    let rx = src;
+    let stderr = if o.exec {
+        Some(stderr_painter(o, config)?)
     } else {
-        let (tx, rx) = stream::lines();
-        stream::reader(io::stdin(), tx, false);
-        (None, rx, None)
+        None
     };
     let mut options = stream::Options {
         wait: None,
@@ -522,7 +556,7 @@ fn stream_input(
         } else {
             let status = child.map_or(0, stop);
             paging.finish().map_err(write_err)?;
-            return Ok(Some(status));
+            return Ok(Ok(status));
         }
         done
     } else {
@@ -536,26 +570,49 @@ fn stream_input(
         Some(c) => stop(c),
         None => 0,
     };
-    Ok(Some(status))
+    Ok(Ok(status))
 }
 
 /// The texts: of the files, or the output of the command of -e, with
-/// the status (that of the command, or 1 when a file is not read)
-fn inputs(o: &LireOpts, config: &Config) -> Result<(Vec<Input>, u8), CliError> {
-    if !o.exec {
-        return Ok(read_inputs("lire", &o.files));
-    }
-    let (child, rx) = exec(o)?;
-    let painter = stderr_painter(o, config)?;
+/// the status (that of the command, or 1 when a file is not read); the
+/// rest of the lines of `source` when they are read already
+fn inputs(
+    o: &LireOpts,
+    config: &Config,
+    source: Option<(Option<Child>, stream::Source)>,
+) -> Result<(Vec<Input>, u8), CliError> {
+    let Some((child, src)) = source else {
+        if !o.exec {
+            return Ok(read_inputs("lire", &o.files));
+        }
+        let (child, rx) = exec(o)?;
+        return inputs(o, config, Some((Some(child), rx.into())));
+    };
+    let painter = if o.exec {
+        Some(stderr_painter(o, config)?)
+    } else {
+        None
+    };
     let mut text = String::new();
-    for line in rx {
+    for line in src.first.into_iter().chain(src.rx) {
         let l = match line {
             stream::Line::Out(l) => l,
-            stream::Line::Err(l) => painter.paint(&l),
+            stream::Line::Err(l) => match &painter {
+                Some(p) => p.paint(&l),
+                None => l,
+            },
         };
         text.push_str(&l);
         text.push('\n');
     }
+    let Some(child) = child else {
+        let input = Input {
+            name: "-".into(),
+            text,
+            highlight: true,
+        };
+        return Ok((vec![input], 0));
+    };
     let input = Input {
         name: o.files[0].clone(),
         text,
@@ -698,7 +755,7 @@ fn show(
             &env,
         )
     });
-    let (inputs, status) = inputs(o, &config)?;
+    let (inputs, status) = inputs(o, &config, None)?;
     let mut text = String::new();
     let mut queue = None;
     if any_markdown {

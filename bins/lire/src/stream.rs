@@ -60,6 +60,60 @@ pub fn reader<R: Read + Send + 'static>(r: R, tx: SyncSender<Line>, err: bool) -
     })
 }
 
+/// The lines read first, and the rest to come
+pub struct Source {
+    pub first: Vec<Line>,
+    pub rx: Receiver<Line>,
+    /// All the lines are read: none comes after `first`
+    pub ended: bool,
+    /// When the last line came (or the reading began)
+    pub last: Instant,
+}
+
+impl From<Receiver<Line>> for Source {
+    fn from(rx: Receiver<Line>) -> Source {
+        Source {
+            first: vec![],
+            rx,
+            ended: false,
+            last: Instant::now(),
+        }
+    }
+}
+
+/// Read the lines for `wait` at most, or until they end: an input which
+/// ends at once is then shown as a file
+pub fn gather(rx: Receiver<Line>, wait: Duration) -> Source {
+    let mut last = Instant::now();
+    let end = last + wait;
+    let mut first = vec![];
+    loop {
+        let left = end.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(left) {
+            Ok(l) => {
+                first.push(l);
+                last = Instant::now();
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                return Source {
+                    first,
+                    rx,
+                    ended: false,
+                    last,
+                };
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                return Source {
+                    first,
+                    rx,
+                    ended: true,
+                    last,
+                };
+            }
+        }
+    }
+}
+
 /// Where the lines drawn go: the pager, a file, the standard output
 pub trait Sink {
     /// Write the lines, each with a newline: false when it is gone
@@ -90,7 +144,7 @@ const POLL: Duration = Duration::from_secs(1);
 /// made.  True when all the lines are read, false when the sink is gone
 /// before.
 pub fn run(
-    rx: Receiver<Line>,
+    source: Source,
     mut stream: Stream,
     sink: &mut dyn Sink,
     o: &Options,
@@ -103,6 +157,21 @@ pub fn run(
         sink.write(&lines)
             .map_err(|e| CliError::new(format!("lire: {e}"), 1))
     };
+    let paint = |line: Line| match line {
+        Line::Out(l) => l,
+        Line::Err(l) => match &o.stderr {
+            Some(p) => p.paint(&l),
+            None => l,
+        },
+    };
+    for line in source.first {
+        if !put(sink, stream.push(&paint(line)).map_err(column)?)? {
+            return Ok(false);
+        }
+    }
+    let rx = source.rx;
+    // the time without a line is that since the last line read before
+    let mut last = source.last;
     let mut seen = Instant::now();
     loop {
         // the lines going on, which may not make a page to write
@@ -112,13 +181,14 @@ pub fn run(
             }
             seen = Instant::now();
         }
-        let line = match rx.recv_timeout(o.wait.unwrap_or(POLL)) {
-            Ok(Line::Out(l)) => l,
-            Ok(Line::Err(l)) => match &o.stderr {
-                Some(p) => p.paint(&l),
-                None => l,
-            },
+        let timeout = o.wait.map_or(POLL, |w| w.saturating_sub(last.elapsed()));
+        let line = match rx.recv_timeout(timeout) {
+            Ok(line) => {
+                last = Instant::now();
+                paint(line)
+            }
             Err(RecvTimeoutError::Timeout) => {
+                last = Instant::now();
                 if sink.gone() {
                     return Ok(false);
                 }
@@ -214,7 +284,7 @@ mod tests {
             tx.send(Line::Out("line6".into())).unwrap();
         });
         let mut sink = Chunks::default();
-        assert!(run(rx, stream(), &mut sink, &options(Some(50))).unwrap());
+        assert!(run(rx.into(), stream(), &mut sink, &options(Some(50))).unwrap());
         t.join().unwrap();
         let w = &sink.written;
         assert_eq!(w.len(), 2, "{w:?}");
@@ -233,7 +303,7 @@ mod tests {
             tx.send(Line::Out("line6".into())).unwrap();
         });
         let mut sink = Chunks::default();
-        assert!(run(rx, stream(), &mut sink, &options(None)).unwrap());
+        assert!(run(rx.into(), stream(), &mut sink, &options(None)).unwrap());
         t.join().unwrap();
         let w = &sink.written;
         assert_eq!(w.len(), 1, "{w:?}");
@@ -248,7 +318,7 @@ mod tests {
             drop(tx);
         });
         let mut sink = Chunks::default();
-        assert!(run(rx, stream(), &mut sink, &options(Some(50))).unwrap());
+        assert!(run(rx.into(), stream(), &mut sink, &options(Some(50))).unwrap());
         t.join().unwrap();
         assert!(sink.written.iter().all(Vec::is_empty), "{:?}", sink.written);
     }
@@ -265,7 +335,7 @@ mod tests {
             screen_lines: 25,
             ..options(Some(50))
         };
-        assert!(run(rx, stream(), &mut sink, &o).unwrap());
+        assert!(run(rx.into(), stream(), &mut sink, &o).unwrap());
         t.join().unwrap();
         // the page of 10 lines, and two empty pages to the screen of 25
         assert_eq!(sink.written[0].len(), 30, "{:?}", sink.written);
@@ -281,7 +351,7 @@ mod tests {
         };
         let start = Instant::now();
         // the sender is kept: the input goes on
-        assert!(!run(rx, stream(), &mut sink, &options(None)).unwrap());
+        assert!(!run(rx.into(), stream(), &mut sink, &options(None)).unwrap());
         assert!(start.elapsed() < Duration::from_secs(3));
         drop(tx);
     }
@@ -302,7 +372,7 @@ mod tests {
             ..Chunks::default()
         };
         let start = Instant::now();
-        assert!(!run(rx, stream(), &mut sink, &options(Some(500))).unwrap());
+        assert!(!run(rx.into(), stream(), &mut sink, &options(Some(500))).unwrap());
         assert!(
             start.elapsed() < Duration::from_millis(2500),
             "{:?}",
@@ -322,7 +392,7 @@ mod tests {
             stderr: Some(ansi_color::Painter::new("R", &Config::default()).unwrap()),
             ..options(None)
         };
-        assert!(run(rx, stream(), &mut sink, &o).unwrap());
+        assert!(run(rx.into(), stream(), &mut sink, &o).unwrap());
         let lines: Vec<&String> = sink.written.iter().flatten().collect();
         let err = lines.iter().find(|l| l.contains("error")).unwrap();
         let plain = lines.iter().find(|l| l.contains("plain")).unwrap();
@@ -368,5 +438,27 @@ mod tests {
             })
             .collect();
         assert_eq!(got, ["a", "b", "\u{fffd}c"]);
+    }
+
+    #[test]
+    fn gather_ended() {
+        let (tx, rx) = channel();
+        tx.send(Line::Out("a".into())).unwrap();
+        drop(tx);
+        let start = Instant::now();
+        let src = gather(rx, Duration::from_secs(5));
+        assert!(src.ended && start.elapsed() < Duration::from_secs(1));
+        assert_eq!(src.first, [Line::Out("a".into())]);
+    }
+
+    #[test]
+    fn gather_going_on() {
+        let (tx, rx) = channel();
+        tx.send(Line::Out("a".into())).unwrap();
+        let src = gather(rx, Duration::from_millis(100));
+        assert!(!src.ended);
+        assert_eq!(src.first.len(), 1);
+        tx.send(Line::Out("b".into())).unwrap();
+        assert_eq!(src.rx.recv().unwrap(), Line::Out("b".into()));
     }
 }
