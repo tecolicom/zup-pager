@@ -9,40 +9,6 @@ use std::io::IsTerminal;
 /// (LESSANSIOSCCHARS with "_*", less 715)
 pub const LESS_VERSION: u32 = 715;
 
-/// The numbers of a version as far as they go: 3.6.0beta2 is 3.6.0
-fn version_ge(have: &str, want: &[u32]) -> bool {
-    let nums: Vec<u32> = have
-        .split('.')
-        .map_while(|p| {
-            let d: String = p.chars().take_while(char::is_ascii_digit).collect();
-            d.parse().ok()
-        })
-        .collect();
-    for (i, w) in want.iter().enumerate() {
-        let h = nums.get(i).copied().unwrap_or(0);
-        if h != *w {
-            return h > *w;
-        }
-    }
-    true
-}
-
-/// Whether the terminal takes the images by the Unicode placeholders of
-/// the kitty protocol, as its environment tells (mdee image_terminal,
-/// without asking the terminal): herdr, Ghostty, iTerm2 3.7.3 or later,
-/// and kitty
-pub fn terminal(get_env: &impl Fn(&str) -> Option<String>) -> bool {
-    let env = |k: &str| get_env(k).unwrap_or_default();
-    if !env("HERDR_ENV").is_empty() {
-        return true;
-    }
-    match env("TERM_PROGRAM").as_str() {
-        "ghostty" => true,
-        "iTerm.app" => version_ge(&env("TERM_PROGRAM_VERSION"), &[3, 7, 3]),
-        _ => env("TERM") == "xterm-kitty",
-    }
-}
-
 /// Whether the standard output is the terminal or a pipe, which may go
 /// to a pager: not a file, where the rows would stay without the image
 pub fn output_shows() -> bool {
@@ -142,16 +108,6 @@ pub fn less_env(get_env: &impl Fn(&str) -> Option<String>) -> Vec<(&'static str,
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn versions() {
-        assert!(version_ge("3.7.3", &[3, 7, 3]));
-        assert!(version_ge("3.10.0", &[3, 7, 3]));
-        assert!(version_ge("4", &[3, 7, 3]));
-        assert!(!version_ge("3.7.2", &[3, 7, 3]));
-        assert!(!version_ge("3.6.0beta2", &[3, 7, 3]));
-        assert!(!version_ge("", &[3, 7, 3]));
-    }
 
     #[test]
     fn cellsize() {

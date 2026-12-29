@@ -193,7 +193,7 @@ fn run() -> Result<u8, CliError> {
     let images = o.image.as_ref().filter(|_| {
         o.output.is_none()
             && image::output_shows()
-            && image::terminal(&env)
+            && ansi_image::terminal::by_env(&env)
             && (plan.pager.is_none() || (plan.less && plan.less_version >= image::LESS_VERSION))
     });
     // the definitions built in ansicolumn; its rc file is not read: the
@@ -665,7 +665,7 @@ fn show(
     let images = o.image.as_ref().filter(|_| {
         o.output.is_none()
             && image::output_shows()
-            && image::terminal(&env)
+            && ansi_image::terminal::by_env(&env)
             && pager.as_deref().is_none_or(|p| {
                 let cmd = p.split_whitespace().next().unwrap_or_default();
                 (cmd == "less" || cmd.ends_with("/less"))

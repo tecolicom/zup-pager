@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 include!("diacritics.rs");
 
 pub mod probe;
+pub mod terminal;
 pub mod tmux;
 
 /// The placeholder of a cell of an image
