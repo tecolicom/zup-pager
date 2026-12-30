@@ -319,3 +319,19 @@ fn a_very_long_name_is_cut_at_once() {
         assert_eq!(display_width(top, Default::default(), None), 40);
     }
 }
+
+// a row of files side by side with no line at all has its border
+#[test]
+fn empty_files_side_by_side_have_a_border() {
+    let s = Settings {
+        width: 20,
+        panes: Some(2),
+        widen: true,
+        parallel: true,
+        border: Some(Border::parse("box").unwrap()),
+        ..Settings::default()
+    };
+    let docs = vec![Document::new("a", "", true), Document::new("b", "", true)];
+    let out = layout(docs, &s).unwrap().render_all(&s);
+    assert_eq!(out, "┌────────┐┌────────┐\n└────────┘└────────┘\n");
+}

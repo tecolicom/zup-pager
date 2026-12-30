@@ -401,7 +401,9 @@ impl Layout {
                 .height
                 .map_or(c.lines.len(), |h| (w.start + h).min(c.lines.len()));
             let lines = c.lines.get(w.start..end).unwrap_or(&[]);
-            if lines.is_empty() {
+            // no pane after the end of a file in pages; a file side by side
+            // has its pane, empty or not
+            if lines.is_empty() && g.height.is_some() {
                 continue;
             }
             row.panes.push(lines);
