@@ -1,6 +1,6 @@
 //! Tests of the reading of the options.
 
-use ansi_cli::getopt::{Item, Kind, Spec, parse};
+use getopt_ex::getopt::{Item, Kind, Spec, parse};
 
 const SPECS: &[Spec] = &[
     Spec {

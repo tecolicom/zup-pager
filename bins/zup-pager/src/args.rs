@@ -1,8 +1,8 @@
 //! The options of nup, as script/nup has them.
 
 use ansi_cli::CliError;
-use ansi_cli::getopt::{Item, Kind, Spec, parse};
 use ansitext_markdown::{Level, Mode};
+use getopt_ex::getopt::{Item, Kind, Spec, parse};
 
 const fn spec(name: &'static str, aliases: &'static [&'static str], kind: Kind) -> Spec {
     Spec {

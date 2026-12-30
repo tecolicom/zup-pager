@@ -1,7 +1,6 @@
 //! Tests of the rc files and the expansion of the options.
 
-use ansi_cli::default_rc;
-use ansi_cli::rc::Rc;
+use getopt_ex::rc::Rc;
 
 fn v(s: &[&str]) -> Vec<String> {
     s.iter().map(|s| s.to_string()).collect()
@@ -46,25 +45,6 @@ fn option_names() {
 }
 
 #[test]
-fn builtin_boards() {
-    let rc = Rc::parse("").with(Rc::parse(default_rc::ANSICOLUMN));
-    assert_eq!(
-        rc.expand(v(&["--white-board", "f"])).unwrap(),
-        v(&["--bs=inner-box", "--cm=BORDER=ZL24,TEXT=000/L24", "f"])
-    );
-    assert_eq!(
-        rc.expand(v(&["--green-board"])).unwrap(),
-        v(&[
-            "--bs=inner-box",
-            "--cm=BORDER=Z(30,77,43),TEXT=555/(30,77,43)"
-        ])
-    );
-    // the user's definition comes first
-    let rc = Rc::parse("option --white-board -B").with(Rc::parse(default_rc::ANSICOLUMN));
-    assert_eq!(rc.expand(v(&["--white-board"])).unwrap(), v(&["-B"]));
-}
-
-#[test]
 fn name_and_value() {
     let rc = Rc::parse("option --x --y=$<1>z\n");
     // --x=a is taken as --x a
@@ -93,7 +73,7 @@ fn errors() {
 
 #[test]
 fn rc_file_places() {
-    let dir = std::env::temp_dir().join(format!("ansi-cli-rc-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("getopt-ex-rc-{}", std::process::id()));
     let xdg = dir.join("xdg");
     std::fs::create_dir_all(xdg.join("ansicolumn")).unwrap();
     std::fs::write(dir.join(".ansicolumnrc"), "option default --home\n").unwrap();

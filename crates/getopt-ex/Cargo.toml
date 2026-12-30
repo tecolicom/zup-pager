@@ -1,0 +1,8 @@
+[package]
+name = "getopt-ex"
+description = "Options as Getopt::Long reads them, the rc files of Getopt::EX, and its RPN"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true

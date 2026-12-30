@@ -1,7 +1,7 @@
 //! Options read as Getopt::Long reads them with `bundling`,
 //! `no_auto_abbrev` and `no_ignore_case`.
 
-use crate::CliError;
+use crate::Error;
 
 /// What an option takes
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,8 +48,8 @@ pub enum Item {
     Arg(String),
 }
 
-fn usage(message: String) -> CliError {
-    CliError { message, status: 2 }
+fn usage(message: String) -> Error {
+    Error { message }
 }
 
 fn names(spec: &Spec) -> impl Iterator<Item = String> + '_ {
@@ -92,7 +92,7 @@ fn takes_next(kind: Kind, next: Option<&String>) -> bool {
     }
 }
 
-fn check(spec: &Spec, value: &str, shown: &str) -> Result<(), CliError> {
+fn check(spec: &Spec, value: &str, shown: &str) -> Result<(), Error> {
     if matches!(spec.kind, Kind::RequiredInt | Kind::OptionalInt) && !is_int(value) {
         return Err(usage(format!(
             "Value \"{value}\" invalid for option {shown} (number expected)"
@@ -103,7 +103,7 @@ fn check(spec: &Spec, value: &str, shown: &str) -> Result<(), CliError> {
 
 /// Read the arguments.  With `permute`, options may follow the other
 /// arguments; without it, the first of them ends the options.
-pub fn parse(specs: &[Spec], argv: &[String], permute: bool) -> Result<Vec<Item>, CliError> {
+pub fn parse(specs: &[Spec], argv: &[String], permute: bool) -> Result<Vec<Item>, Error> {
     let mut out = vec![];
     let mut i = 0;
     let opt = |spec: &Spec, value: Option<String>, negated| Item::Opt {

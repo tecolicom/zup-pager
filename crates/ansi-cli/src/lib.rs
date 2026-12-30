@@ -6,11 +6,8 @@
 
 pub mod column_opts;
 pub mod default_rc;
-pub mod getopt;
 pub mod highlight;
 pub mod output;
-pub mod rc;
-pub mod rpn;
 pub mod table;
 pub mod term;
 
@@ -39,3 +36,10 @@ impl fmt::Display for CliError {
 }
 
 impl std::error::Error for CliError {}
+
+/// An error in the arguments
+impl From<getopt_ex::Error> for CliError {
+    fn from(e: getopt_ex::Error) -> CliError {
+        CliError::new(e.message, 2)
+    }
+}

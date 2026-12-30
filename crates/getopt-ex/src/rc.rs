@@ -1,6 +1,6 @@
 //! The rc files of Getopt::EX: `option default` and `option NAME`.
 
-use crate::CliError;
+use crate::Error;
 use std::path::PathBuf;
 
 /// The options of one file or module
@@ -194,7 +194,7 @@ impl Rc {
 
     /// The arguments with the defaults before them and the options
     /// defined replaced, up to `--`, as Getopt::EX::Loader::expand does
-    pub fn expand(&self, argv: Vec<String>) -> Result<Vec<String>, CliError> {
+    pub fn expand(&self, argv: Vec<String>) -> Result<Vec<String>, Error> {
         let mut args: Vec<String> = self
             .buckets
             .iter()
@@ -236,9 +236,8 @@ impl Rc {
             };
             count += 1;
             if count > MAX_EXPANSIONS {
-                return Err(CliError {
+                return Err(Error {
                     message: format!("{current}: too many expansions"),
-                    status: 2,
                 });
             }
             let mut follow = args.split_off(i);
@@ -257,9 +256,8 @@ impl Rc {
                     d.replace_range(at..at + "$<shift>".len(), &v);
                 }
                 if d.contains("$<") || d.starts_with("-M") {
-                    return Err(CliError {
+                    return Err(Error {
                         message: format!("{current}: {d}: not supported in a definition"),
-                        status: 2,
                     });
                 }
             }

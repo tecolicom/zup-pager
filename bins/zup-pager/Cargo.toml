@@ -12,6 +12,7 @@ name = "zup"
 path = "src/main.rs"
 
 [dependencies]
+getopt-ex.workspace = true
 ansi-cli = { path = "../../crates/ansi-cli" }
 ansitext-column = { path = "../../crates/ansitext-column" }
 ansitext-color.workspace = true

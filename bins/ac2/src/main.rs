@@ -3,9 +3,9 @@
 use ansi_cli::CliError;
 use ansi_cli::column_opts::{Action, parse_column_opts, tabstyle_list};
 use ansi_cli::output::column_output;
-use ansi_cli::rc::Rc;
 use ansi_cli::{default_rc, term};
 use ansitext_color::Config;
+use getopt_ex::rc::Rc;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
@@ -59,7 +59,7 @@ fn run() -> Result<u8, Error> {
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
     let rc = Rc::load("ansicolumn", env).with(Rc::parse(default_rc::ANSICOLUMN));
-    let args = rc.expand(args)?;
+    let args = rc.expand(args).map_err(CliError::from)?;
     let term = term::term_size(env);
     let (opts, files) = match parse_column_opts(args.clone(), term)? {
         (Action::Help, _) => return print(USAGE),

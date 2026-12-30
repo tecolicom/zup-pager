@@ -1,6 +1,6 @@
 //! Tests of the RPN, with the values of Getopt::EX::RPN.
 
-use ansi_cli::rpn::rpn_calc;
+use getopt_ex::rpn::rpn_calc;
 
 #[test]
 fn values() {

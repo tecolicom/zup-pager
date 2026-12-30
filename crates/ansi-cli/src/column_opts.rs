@@ -1,11 +1,11 @@
 //! The options of ansicolumn, and the settings of ansitext-column they make.
 
 use crate::CliError;
-use crate::getopt::{Item, Kind, Spec, parse};
-use crate::rpn::rpn_calc;
 use ansitext::{Ambiguous, Boundary, Linebreak};
 use ansitext_color::{Config, Painter};
 use ansitext_column::{Border, ColumnError, Fillup, Labels, LineStyle, Marks, Settings};
+use getopt_ex::getopt::{Item, Kind, Spec, parse};
+use getopt_ex::rpn::rpn_calc;
 
 const fn spec(name: &'static str, aliases: &'static [&'static str], kind: Kind) -> Spec {
     Spec {

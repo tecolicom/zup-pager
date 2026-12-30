@@ -114,7 +114,7 @@ fn sequence(s: &str) -> Option<Vec<i64>> {
 /// first, made an integer as App::ansifold does
 fn calculate((width, height): (usize, usize), expression: &str) -> Option<i64> {
     let (w, h) = (width as f64, height as f64);
-    ansi_cli::rpn::rpn_calc(w, expression, w, h)
+    getopt_ex::rpn::rpn_calc(w, expression, w, h)
         .filter(|n| *n < 1e12)
         .map(|n| n as i64)
 }
