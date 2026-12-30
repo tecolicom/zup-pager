@@ -257,10 +257,7 @@ pub(crate) fn format_table(inline: &Inline, cells: &Cells) -> String {
     out
 }
 
-/// What joins the lines of a table kept intact into one line
-const INTACT_SEP: char = '\x1f';
-/// What joins the lines kept in one pane
-const GROUP_SEP: char = '\x1d';
+use ansi_column::intact::{GROUP as GROUP_SEP, SEP as INTACT_SEP};
 
 /// The width of the first line, up to GS
 fn first_width(line: &str) -> usize {

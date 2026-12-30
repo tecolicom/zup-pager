@@ -55,13 +55,7 @@ pub(crate) fn is_blank(s: &str) -> bool {
     s.chars().all(char::is_whitespace)
 }
 
-/// --intact: what joins the lines kept intact into one line
-const INTACT_SEP: char = '\x1f';
-/// --intact: what joins the lines of a group, and the mark of every line
-/// of it but the first
-const GROUP_SEP: char = '\x1d';
-/// --intact: the mark of the first line of a group
-const GROUP_FIRST: char = '\x1e';
+use crate::intact::{GROUP as GROUP_SEP, GROUP_FIRST, SEP as INTACT_SEP};
 
 fn group_mark(line: &str) -> Option<char> {
     line.chars()

@@ -100,10 +100,10 @@ pub(crate) fn source_marks(doc: &Document, s: &Settings) -> Vec<Mark> {
 
 /// GS before the first US: the lines of a group are as many as are in it
 fn group_lines(line: &str) -> usize {
-    line.split('\x1f')
+    line.split(ansi_column::intact::SEP)
         .next()
         .unwrap_or("")
-        .matches('\x1d')
+        .matches(ansi_column::intact::GROUP)
         .count()
 }
 

@@ -198,8 +198,8 @@ pub(crate) fn is_missing(url: &str, dir: Option<&Path>) -> bool {
     !(path.exists() || Path::new(&decoded).exists())
 }
 
-/// What joins the lines kept in one pane (intact=image)
-const GROUP_SEP: char = '\x1d';
+// what joins the lines kept in one pane (intact=image)
+use ansi_column::intact::GROUP as GROUP_SEP;
 
 /// An image of a line which is an image and nothing else: its URL, and
 /// the size of an `<img>` (pixels of CSS) when it has one

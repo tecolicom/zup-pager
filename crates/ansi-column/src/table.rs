@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 const LINE_SEPARATOR: char = '\u{2028}';
-const GROUP_SEPARATOR: char = '\u{1d}';
+const GROUP_SEPARATOR: char = crate::intact::GROUP;
 
 /// Where the text of a cell is put in its column.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

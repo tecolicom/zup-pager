@@ -386,7 +386,7 @@ impl Nup<'_> {
                 || inputs
                     .iter()
                     .filter(|i| !markdown::is_markdown(&i.name, o.markdown))
-                    .all(|i| !i.text.contains(['\x1e', '\x1f', '\x1d']))
+                    .all(|i| !i.text.contains(ansi_column::intact::ALL))
         });
         let opts = match (&images, layouts.intact) {
             (Some(_), Some(intact)) => intact,

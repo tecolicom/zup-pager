@@ -15,6 +15,9 @@ use std::collections::HashMap;
 /// The names of the files of Markdown, without the case
 const EXTENSIONS: &[&str] = &["md", "markdown", "mkd", "mdown"];
 
+/// What joins the lines kept together into one, a part of a source each
+const SEPS: [char; 2] = [ansi_column::intact::SEP, ansi_column::intact::GROUP];
+
 /// Whether the file is Markdown: by `--[no-]markdown`, or else by its
 /// name (the standard input is not)
 pub fn is_markdown(name: &str, force: Option<bool>) -> bool {
@@ -326,10 +329,7 @@ pub fn format(
         while j < lines.len() && lines[j].1 == range && range.is_some() {
             j += 1;
         }
-        let parts: usize = lines[i..j]
-            .iter()
-            .map(|l| l.0.split(['\x1f', '\x1d']).count())
-            .sum();
+        let parts: usize = lines[i..j].iter().map(|l| l.0.split(SEPS).count()).sum();
         let mut part = 0;
         for (k, (line, _)) in lines[i..j].iter().enumerate() {
             if i + k > 0 {
@@ -342,7 +342,7 @@ pub fn format(
             let len = r.end.saturating_sub(r.start).max(1);
             let mut rest = line.as_str();
             loop {
-                let end = rest.find(['\x1f', '\x1d']).unwrap_or(rest.len());
+                let end = rest.find(SEPS).unwrap_or(rest.len());
                 let src = r.start + part * len / parts.max(1);
                 out.push_str(&marker.mark(&rest[..end], (file, src)));
                 part += 1;
