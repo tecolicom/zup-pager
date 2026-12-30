@@ -1,6 +1,6 @@
 [package]
-name = "ansi-cli"
-description = "The options of ansicolumn and nup, their rc files, and highlighting, for ac2 and zup"
+name = "ansitext-tools"
+description = "Lay out text in columns (atcolumn) and fold it (atfold), with ANSI sequences and East Asian characters"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,10 +8,13 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-getopt-ex.workspace = true
 ansitext.workspace = true
 ansitext-color.workspace = true
+ansitext-column = { path = "../../crates/ansitext-column" }
 ansitext-highlight.workspace = true
-ansitext-column = { path = "../ansitext-column" }
+getopt-ex.workspace = true
 terminal_size.workspace = true
 fancy-regex.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

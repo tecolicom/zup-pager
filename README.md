@@ -8,16 +8,16 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 | `crates/ansitext-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
 | `crates/ansitext-column` | ansicolumn 2.01 の段組、枠、ページ、ラベル |
 | `crates/ansitext-markdown` | mdee 2.00 の Markdown の整形（段階 0〜2） |
-| `crates/ansi-cli` | ac2 と zup のオプション、設定ファイル、ハイライト |
+| `crates/ansitext-highlight` | skylighting によるファイルと Markdown のコードの色付け |
+| `crates/getopt-ex` | Getopt::Long の形のオプション、Getopt::EX の設定ファイルと RPN |
 | `crates/ansitext-image` | 端末の画像（kitty の画像のプロトコルの Unicode placeholder）、端末への問い合わせ、tmux |
-| `bins/af2` | ansifold 1.43 の折り返しのコマンド |
-| `bins/ac2` | ansicolumn 2.01 の段組のコマンド（表の形式などを除く） |
-| `bins/zup-pager` | nup 2.04 のファイル表示と、mdee 2.00 の Markdown の表示を一つにしたコマンド |
+| `bins/ansitext-tools` | `atcolumn`（ansicolumn 2.01 の段組）と `atfold`（ansifold 1.43 の折り返し）のコマンドと、ansicolumn のオプションを読むライブラリ |
+| `bins/zup-pager` | `zup`。nup 2.04 のファイル表示と、mdee 2.00 の Markdown の表示を一つにしたコマンド |
 
 ## 作り方
 
 ```sh
-make                  # コマンドを作る（target/release/ に af2、ac2、zup）
+make                  # コマンドを作る（target/release/ に atcolumn、atfold、zup）
 make test             # テスト
 make check            # テスト、clippy、rustfmt --check
 make install          # ~/.cargo/bin に入れる（PREFIX=/usr/local などで変えられる）
@@ -34,18 +34,17 @@ make clean            # 作ったものを消す
 ### 依存の関係
 
 ```text
-ansitext   ← 文字の幅、折り返し（ほかのすべての土台）
-ansitext-color  ← 色の指定
-    ↑
-ansitext-column ← 段組、枠、ページ、ラベル、表（ansitext、ansitext-color）
-    ↑
-ansi-cli      ← オプション、rc ファイル、ハイライト（ansitext、ansitext-color、ansitext-column）
-ansitext-markdown ← Markdown の整形（ansitext、ansitext-color、ansitext-column、ansitext-image）
-ansitext-image    ← 画像（ほかの crate に依存しない）
+ansitext            ← 文字の幅、折り返し（ほかの多くの土台）
+ansitext-color      ← 色の指定
+ansitext-column     ← 段組、枠、ページ、ラベル、表（ansitext、ansitext-color）
+ansitext-highlight  ← コードの色付け（ansitext-color）
+ansitext-image      ← 画像（ほかの crate に依存しない）
+ansitext-markdown   ← Markdown の整形（ansitext、ansitext-color、ansitext-column、ansitext-image）
+getopt-ex           ← オプション、設定ファイル、RPN（ほかの crate に依存しない）
 
-af2  ← ansitext
-ac2  ← ansi-cli、ansitext-column、ansitext-color
-zup ← ansi-cli、ansitext-column、ansitext-color、ansitext-markdown、ansitext-image、ansitext
+ansitext-tools      ← atcolumn、atfold、ansicolumn のオプション
+                      （ansitext、ansitext-color、ansitext-column、ansitext-highlight、getopt-ex）
+zup-pager           ← zup（上の全部）
 ```
 
 外の crate は、comrak（Markdown の解析）、image（画像の読み書き）、
@@ -60,18 +59,18 @@ unicode-segmentation、fancy-regex、terminal_size、libc。
 | ansitext | 1,500 ＋表 2,900 | `fold`（折り返し）、`kinsoku`（禁則と単語）、`indent`、`unfold`（行の連結）、`substr`（切り出し）、`width`、`seq`（制御列）。`tables.rs` は文字の幅と性質の表で、`conformance/bin/gen-tables.pl` が作る（手で直さない） |
 | ansitext-color | 1,900 | `spec`（記法の字句解析）、`numbers`、`paint`、`rgb`、`space`（色空間と変換）、`names`（色の名前の表）、`anstyle`（feature） |
 | ansitext-column | 3,100 | `layout`（段への割り付け）、`render`（枠とラベルを付けて描く）、`stream`（数行ずつ組む）、`styles` と `border`（枠の定義）、`label`、`table`（`-t`）、`document`、`settings` |
-| ansi-cli | 2,300 | `getopt`（Getopt::Long の読み方）、`rc`（Getopt::EX の rc ファイル）、`rpn`、`column_opts`（ansicolumn のオプション → ansitext-column の設定）、`highlight`（skylighting による色付け）、`table`、`output`、`term` |
+| ansitext-highlight | 700 | skylighting による色付け。`themes` に色の組 |
+| getopt-ex | 600 | `getopt`（Getopt::Long の読み方）、`rc`（Getopt::EX の設定ファイル）、`rpn` |
 | ansitext-markdown | 2,600 | `parse`（comrak の解析を元の位置に）、`role`、`inline`（色を元の文に付ける）、`render`（段階ごとの描画）、`table`、`refill`、`fold`、`keep`（段に一緒に入れるもの）、`image`（画像の行）、`colormap`、`settings` |
 | ansitext-image | 800 | `lib`（画像を placeholder の行にする）、`probe`（端末への問い合わせ）、`terminal`（描ける端末か）、`tmux`（passthrough）、`send`（送り方とキャッシュ）、`diacritics` |
-| af2 | 800 | `args`、`widths`（幅の並びと RPN）、`run` |
-| ac2 | 100 | ansi-cli と ansitext-column をつなぐだけ |
+| ansitext-tools | 2,100 | `column_opts`（ansicolumn のオプション → ansitext-column の設定）、`table`、`output`、`term`。コマンドは `src/bin/` の `atcolumn`（100）と `atfold`（800。`args`、`widths`（幅の並びと RPN）、`run`） |
 | zup | 2,400 | 下を見よ |
 
 ### zup の流れ
 
 `bins/zup-pager/src/main.rs` の `run()` が、次の順に進める。
 
-1. 引数を読む（`args`）。`-e` のコマンドは読まずに分け、残りを zuprc で展開する（ansi-cli の `rc`）。
+1. 引数を読む（`args`）。`-e` のコマンドは読まずに分け、残りを zuprc で展開する（getopt-ex の `rc`）。
 2. 配置とページャを決める（`geometry`）。段の数、ページの高さ、ansicolumn に渡すオプション、ページャのコマンド。less の版は `pager` が調べる。
 3. 標準入力と `-e` は、流せる配置なら始めの 1 秒を読み、終わらなければ流す（`stream`、ansitext-column の `stream`）。
 4. ファイルを読み、Markdown なら整形する（`markdown`、ansitext-markdown）。画像を出すかは `image` が決め、端末と tmux に問い合わせる（ansitext-image）。
@@ -155,10 +154,10 @@ assert_eq!(out.lines().nth(1), Some("│ one         ││ three       │"));
 - 枠のスタイルは ansicolumn の `Border.pm` から生成した 75 種。`STYLE:DRAW:BLANK` と `+` の合成も読む。
 - `render_page` は段ごとに表示の開始位置（`Window`）を受ける。段を別々にスクロールするページャのため。
 
-## af2
+## atfold
 
 ```sh
-cargo run --release -p af2 -- -sw72 file
+cargo run --release -p ansitext-tools --bin atfold -- -sw72 file
 ```
 
 Perl 版との違い:
@@ -177,13 +176,13 @@ Perl 版との違い:
 | 不正な UTF-8 | U+FFFD に置き換える |
 | `--prefix` の幅が行幅以上 | エラーで終わる（Perl 版は止まらないことがある） |
 
-## ac2
+## atcolumn
 
 ansicolumn の段組、ページ、枠、並列表示を行う。表の形式（`-t` など）、`-x`、`--intact`、`--pane-osc` などは「not supported」で終わる。
 
 ```sh
-cargo run --release -p ac2 -- -DBP -C2 file
-cargo run --release -p ac2 -- --highlight=sky:pygments file.rs
+cargo run --release -p ansitext-tools --bin atcolumn -- -DBP -C2 file
+cargo run --release -p ansitext-tools --bin atcolumn -- --highlight=sky:pygments file.rs
 ```
 
 ansicolumn と同じく、`~/.config/ansicolumn/ansicolumnrc`（なければ `~/.ansicolumnrc`）の `option` の行と、App::ansicolumn::default の `--white-board` などを読む。`define` などほかの行は読まない（`--debug` で一覧を出す）。`GETOPTEX_NO_USER_SETTINGS=1` で読まない。`--highlight` は `skylighting` コマンドで色を付ける。Markdown のファイルは Text::ANSI::Highlight と同じく、地の文を Markdown として、フェンスの中をその言語で（pandoc-embedz のブロックは YAML とテンプレートなどに分けて）色付けする。
@@ -204,7 +203,7 @@ cargo run --release -p zup-pager -- -e ls -l     # コマンドの出力を見�
 
 mdee と同じくデフォルトで（`--image`。`--image=png,gif` のように型を選べ、`--no-image` で消す）、Markdown の行が画像（`![alt](path)` か `<img src=...>` だけの行）のとき、その下に画像を描く。kitty の画像のプロトコルの Unicode placeholder を使うので、herdr、Ghostty、iTerm2 3.7.3 以上、kitty と、ページャは less 715 以上（tecolicom/tap/less を前提にする）か無しのときだけ描き、ファイルへの出力（`-o`、リダイレクト）や段階 0 では描かない。端末は、出力が端末なら問い合わせ（名前と版、画像を受け取るか、ファイルを読むか）の答えで、答えがなければ環境変数で見分ける。画像は文字の中に入れて渡す。ファイルを読む端末にはパス（`--image-inline=file`）、ほかと herdr にはデータ（`--image-inline=data`）。tmux の中では、外の端末を tmux に聞き、画像を less を起こす前に一度だけ tmux の passthrough に包んで送る（less 632 以上）。そのあいだペインの `allow-passthrough` を `on` にし、終わると元に戻す。画像の行は一つの段から出ない。見つからない画像の名前は `image_missing`（デフォルトは `RI`）の色になる。mermaid、SVG、URL の画像はまだ扱わない。
 
-ac2 と zup の、Perl 版との違いは設計書（`../.superpowers/specs/2026-12-23-stage2-nup-design.md` §9）の表にある。`./compare.sh` は nup と zup、ansicolumn と ac2 を 20 の例で走らせ、出力を並べて見せる（ユーザーの設定を読む。`-q` で同じかどうかだけ）。
+atcolumn と zup の、Perl 版との違いは設計書（`../.superpowers/specs/2026-12-23-stage2-nup-design.md` §9）の表にある。`./compare.sh` は nup と zup、ansicolumn と atcolumn を 20 の例で走らせ、出力を並べて見せる（ユーザーの設定を読む。`-q` で同じかどうかだけ）。
 
 ## テスト
 
@@ -213,7 +212,7 @@ cargo test --workspace                          # 単体テストと適合テス
 cargo test -p ansitext-color --features anstyle     # anstyle への変換も
 cargo test --release -p ansitext -- --ignored  # 長い行の速さ
 ./bench.sh file                                 # Perl 版と、速さと出力を比べる
-./compare.sh                                    # nup と zup、ansicolumn と ac2 の出力を並べる
+./compare.sh                                    # nup と zup、ansicolumn と atcolumn の出力を並べる
 ```
 
 適合テストは、Perl 版の入出力の記録と 1 バイトずつ比べる。記録（`data/lib.jsonl`、`data/color.jsonl` など）は環境変数 `ANSI_CONFORMANCE_DIR` の場所から読み、デフォルトは `../conformance`。記録がないときは飛ばすが、`ANSI_CONFORMANCE_REQUIRED=1` なら失敗する。
@@ -224,14 +223,14 @@ cargo test --release -p ansitext -- --ignored  # 長い行の速さ
 
 | | Perl 版 | ansi-rs | |
 |---|---|---|---|
-| `af2 -w72` | 1340 ms | 38 ms | 36 倍 |
-| `af2 -sw72` | 1726 ms | 41 ms | 42 倍 |
+| `atfold -w72` | 1340 ms | 38 ms | 36 倍 |
+| `atfold -sw72` | 1726 ms | 41 ms | 42 倍 |
 
 2.7MB の日英混じりの Markdown（ANSI-Tools の `.md` を合わせたもの、2026-12-24、手元の Mac、`./bench.sh`、5 回の中央値。zup は先頭 5 行で 10 回の中央値）:
 
 | | Perl 版 | ansi-rs | |
 |---|---|---|---|
-| `af2 -w72` | 891 ms | 27 ms | 33 倍 |
-| `af2 -sw72` | 1218 ms | 30 ms | 41 倍 |
-| `ac2 -DBP -w160 -C2` | 2977 ms | 106 ms | 28 倍 |
+| `atfold -w72` | 891 ms | 27 ms | 33 倍 |
+| `atfold -sw72` | 1218 ms | 30 ms | 41 倍 |
+| `atcolumn -DBP -w160 -C2` | 2977 ms | 106 ms | 28 倍 |
 | `zup --no-pager --no-highlight`（5 行） | 182 ms | 3.8 ms | 48 倍 |

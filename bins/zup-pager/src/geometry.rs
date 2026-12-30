@@ -2,8 +2,8 @@
 //! finalize of App::optex::up decide them for a terminal.
 
 use crate::args::ZupOpts;
-use ansi_cli::CliError;
-use ansi_cli::term::Source;
+use ansitext_tools::CliError;
+use ansitext_tools::term::Source;
 
 /// The panes of the width of a page in one row, with `-L`
 const LATERAL_PANES: usize = 10000;

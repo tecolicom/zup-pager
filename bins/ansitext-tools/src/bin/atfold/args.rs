@@ -1,8 +1,8 @@
 //! Command line options, as Getopt::Long reads them with bundling.
 
 use crate::widths::{Widths, colrm, cut, parse_widths};
-use ansi_cli::column_opts::character;
 use ansitext::{Ambiguous, Boundary, FoldOptions, Folder, Linebreak, Width};
+use ansitext_tools::column_opts::character;
 
 /// What is repeated at the head of the later lines, of the string matched
 /// by --autoindent.  The rest becomes spaces.

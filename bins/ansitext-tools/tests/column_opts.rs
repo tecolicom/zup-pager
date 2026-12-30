@@ -1,7 +1,7 @@
 //! Tests of the options of ansicolumn.
 
-use ansi_cli::column_opts::{Action, ColumnOpts, parse_column_opts};
 use ansitext_column::{Fillup, LineStyle};
+use ansitext_tools::column_opts::{Action, ColumnOpts, parse_column_opts};
 
 fn v(s: &[&str]) -> Vec<String> {
     s.iter().map(|s| s.to_string()).collect()

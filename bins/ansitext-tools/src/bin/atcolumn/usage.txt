@@ -1,4 +1,4 @@
-ac2 [options] [file ...]
+atcolumn [options] [file ...]
 
     -w#, -c#             output width
     -P[#], --page=#      page mode, with optional page length

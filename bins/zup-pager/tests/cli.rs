@@ -854,7 +854,7 @@ fn dryrun_of_the_styles() {
         assert_eq!(out.status.code(), Some(0), "{args:?}");
         String::from_utf8_lossy(&out.stdout).to_string()
     };
-    assert!(dry(&["-n", "a.txt"]).starts_with("ac2 "));
+    assert!(dry(&["-n", "a.txt"]).starts_with("atcolumn "));
     for s in ["cat", "filter", "raw"] {
         assert_eq!(dry(&["-n", "-s", s, "a.txt"]), "", "{s}");
     }

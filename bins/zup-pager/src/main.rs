@@ -9,12 +9,12 @@ mod pager;
 mod position;
 mod stream;
 
-use ansi_cli::CliError;
-use ansi_cli::column_opts::{Action as ColumnAction, ColumnOpts, parse_column_opts};
-use ansi_cli::output::{Input, column_text, read_inputs};
-use ansi_cli::{default_rc, term};
 use ansitext_color::Config;
 use ansitext_markdown::Level;
+use ansitext_tools::CliError;
+use ansitext_tools::column_opts::{Action as ColumnAction, ColumnOpts, parse_column_opts};
+use ansitext_tools::output::{Input, column_text, read_inputs};
+use ansitext_tools::{default_rc, term};
 use args::{Action, Style, ZupOpts, parse_zup};
 use getopt_ex::rc::Rc;
 use std::io::{self, IsTerminal, Write};
@@ -325,7 +325,7 @@ impl Nup<'_> {
             }
         }
         if o.dryrun {
-            let mut line = vec!["ac2".to_string()];
+            let mut line = vec!["atcolumn".to_string()];
             line.extend(plan.ac_args.iter().cloned());
             line.extend(o.files.iter().cloned());
             let mut out = quote_args(&line) + "\n";

@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Output, Stdio};
 
 fn run(args: &[&str], input: &[u8]) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_af2"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atfold"))
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -111,7 +111,7 @@ fn missing_file() {
 
 #[test]
 fn closed_output() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_af2"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atfold"))
         .arg("-w10")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

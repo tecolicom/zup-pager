@@ -3,8 +3,8 @@
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
-fn ac2(args: &[&str], input: &[u8], env: &[(&str, &str)]) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ac2"));
+fn atcolumn(args: &[&str], input: &[u8], env: &[(&str, &str)]) -> Output {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_atcolumn"));
     cmd.args(args)
         .env("ANSI_RS_NO_TTY", "1")
         .env_remove("GETOPTEX_NO_USER_SETTINGS")
@@ -23,7 +23,7 @@ fn ac2(args: &[&str], input: &[u8], env: &[(&str, &str)]) -> Output {
 
 #[test]
 fn invalid_utf8_and_crlf() {
-    let out = ac2(&["-w20"], b"a\xffb\r\nc\r\n", &[]);
+    let out = atcolumn(&["-w20"], b"a\xffb\r\nc\r\n", &[]);
     assert_eq!(out.status.code(), Some(0));
     let text = String::from_utf8(out.stdout).unwrap();
     let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
@@ -35,7 +35,7 @@ fn invalid_utf8_and_crlf() {
 #[test]
 fn unsupported_options() {
     for opt in ["--table-align", "--fillrows", "--pane-osc"] {
-        let out = ac2(&[opt], b"", &[]);
+        let out = atcolumn(&[opt], b"", &[]);
         assert_eq!(out.status.code(), Some(2), "{opt}");
         assert!(
             String::from_utf8_lossy(&out.stderr).contains("not supported"),
@@ -46,7 +46,7 @@ fn unsupported_options() {
 
 #[test]
 fn reads_rc() {
-    let dir = std::env::temp_dir().join(format!("ac2-rc-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("atcolumn-rc-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("ansicolumn")).unwrap();
     std::fs::write(
         dir.join("ansicolumn/ansicolumnrc"),
@@ -62,9 +62,13 @@ fn reads_rc() {
             .unwrap_or_default()
             .to_string()
     };
-    let with = first(ac2(&["-B", "-w20"], b"x\n", &[("XDG_CONFIG_HOME", xdg)]));
+    let with = first(atcolumn(
+        &["-B", "-w20"],
+        b"x\n",
+        &[("XDG_CONFIG_HOME", xdg)],
+    ));
     assert!(with.starts_with('╭'), "{with}");
-    let without = first(ac2(
+    let without = first(atcolumn(
         &["-B", "-w20"],
         b"x\n",
         &[("XDG_CONFIG_HOME", xdg), ("GETOPTEX_NO_USER_SETTINGS", "1")],
@@ -75,33 +79,33 @@ fn reads_rc() {
 
 #[test]
 fn files_and_errors() {
-    let out = ac2(
+    let out = atcolumn(
         &["-w20", "--no-parallel", "/nonexistent/f", "-"],
         b"x\n",
         &[],
     );
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).starts_with("ac2: /nonexistent/f: "));
+    assert!(String::from_utf8_lossy(&out.stderr).starts_with("atcolumn: /nonexistent/f: "));
     assert_eq!(String::from_utf8(out.stdout).unwrap().trim_end(), "x");
-    let out = ac2(&["--version"], b"", &[]);
+    let out = atcolumn(&["--version"], b"", &[]);
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "Version: 0.1.0\n");
-    let out = ac2(&["-h"], b"", &[]);
+    let out = atcolumn(&["-h"], b"", &[]);
     assert_eq!(out.status.code(), Some(0));
     assert!(
         String::from_utf8(out.stdout)
             .unwrap()
-            .starts_with("ac2 [options]")
+            .starts_with("atcolumn [options]")
     );
 }
 
 #[test]
 fn table() {
-    let out = ac2(&["-t", "-R2", "-o", " | "], b"a b\n1 22\n  x   yy  \n", &[]);
+    let out = atcolumn(&["-t", "-R2", "-o", " | "], b"a b\n1 22\n  x   yy  \n", &[]);
     assert_eq!(out.status.code(), Some(0));
     let text = String::from_utf8(out.stdout).unwrap();
     // the spaces at the head are not a column, as split ' ' does
     assert_eq!(text, "a |  b\n1 | 22\nx | yy | \n");
-    let out = ac2(
+    let out = atcolumn(
         &["-t", "-s,", "-w", "9", "--table-wrap-mark=>"],
         b"x,abcdefgh\n",
         &[],
@@ -115,7 +119,7 @@ fn table() {
 #[test]
 fn intact_and_pages() {
     // as App-ansicolumn 2.01 lays them out
-    let out = ac2(
+    let out = atcolumn(
         &["-C2", "-w", "20", "--height", "5", "--intact"],
         b"1\n2\n3\na\x1db\x1dc\n4\n",
         &[],
@@ -125,7 +129,7 @@ fn intact_and_pages() {
         String::from_utf8(out.stdout).unwrap(),
         "1       a       \n2       b       \n3       c       \n        4       \n        \n"
     );
-    let out = ac2(
+    let out = atcolumn(
         &["-V", "-w", "20", "--pages", "--border=none"],
         b"a\x0cb\n",
         &[],

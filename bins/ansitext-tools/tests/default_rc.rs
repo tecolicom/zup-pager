@@ -1,6 +1,6 @@
 //! Tests of the definitions which ansicolumn has.
 
-use ansi_cli::default_rc;
+use ansitext_tools::default_rc;
 use getopt_ex::rc::Rc;
 
 fn v(s: &[&str]) -> Vec<String> {

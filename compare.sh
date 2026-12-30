@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run nup and zup, ansicolumn and ac2 on the same examples, and show
+# Run nup and zup, ansicolumn and atcolumn on the same examples, and show
 # their outputs side by side, by ansicolumn -V.
 # usage: compare.sh [-q] [case ...]
 #
@@ -15,7 +15,7 @@ here=$PWD
 input=${ANSI_CONFORMANCE_DIR:-$here/../conformance}/data/column-input
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cargo build --release --quiet -p zup-pager -p ac2 || exit
+cargo build --release --quiet -p zup-pager -p ansitext-tools || exit
 # zup reads ZUP_OPTS, not NUP_OPTS; -A, which is the default of zup
 # but not of nup, is turned off first, so that NUP_OPTS gives it
 export ZUP_OPTS="--no-auto-paginate${NUP_OPTS:+ $NUP_OPTS}"
@@ -47,7 +47,7 @@ ac-parallel  ac  - -V en.txt yamanashi.txt
 '
 
 # without a terminal: ansicolumn of Perl takes 80x24, not COLUMNS and
-# LINES, so they are not given to ansicolumn and ac2
+# LINES, so they are not given to ansicolumn and atcolumn
 detach() {
     env $size ANSI_RS_NO_TTY=1 perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "$ARGV[0]: $!\n"' "$@"
 }
@@ -60,7 +60,7 @@ while read -r name command stdin args; do
     fi
     case $command in
         nup) perl_cmd="nup --no-pager"; rust_cmd="$here/target/release/zup --no-pager"; size="COLUMNS=170 LINES=24" ;;
-        ac)  perl_cmd="ansicolumn";     rust_cmd="$here/target/release/ac2"; size="-u COLUMNS -u LINES" ;;
+        ac)  perl_cmd="ansicolumn";     rust_cmd="$here/target/release/atcolumn"; size="-u COLUMNS -u LINES" ;;
     esac
     in=/dev/null
     [ "$stdin" = - ] || in=$input/$stdin

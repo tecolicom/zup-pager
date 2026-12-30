@@ -3,33 +3,10 @@
 version = 4
 
 [[package]]
-name = "ac2"
-version = "0.1.0"
-dependencies = [
- "ansi-cli",
- "ansitext-color",
- "ansitext-column",
- "getopt-ex",
- "serde_json",
-]
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
-
-[[package]]
-name = "af2"
-version = "0.1.0"
-dependencies = [
- "ansi-cli",
- "ansitext",
- "fancy-regex",
- "getopt-ex",
- "serde_json",
- "terminal_size",
-]
 
 [[package]]
 name = "aho-corasick"
@@ -38,19 +15,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "ansi-cli"
-version = "0.1.0"
-dependencies = [
- "ansitext",
- "ansitext-color",
- "ansitext-column",
- "ansitext-highlight",
- "fancy-regex",
- "getopt-ex",
- "terminal_size",
 ]
 
 [[package]]
@@ -109,6 +73,20 @@ dependencies = [
  "comrak",
  "fancy-regex",
  "image",
+]
+
+[[package]]
+name = "ansitext-tools"
+version = "0.1.0"
+dependencies = [
+ "ansitext",
+ "ansitext-color",
+ "ansitext-column",
+ "ansitext-highlight",
+ "fancy-regex",
+ "getopt-ex",
+ "serde_json",
+ "terminal_size",
 ]
 
 [[package]]
@@ -934,13 +912,13 @@ dependencies = [
 name = "zup-pager"
 version = "0.1.0"
 dependencies = [
- "ansi-cli",
  "ansitext",
  "ansitext-color",
  "ansitext-column",
  "ansitext-highlight",
  "ansitext-image",
  "ansitext-markdown",
+ "ansitext-tools",
  "getopt-ex",
  "image",
  "libc",

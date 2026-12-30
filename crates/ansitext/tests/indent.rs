@@ -1,4 +1,4 @@
-//! The indent of folded lines, as af2 --autoindent and --keepindent
+//! The indent of folded lines, as atfold --autoindent and --keepindent
 
 use ansitext::{Indent, KeepIndent, Width};
 

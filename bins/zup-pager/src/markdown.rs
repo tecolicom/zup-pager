@@ -3,12 +3,12 @@
 
 use crate::args::{Style, ZupOpts};
 use crate::position::Marker;
-use ansi_cli::CliError;
 use ansitext_highlight::{Skylighting, highlighter};
 use ansitext_markdown::{
     Document, Highlight, KeepTable, Level, Mode, NoHighlight, ParseOptions, RefillMode, Settings,
     TableStyle, render, render_lines,
 };
+use ansitext_tools::CliError;
 use std::cell::RefCell;
 use std::collections::HashMap;
 

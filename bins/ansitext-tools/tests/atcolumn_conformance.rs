@@ -15,7 +15,7 @@ fn conformance_dir() -> PathBuf {
 /// The message without the name of the program and the place in Perl
 fn message(stderr: &str) -> String {
     let line = stderr.lines().next().unwrap_or_default();
-    let line = line.strip_prefix("ac2: ").unwrap_or(line);
+    let line = line.strip_prefix("atcolumn: ").unwrap_or(line);
     match line.find(" at /") {
         Some(at) => line[..at].to_string(),
         None => line.to_string(),
@@ -59,7 +59,7 @@ fn column_records() {
                 .map(|a| a.as_str().unwrap().to_string())
                 .collect::<Vec<_>>()
         };
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ac2"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_atcolumn"));
         cmd.args(strs("args"))
             .args(strs("files"))
             .current_dir(dir.join("data/column-input"))

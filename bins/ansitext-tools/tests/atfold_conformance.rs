@@ -34,7 +34,7 @@ fn conformance_cli() {
             .unwrap()
             .iter()
             .map(|a| a.as_str().unwrap());
-        let mut child = Command::new(env!("CARGO_BIN_EXE_af2"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_atfold"))
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

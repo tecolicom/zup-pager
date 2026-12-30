@@ -1,5 +1,5 @@
-//! The options of ansicolumn and nup, their rc files, and highlighting,
-//! for ac2 and zup.  This crate reads the environment and the terminal;
+//! The options of ansicolumn and the output they make, for atcolumn and
+//! zup.  This crate reads the environment and the terminal;
 //! ansitext-column does not.
 
 #![forbid(unsafe_code)]

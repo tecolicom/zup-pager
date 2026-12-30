@@ -22,7 +22,7 @@ fn main() -> ExitCode {
         Ok(Action::Version) => print(concat!("Version: ", env!("CARGO_PKG_VERSION"), "\n")),
         Ok(Action::Run(config)) => run(&config),
         Err(e) => {
-            eprintln!("af2: {e}\nTry \"af2 --help\".");
+            eprintln!("atfold: {e}\nTry \"atfold --help\".");
             return ExitCode::from(2);
         }
     };
@@ -36,7 +36,7 @@ fn main() -> ExitCode {
         Err(RunError::Fold(e)) => e.to_string(),
         Err(RunError::Pattern(e)) => e,
     };
-    eprintln!("af2: {message}");
+    eprintln!("atfold: {message}");
     ExitCode::from(2)
 }
 
@@ -74,7 +74,7 @@ fn files(
         };
         match result {
             // go on to the next file
-            Err(RunError::Read(e)) => eprintln!("af2: {file}: {e}"),
+            Err(RunError::Read(e)) => eprintln!("atfold: {file}: {e}"),
             other => other?,
         }
     }

@@ -15,7 +15,7 @@ const fn spec(name: &'static str, aliases: &'static [&'static str], kind: Kind) 
     }
 }
 
-/// The options of ansicolumn which ac2 takes, as App::ansicolumn has them
+/// The options of ansicolumn which atcolumn takes, as App::ansicolumn has them
 const SPECS: &[Spec] = &[
     spec("debug", &[], Kind::Flag),
     spec("help", &["h"], Kind::Flag),

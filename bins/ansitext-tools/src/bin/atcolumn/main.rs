@@ -1,10 +1,10 @@
 //! Lay out text in columns and pages, as ansicolumn does.
 
-use ansi_cli::CliError;
-use ansi_cli::column_opts::{Action, parse_column_opts, tabstyle_list};
-use ansi_cli::output::column_output;
-use ansi_cli::{default_rc, term};
 use ansitext_color::Config;
+use ansitext_tools::CliError;
+use ansitext_tools::column_opts::{Action, parse_column_opts, tabstyle_list};
+use ansitext_tools::output::column_output;
+use ansitext_tools::{default_rc, term};
 use getopt_ex::rc::Rc;
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -21,13 +21,13 @@ fn main() -> ExitCode {
         // the reader does not want any more
         Err(Error::Write(e)) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
         Err(Error::Write(e)) => {
-            eprintln!("ac2: {e}");
+            eprintln!("atcolumn: {e}");
             ExitCode::from(1)
         }
         Err(Error::Cli(e)) => {
-            eprintln!("ac2: {}", e.message);
+            eprintln!("atcolumn: {}", e.message);
             if e.status == 2 {
-                eprintln!("Try \"ac2 --help\".");
+                eprintln!("Try \"atcolumn --help\".");
             }
             ExitCode::from(e.status as u8)
         }
@@ -70,19 +70,19 @@ fn run() -> Result<u8, Error> {
         (Action::Run(o), files) => (o, files),
     };
     if opts.debug {
-        eprintln!("ac2: arguments: {args:?}");
+        eprintln!("atcolumn: arguments: {args:?}");
         for line in rc.ignored() {
-            eprintln!("ac2: ignored in the rc file: {line}");
+            eprintln!("atcolumn: ignored in the rc file: {line}");
         }
     }
     if opts.table {
-        let (text, status) = ansi_cli::table::table_output("ac2", &opts, &files)?;
+        let (text, status) = ansitext_tools::table::table_output("atcolumn", &opts, &files)?;
         print(&text)?;
         return Ok(status);
     }
     let config = Config::from_env(env);
     let bg = env("TERM_BGCOLOR");
-    let (text, status) = column_output("ac2", &opts, &files, &config, bg.as_deref())?;
+    let (text, status) = column_output("atcolumn", &opts, &files, &config, bg.as_deref())?;
     print(&text)?;
     Ok(status)
 }

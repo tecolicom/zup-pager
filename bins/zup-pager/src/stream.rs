@@ -1,9 +1,9 @@
 //! The lines of the standard input or of a command shown as they come:
 //! the pages are given to the pager as they are laid out.
 
-use ansi_cli::CliError;
 use ansitext_color::Painter;
 use ansitext_column::{ColumnError, Stream};
+use ansitext_tools::CliError;
 use std::io::{self, BufRead, BufReader, Read};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::thread::JoinHandle;

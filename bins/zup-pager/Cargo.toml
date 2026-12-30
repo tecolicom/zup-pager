@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 getopt-ex.workspace = true
-ansi-cli = { path = "../../crates/ansi-cli" }
+ansitext-tools = { path = "../ansitext-tools" }
 ansitext-column = { path = "../../crates/ansitext-column" }
 ansitext-color.workspace = true
 ansitext-highlight.workspace = true
