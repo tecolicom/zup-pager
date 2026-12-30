@@ -8,6 +8,7 @@ mod fold;
 mod image;
 mod inline;
 mod keep;
+mod marks;
 mod parse;
 mod refill;
 mod render;

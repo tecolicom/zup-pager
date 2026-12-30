@@ -1,6 +1,7 @@
 //! The images of a text: the files of their URLs (App::Greple::md::Image)
 //! and those not found (md.pm `missing_image`).
 
+use crate::marks::is_h;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -199,12 +200,6 @@ pub(crate) fn is_missing(url: &str, dir: Option<&Path>) -> bool {
 
 /// What joins the lines kept in one pane (intact=image)
 const GROUP_SEP: char = '\x1d';
-
-/// `\h` of Perl
-fn is_h(c: char) -> bool {
-    c == '\t'
-        || (c.is_whitespace() && !matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}'))
-}
 
 /// An image of a line which is an image and nothing else: its URL, and
 /// the size of an `<img>` (pixels of CSS) when it has one

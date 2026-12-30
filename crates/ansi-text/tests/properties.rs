@@ -235,3 +235,16 @@ fn long_line_is_linear() {
     }
     assert!(failed.is_empty(), "{failed:#?}");
 }
+
+// Perl's \h: the spaces and the tab, not the ends of lines
+#[test]
+fn horizontal_space() {
+    for c in [' ', '\t', '\u{a0}', '\u{2003}', '\u{3000}'] {
+        assert!(ansi_text::is_hspace(c), "{c:?}");
+    }
+    for c in [
+        '\n', '\x0b', '\x0c', '\r', '\u{85}', '\u{2028}', '\u{2029}', 'x', '\u{200b}',
+    ] {
+        assert!(!ansi_text::is_hspace(c), "{c:?}");
+    }
+}

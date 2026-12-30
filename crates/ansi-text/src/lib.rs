@@ -27,6 +27,12 @@ pub use tables::UNICODE_VERSION;
 pub use unfold::{LineEnd, UnfoldOptions, unfold};
 pub use width::Ambiguous;
 
+/// Perl's `\h`: a space or the tab, not an end of a line
+pub fn is_hspace(c: char) -> bool {
+    c == '\t'
+        || (c.is_whitespace() && !matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}'))
+}
+
 /// The examples in README.md
 #[cfg(doctest)]
 #[doc = include_str!("../../../README.md")]

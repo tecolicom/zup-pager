@@ -3,7 +3,7 @@
 //! in one width, wrapped when the table is wider than the width given.
 
 use crate::error::ColumnError;
-use ansi_text::{Boundary, FoldOptions, Folder, Linebreak, Width, display_width};
+use ansi_text::{Boundary, FoldOptions, Folder, Linebreak, Width, display_width, is_hspace};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -252,11 +252,6 @@ pub fn format(rows: &[Vec<String>], opts: &TableOptions) -> Result<Vec<String>, 
 fn split_format(f: &str) -> Option<(String, String)> {
     let (pre, post) = f.split_once("%s")?;
     (!pre.contains('%') && !post.contains('%')).then(|| (pre.to_string(), post.to_string()))
-}
-
-fn is_hspace(c: char) -> bool {
-    c == '\t'
-        || (c.is_whitespace() && !matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}'))
 }
 
 fn column_count<T>(rows: &[Vec<T>]) -> usize {

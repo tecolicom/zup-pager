@@ -3,6 +3,7 @@
 //! ansicolumn by `ESC]2674;need=N ESC\` at their start, as
 //! `keep_needs` of md.pm does (as by `.ne` of roff).
 
+use crate::marks::{is_h, list_marker};
 use crate::parse::{BlockKind, Document};
 use crate::settings::Settings;
 use ansi_text::{display_width, strip_sequences};
@@ -14,12 +15,6 @@ pub(crate) struct Mark {
     pub item: bool,
 }
 
-/// Perl's `\h`
-fn is_h(c: char) -> bool {
-    c == '\t'
-        || (c.is_whitespace() && !matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}'))
-}
-
 fn is_blank(line: &str) -> bool {
     line.chars().all(is_h)
 }
@@ -28,17 +23,7 @@ fn is_blank(line: &str) -> bool {
 fn item_indent(line: &str) -> Option<&str> {
     let rest = line.trim_start_matches(is_h);
     let indent = &line[..line.len() - rest.len()];
-    let after = if let Some(r) = rest.strip_prefix(['*', '+', '-']) {
-        r
-    } else {
-        let d = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-        let r = if d > 0 {
-            &rest[d..]
-        } else {
-            rest.strip_prefix('#')?
-        };
-        r.strip_prefix(['.', ')'])?
-    };
+    let after = list_marker(rest)?;
     let text = after.trim_start_matches(is_h);
     (text.len() < after.len() && !text.is_empty() && !text.starts_with(char::is_whitespace))
         .then_some(indent)

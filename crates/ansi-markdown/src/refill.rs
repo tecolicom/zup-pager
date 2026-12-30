@@ -3,17 +3,12 @@
 //! a rule, a definition or the definition of a footnote.
 
 use crate::inline::Inline;
+use crate::marks::{is_h, list_marker};
 use crate::parse::Block;
 use crate::role::Role;
 use crate::settings::RefillMode;
 use ansi_text::{UnfoldOptions, unfold};
 use std::collections::HashSet;
-
-/// Perl's `\h`
-fn is_h(c: char) -> bool {
-    c == '\t'
-        || (c.is_whitespace() && !matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}'))
-}
 
 /// The bytes of `^\h*(?:>\h?){0,depth}\h*`
 fn prefix_len(line: &str, depth: usize) -> usize {
@@ -35,24 +30,7 @@ fn prefix_len(line: &str, depth: usize) -> usize {
 
 /// `^\h*(?:[*+-]|(?:\d+|#)[.)])\h+`
 fn is_marker(line: &str) -> bool {
-    let s = line.trim_start_matches(is_h);
-    let rest = if let Some(r) = s.strip_prefix(['*', '+', '-']) {
-        r
-    } else {
-        let digits = s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-        let r = if digits > 0 {
-            &s[digits..]
-        } else if let Some(r) = s.strip_prefix('#') {
-            r
-        } else {
-            return false;
-        };
-        match r.strip_prefix(['.', ')']) {
-            Some(r) => r,
-            None => return false,
-        }
-    };
-    rest.starts_with(is_h)
+    list_marker(line.trim_start_matches(is_h)).is_some_and(|r| r.starts_with(is_h))
 }
 
 /// `^ {0,3}(?:[-*_][ ]*){3,}\r?$`

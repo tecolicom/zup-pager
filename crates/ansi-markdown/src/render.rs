@@ -3,6 +3,7 @@
 use crate::fold::LineFolder;
 use crate::inline::Inline;
 use crate::keep;
+use crate::marks::list_marker;
 use crate::parse::{Block, BlockKind, Document};
 use crate::refill;
 use crate::role::Role;
@@ -344,9 +345,7 @@ fn foldable_lines(doc: &Document, s: &Settings) -> Vec<bool> {
 
 /// `[*+-]|(?:\d+|#)[.)]`
 fn is_list_marker(m: &str) -> bool {
-    matches!(m, "*" | "+" | "-")
-        || m.strip_suffix(['.', ')'])
-            .is_some_and(|n| n == "#" || (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
+    list_marker(m) == Some("")
 }
 
 /// The lines of the code of the blocks with a language, highlighted, by
