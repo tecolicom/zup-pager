@@ -732,10 +732,12 @@ fn stream_same_as_file() {
 fn exec_not_run_on_error() {
     // the options are all checked before the command of -e runs: in the
     // stream, and in the styles which read it all
-    let cases: [(&[&str], &str); 3] = [
+    let cases: [(&[&str], &str); 5] = [
         (&["--heading-markup=zz"], "--heading-markup"),
         (&["--cm", "STDERR=NoSuchColor"], "NoSuchColor"),
         (&["--cm", "STDERR=NoSuchColor", "-s", "cat"], "NoSuchColor"),
+        (&["--highlight=nosuch", "--markdown"], "nosuch"),
+        (&["--highlight=nosuch", "--markdown", "-s", "cat"], "nosuch"),
     ];
     for (n, (opts, want)) in cases.iter().enumerate() {
         let mark = std::env::temp_dir().join(format!("lire-ran-{}-{n}", std::process::id()));

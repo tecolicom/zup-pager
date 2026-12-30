@@ -152,6 +152,10 @@ fn run() -> Result<u8, CliError> {
     let mut config = Config::from_env(env);
     // the options of Markdown are checked before anything is read or run
     markdown::settings(&o, 80, o.style, ansi_markdown::Mode::Light, config.clone())?;
+    // and so is the name of the highlighter
+    if let Some(h) = &o.highlight {
+        ansi_cli::highlight::highlighter(h, false, None)?;
+    }
     // the styles but that of nup show the text without ansicolumn
     if o.style != Style::Nup {
         let pager = show_pager(&o);
