@@ -1,6 +1,7 @@
 //! Command line options, as Getopt::Long reads them with bundling.
 
 use crate::widths::{Widths, colrm, cut, parse_widths};
+use ansi_cli::column_opts::character;
 use ansi_text::{Ambiguous, Boundary, FoldOptions, Folder, Linebreak, Width};
 
 /// What is repeated at the head of the later lines, of the string matched
@@ -127,7 +128,7 @@ struct Parser {
     cut: Option<String>,
 }
 
-pub fn parse(args: Vec<String>, terminal: impl Fn() -> usize) -> Result<Action, String> {
+pub fn parse(args: Vec<String>, terminal: impl Fn() -> (usize, usize)) -> Result<Action, String> {
     let mut fold = FoldOptions::new(Width::Unlimited);
     (fold.runin, fold.runout) = (4, 4);
     (fold.lefthalf, fold.righthalf) = ('\u{25d6}', '\u{25d7}');
@@ -327,7 +328,7 @@ impl Parser {
         Ok(None)
     }
 
-    fn finish(self, terminal: impl Fn() -> usize) -> Result<Config, String> {
+    fn finish(self, terminal: impl Fn() -> (usize, usize)) -> Result<Config, String> {
         let mut c = self.config;
         let mut width = self.width;
         if self.colrm {
@@ -391,15 +392,6 @@ impl Parser {
     }
 }
 
-/// A character, or its code point as U+XXXX.
-fn character(s: &str) -> Option<char> {
-    let mut chars = s.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c), None) => Some(c),
-        _ => char::from_u32(u32::from_str_radix(s.strip_prefix("U+")?, 16).ok()?),
-    }
-}
-
 fn unescape(s: &str) -> Option<String> {
     let mut out = String::new();
     let mut chars = s.chars();
@@ -429,7 +421,7 @@ mod tests {
     use super::*;
 
     fn try_parse(a: &[&str]) -> Result<Action, String> {
-        parse(a.iter().map(|s| s.to_string()).collect(), || 100)
+        parse(a.iter().map(|s| s.to_string()).collect(), || (100, 24))
     }
     fn cfg(a: &[&str]) -> Box<Config> {
         match try_parse(a) {

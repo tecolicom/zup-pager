@@ -435,7 +435,7 @@ pub fn parse_column_opts(
 }
 
 /// A character, or its code point as U+XXXX
-fn character(s: &str) -> Option<char> {
+pub fn character(s: &str) -> Option<char> {
     let mut chars = s.chars();
     match (chars.next(), chars.next()) {
         (Some(c), None) => Some(c),

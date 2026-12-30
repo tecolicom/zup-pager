@@ -34,7 +34,10 @@ fn is_digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-pub fn parse_widths(specs: &[String], terminal: impl Fn() -> usize) -> Result<Widths, String> {
+pub fn parse_widths(
+    specs: &[String],
+    terminal: impl Fn() -> (usize, usize),
+) -> Result<Widths, String> {
     let mut list = vec![];
     for spec in specs.iter().filter(|s| !s.is_empty()) {
         for item in spec.split(',') {
@@ -107,37 +110,13 @@ fn sequence(s: &str) -> Option<Vec<i64>> {
     Some(list)
 }
 
-/// Reverse Polish notation, with the width of the terminal at first.
-fn calculate(terminal: usize, expression: &str) -> Option<i64> {
-    let mut stack = vec![terminal as f64];
-    let mut rest = expression;
-    while let Some(c) = rest.chars().next() {
-        if c.is_ascii_digit() || c == '.' {
-            let end = rest
-                .find(|c: char| !(c.is_ascii_digit() || c == '.'))
-                .unwrap_or(rest.len());
-            stack.push(rest[..end].parse().ok()?);
-            rest = &rest[end..];
-            continue;
-        }
-        rest = &rest[c.len_utf8()..];
-        if c == ':' || c == ' ' {
-            continue;
-        }
-        let b = stack.pop()?;
-        let a = stack.pop()?;
-        stack.push(match c {
-            '+' => a + b,
-            '-' => a - b,
-            '*' => a * b,
-            '/' => a / b,
-            _ => return None,
-        });
-    }
-    match stack[..] {
-        [n] if (0.0..1e12).contains(&n) => Some(n as i64),
-        _ => None,
-    }
+/// The expression of Getopt::EX::RPN, with the width of the terminal at
+/// first, made an integer as App::ansifold does
+fn calculate((width, height): (usize, usize), expression: &str) -> Option<i64> {
+    let (w, h) = (width as f64, height as f64);
+    ansi_cli::rpn::rpn_calc(w, expression, w, h)
+        .filter(|n| *n < 1e12)
+        .map(|n| n as i64)
 }
 
 /// The widths to remove the columns as colrm(1) does.
@@ -215,7 +194,7 @@ mod tests {
 
     #[test]
     fn widths() {
-        let p = |s: &str| parse_widths(&[s.to_string()], || 100);
+        let p = |s: &str| parse_widths(&[s.to_string()], || (100, 30));
         let col = |v: &[usize]| v.iter().map(|&n| Width::Columns(n)).collect::<Vec<_>>();
         let list = |v: &[usize], shown: &[usize]| {
             Ok(Widths::List {
@@ -224,7 +203,7 @@ mod tests {
             })
         };
         assert_eq!(
-            parse_widths(&[], || 100),
+            parse_widths(&[], || (100, 30)),
             Ok(Widths::Single(Width::Columns(72)))
         );
         assert_eq!(p("-1"), Ok(Widths::Single(Width::Unlimited)));
@@ -251,6 +230,21 @@ mod tests {
         ] {
             assert!(p(bad).is_err(), "{bad}");
         }
+    }
+
+    // the expressions of Getopt::EX::RPN: its operators by their names,
+    // WIDTH and HEIGHT of the terminal, and anything else between them
+    #[test]
+    fn rpn_as_getopt_ex() {
+        let p = |s: &str| parse_widths(&[s.to_string()], || (100, 30));
+        let one = |n| Ok(Widths::Single(Width::Columns(n)));
+        assert_eq!(p("=2:DIV"), one(50));
+        assert_eq!(p("=2 div"), one(50));
+        assert_eq!(p("=2:POW"), one(10000));
+        assert_eq!(p("=POP:HEIGHT"), one(30));
+        assert_eq!(p("=POP:WIDTH:3:/"), one(33));
+        assert_eq!(p("=x"), one(100));
+        assert!(p("=WIDTH:2:/").is_err());
     }
 
     #[test]

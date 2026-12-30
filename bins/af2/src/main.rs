@@ -17,7 +17,7 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    let result = match args::parse(args, terminal_width) {
+    let result = match args::parse(args, terminal_size) {
         Ok(Action::Help) => print(USAGE),
         Ok(Action::Version) => print(concat!("Version: ", env!("CARGO_PKG_VERSION"), "\n")),
         Ok(Action::Run(config)) => run(&config),
@@ -81,10 +81,13 @@ fn files(
     Ok(())
 }
 
-/// The width of the terminal, wherever the output goes.
-fn terminal_width() -> usize {
+/// The width and the height of the terminal, wherever the output goes:
+/// 80x24 without one, as Getopt::EX::RPN takes them (not COLUMNS)
+fn terminal_size() -> (usize, usize) {
     File::open("/dev/tty")
         .ok()
         .and_then(terminal_size::terminal_size_of)
-        .map_or(80, |(width, _)| usize::from(width.0).max(1))
+        .map_or((80, 24), |(w, h)| {
+            (usize::from(w.0).max(1), usize::from(h.0).max(1))
+        })
 }
