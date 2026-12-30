@@ -6,6 +6,7 @@ use crate::layout::{Group, Layout};
 use crate::settings::Settings;
 use ansitext::{FoldOptions, Width, display_width, replace_substr};
 use ansitext_color::Painter;
+use std::borrow::Cow;
 
 /// Where a pane starts: the line `start` of the column `column`
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,8 +36,23 @@ struct More<'a> {
 struct Values<'a> {
     n: usize,
     p: usize,
-    file: &'a str,
+    /// The name for `%f`, without the directory
+    base: Cow<'a, str>,
+    /// The name for `%F`, as it is given
+    file: Cow<'a, str>,
     more: More<'a>,
+}
+
+impl<'a> Values<'a> {
+    fn new(n: usize, p: usize, file: &'a str, more: More<'a>) -> Values<'a> {
+        Values {
+            n,
+            p,
+            base: basename(file).into(),
+            file: file.into(),
+            more,
+        }
+    }
 }
 
 fn basename(file: &str) -> &str {
@@ -61,8 +77,8 @@ fn expand(format: &str, v: &Values, n: usize, p: usize) -> String {
         match it.peek() {
             Some('n') => out.push_str(&n.to_string()),
             Some('p') => out.push_str(&p.to_string()),
-            Some('f') => out.push_str(basename(v.file)),
-            Some('F') => out.push_str(v.file),
+            Some('f') => out.push_str(&v.base),
+            Some('F') => out.push_str(&v.file),
             Some('N') => out.push_str(&m.panes.to_string()),
             Some('P') => out.push_str(&m.pages.to_string()),
             Some('L') => out.push_str(m.left),
@@ -78,6 +94,35 @@ fn expand(format: &str, v: &Values, n: usize, p: usize) -> String {
         it.next();
     }
     out
+}
+
+/// Whether the format has `%c`
+fn has(format: &str, c: char) -> bool {
+    let mut it = format.chars();
+    while let Some(x) = it.next() {
+        if x == '%' && it.next() == Some(c) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Which part of a name is kept when it is shortened
+#[derive(Clone, Copy)]
+enum Keep {
+    Start,
+    End,
+}
+
+/// The name of `n` characters of it, and the mark of what is cut
+fn cut(name: &str, n: usize, keep: Keep) -> String {
+    match keep {
+        Keep::Start => format!("{}…", name.chars().take(n).collect::<String>()),
+        Keep::End => {
+            let skip = name.chars().count().saturating_sub(n);
+            format!("…{}", name.chars().skip(skip).collect::<String>())
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -98,6 +143,52 @@ impl Settings {
             .map_or_else(String::new, |b| b.get(place, row))
     }
 
+    /// The names shortened when the labels do not fit in the width, so
+    /// that they do not go over each other or the next pane: `%f` at its
+    /// end, then `%F` at its start
+    fn shorten(&self, v: &mut Values, labels: &[&Option<Label>; 3], width: usize) {
+        let formats: Vec<&str> = labels
+            .iter()
+            .filter_map(|l| l.as_ref().map(|l| l.format.as_str()))
+            .collect();
+        let fits = |v: &Values| {
+            let w: usize = formats
+                .iter()
+                .map(|f| self.width_of(&expand(f, v, v.n, v.p)))
+                .sum();
+            w <= width
+        };
+        for (c, keep) in [('f', Keep::Start), ('F', Keep::End)] {
+            if !formats.iter().any(|f| has(f, c)) || fits(v) {
+                continue;
+            }
+            let name = if c == 'f' { &v.base } else { &v.file }.to_string();
+            let mut set = |n: usize| {
+                let s = Cow::Owned(cut(&name, n, keep));
+                if c == 'f' {
+                    v.base = s;
+                } else {
+                    v.file = s;
+                }
+                fits(v)
+            };
+            // the most characters which fit, from 0 to all but one
+            let (mut lo, mut hi) = (0, name.chars().count());
+            if hi == 0 {
+                continue;
+            }
+            while lo + 1 < hi {
+                let mid = lo.midpoint(hi);
+                if set(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            set(lo);
+        }
+    }
+
     /// Put the labels on a line of the border, between the columns `fs`
     /// and `fe`; `ml` and `mr` are the margins `@0` reaches
     #[allow(clippy::too_many_arguments)]
@@ -106,9 +197,11 @@ impl Settings {
         mut line: String,
         (fs, fe): (usize, usize),
         (ml, mr): (usize, usize),
-        v: &Values,
+        mut v: Values,
         labels: [&Option<Label>; 3],
     ) -> String {
+        self.shorten(&mut v, &labels, fe.saturating_sub(fs));
+        let v = &v;
         let (fs, fe, ml, mr) = (fs as isize, fe as isize, ml as isize, mr as isize);
         let pos = |spot: Spot, offset: Option<usize>, lw: isize| match spot {
             Spot::Left => fs - ml + offset.map_or(ml, |o| o as isize),
@@ -225,17 +318,13 @@ impl Layout {
             if has_labels(&s.labels, is_top) {
                 let mut fp = bw_l;
                 for i in 0..npanes {
-                    let v = Values {
-                        n: n0 + i + 1,
-                        p: row.page,
-                        file: row.names.get(i).copied().unwrap_or(""),
-                        more: more(Some(i)),
-                    };
+                    let name = row.names.get(i).copied().unwrap_or("");
+                    let v = Values::new(n0 + i + 1, row.page, name, more(Some(i)));
                     line = s.overlay(
                         line,
                         (fp, fp + self.span),
                         (bw_l, bw_r),
-                        &v,
+                        v,
                         labels_at(&s.labels, is_top),
                     );
                     fp += self.span + bw_c;
@@ -243,17 +332,13 @@ impl Layout {
             }
             if has_labels(&s.page_labels, is_top) {
                 let w = s.width_of(&line);
-                let v = Values {
-                    n: n0 + 1,
-                    p: row.page,
-                    file: row.names.first().copied().unwrap_or(""),
-                    more: more(None),
-                };
+                let name = row.names.first().copied().unwrap_or("");
+                let v = Values::new(n0 + 1, row.page, name, more(None));
                 line = s.overlay(
                     line,
                     (1, w.saturating_sub(1)),
                     (1, 1),
-                    &v,
+                    v,
                     labels_at(&s.page_labels, is_top),
                 );
             }

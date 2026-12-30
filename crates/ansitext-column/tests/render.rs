@@ -294,3 +294,28 @@ fn labels_in_border() {
         "└────── 1/3 ───────┘└─<──── 2/3 ───────┘"
     );
 }
+
+// the length of a name is not limited, as it is in the text
+#[test]
+fn a_very_long_name_is_cut_at_once() {
+    let mut s = Settings {
+        width: 40,
+        panes: Some(1),
+        widen: true,
+        height: 5,
+        border: Some(Border::parse("box").unwrap()),
+        ..Settings::default()
+    };
+    let name = "日本".repeat(50_000);
+    for (format, want) in [(" %f @1", "┌ 日本"), (" %F @1", "┌ …")] {
+        s.labels = Labels::parse(&[("NW".to_string(), format.to_string())]);
+        let start = std::time::Instant::now();
+        let out = layout(vec![Document::new(&name, "a\n", true)], &s)
+            .unwrap()
+            .render_all(&s);
+        assert!(start.elapsed().as_secs_f64() < 1.0, "{:?}", start.elapsed());
+        let top = out.lines().next().unwrap();
+        assert!(top.starts_with(want), "{top:.100}");
+        assert_eq!(display_width(top, Default::default(), None), 40);
+    }
+}
