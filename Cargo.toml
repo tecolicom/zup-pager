@@ -17,6 +17,7 @@ serde_json = "1"
 proptest = "1"
 ansitext = { path = "crates/ansitext" }
 ansitext-color = { path = "crates/ansitext-color" }
+ansitext-highlight = { path = "crates/ansitext-highlight" }
 getopt-ex = { path = "crates/getopt-ex" }
 fancy-regex = "0.21"
 terminal_size = "0.4"

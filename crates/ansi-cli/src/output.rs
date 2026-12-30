@@ -2,7 +2,6 @@
 
 use crate::CliError;
 use crate::column_opts::ColumnOpts;
-use crate::highlight;
 use ansitext_color::Config;
 use ansitext_column::{Document, layout};
 use std::io::Read;
@@ -54,7 +53,11 @@ pub fn column_text(
 ) -> Result<String, CliError> {
     let settings = opts.settings(inputs.len(), config)?;
     let highlighter = match &opts.highlight {
-        Some(name) => Some(highlight::highlighter(name, config.rgb24, term_bgcolor)?),
+        Some(name) => Some(ansitext_highlight::highlighter(
+            name,
+            config.rgb24,
+            term_bgcolor,
+        )?),
         None => None,
     };
     // --pages divides the text at form feeds in any case, and makes a
@@ -66,7 +69,7 @@ pub fn column_text(
         // not the standard input: Text::ANSI::Highlight reads only files
         if input.highlight
             && let Some(h) = highlighter.as_ref().filter(|_| input.name != "-")
-            && let Some(colored) = highlight::highlight_file(h, &input.name, &text)
+            && let Some(colored) = ansitext_highlight::highlight_file(h, &input.name, &text)
         {
             text = colored;
         }

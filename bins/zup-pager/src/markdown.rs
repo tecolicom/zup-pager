@@ -4,7 +4,7 @@
 use crate::args::{Style, ZupOpts};
 use crate::position::Marker;
 use ansi_cli::CliError;
-use ansi_cli::highlight::{Skylighting, highlighter};
+use ansitext_highlight::{Skylighting, highlighter};
 use ansitext_markdown::{
     Document, Highlight, KeepTable, Level, Mode, NoHighlight, ParseOptions, RefillMode, Settings,
     TableStyle, render, render_lines,
@@ -33,7 +33,7 @@ pub fn is_markdown(name: &str, force: Option<bool>) -> bool {
 /// The mode: by `--mode`, or else by the background of the terminal
 pub fn mode(o: &ZupOpts, term_bgcolor: Option<&str>) -> Mode {
     o.mode.unwrap_or_else(|| {
-        if ansi_cli::highlight::background_is_dark(term_bgcolor) {
+        if ansitext_highlight::background_is_dark(term_bgcolor) {
             Mode::Dark
         } else {
             Mode::Light
@@ -218,7 +218,7 @@ pub fn settings(
     Ok(s)
 }
 
-/// The highlighter of ansi-cli for the code blocks, which keeps what
+/// The highlighter of ansitext-highlight for the code blocks, which keeps what
 /// it has colored: a block is colored once, not again at another level
 pub struct Sky {
     hl: Skylighting,
@@ -229,7 +229,7 @@ pub struct Sky {
 impl Sky {
     /// Whether it knows the language of a file, which it colors then
     pub fn knows(&self, file: &str, content: &str) -> bool {
-        ansi_cli::highlight::file_language(&self.hl, file, content).is_some()
+        ansitext_highlight::file_language(&self.hl, file, content).is_some()
     }
 }
 
@@ -239,7 +239,7 @@ impl Highlight for Sky {
         if let Some(c) = self.memo.borrow().get(&key) {
             return c.clone();
         }
-        let colored = ansi_cli::highlight::code(&self.hl, lang, code);
+        let colored = ansitext_highlight::code(&self.hl, lang, code);
         self.memo.borrow_mut().insert(key, colored.clone());
         colored
     }
@@ -266,7 +266,7 @@ impl Highlight for Sky {
             let colored: Vec<Option<String>> = std::thread::scope(|scope| {
                 let threads: Vec<_> = chunk
                     .iter()
-                    .map(|(l, c)| scope.spawn(move || ansi_cli::highlight::code(hl, l, c)))
+                    .map(|(l, c)| scope.spawn(move || ansitext_highlight::code(hl, l, c)))
                     .collect();
                 threads
                     .into_iter()

@@ -16,6 +16,7 @@ getopt-ex.workspace = true
 ansi-cli = { path = "../../crates/ansi-cli" }
 ansitext-column = { path = "../../crates/ansitext-column" }
 ansitext-color.workspace = true
+ansitext-highlight.workspace = true
 ansitext-markdown = { path = "../../crates/ansitext-markdown" }
 ansitext.workspace = true
 libc.workspace = true

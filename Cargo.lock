@@ -47,6 +47,7 @@ dependencies = [
  "ansitext",
  "ansitext-color",
  "ansitext-column",
+ "ansitext-highlight",
  "fancy-regex",
  "getopt-ex",
  "terminal_size",
@@ -80,6 +81,13 @@ dependencies = [
  "ansitext-color",
  "ansitext-image",
  "serde_json",
+]
+
+[[package]]
+name = "ansitext-highlight"
+version = "0.1.0"
+dependencies = [
+ "ansitext-color",
 ]
 
 [[package]]
@@ -930,6 +938,7 @@ dependencies = [
  "ansitext",
  "ansitext-color",
  "ansitext-column",
+ "ansitext-highlight",
  "ansitext-image",
  "ansitext-markdown",
  "getopt-ex",

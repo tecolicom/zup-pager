@@ -1,0 +1,11 @@
+[package]
+name = "ansitext-highlight"
+description = "Highlight files and the code in Markdown by the skylighting command, in ANSI colors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ansitext-color.workspace = true

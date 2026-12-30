@@ -1,10 +1,26 @@
 //! Syntax highlighting by the skylighting command, by the rules of
 //! Text::ANSI::Highlight and its skylighting module.
 
-use crate::CliError;
+#![forbid(unsafe_code)]
+
+use std::fmt;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+
+/// The name of a highlighter which is not there
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Error {
+    pub message: String,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Error {}
 
 /// A highlighter of texts in a language
 pub trait Highlighter: Send + Sync {
@@ -484,7 +500,7 @@ pub fn highlighter(
     name: &str,
     rgb24: bool,
     term_bgcolor: Option<&str>,
-) -> Result<Skylighting, CliError> {
+) -> Result<Skylighting, Error> {
     let (name, style) = match name.split_once(':') {
         Some((n, s)) => (n, Some(s.to_string()).filter(|s| !s.is_empty())),
         None => (name, None),
@@ -499,11 +515,12 @@ pub fn highlighter(
             style,
             dark: background_is_dark(term_bgcolor),
         }),
-        "sourcehighlight" | "gnu" => Err(CliError::new(
-            format!("--highlight={name}: not supported"),
-            2,
-        )),
-        _ => Err(CliError::new(format!("{name}: no such highlighter"), 2)),
+        "sourcehighlight" | "gnu" => Err(Error {
+            message: format!("--highlight={name}: not supported"),
+        }),
+        _ => Err(Error {
+            message: format!("{name}: no such highlighter"),
+        }),
     }
 }
 

@@ -11,6 +11,7 @@ publish.workspace = true
 getopt-ex.workspace = true
 ansitext.workspace = true
 ansitext-color.workspace = true
+ansitext-highlight.workspace = true
 ansitext-column = { path = "../ansitext-column" }
 terminal_size.workspace = true
 fancy-regex.workspace = true

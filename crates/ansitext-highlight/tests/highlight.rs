@@ -1,6 +1,6 @@
 //! Tests of the highlighting, by the rules of Text::ANSI::Highlight.
 
-use ansi_cli::highlight::{
+use ansitext_highlight::{
     Highlighter, SkyColors, Skylighting, background_is_dark, file_language, highlight_file,
 };
 

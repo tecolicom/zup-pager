@@ -2,7 +2,7 @@
 //! the code in the fences by its language, and the text around them
 //! as Markdown.
 
-use ansi_cli::highlight::{Highlighter, code, highlight_file, markdown};
+use ansitext_highlight::{Highlighter, code, highlight_file, markdown};
 use std::sync::Mutex;
 
 /// A highlighter which colors every line which is not empty: 31 for
@@ -232,7 +232,7 @@ fn without_markdown() {
 /// the parts are the text of the block, and each has its language
 #[test]
 fn embedz_parts() {
-    use ansi_cli::highlight::block_parts;
+    use ansitext_highlight::block_parts;
     let parts = |info: &str, text: &str| {
         let p = block_parts(info, text);
         assert_eq!(

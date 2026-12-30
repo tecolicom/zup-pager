@@ -189,7 +189,7 @@ fn run() -> Result<u8, CliError> {
     )?;
     // and so is the name of the highlighter
     if let Some(h) = &o.highlight {
-        ansi_cli::highlight::highlighter(h, false, None)?;
+        ansitext_highlight::highlighter(h, false, None)?;
     }
     // the styles but that of nup show the text without ansicolumn
     if o.style != Style::Nup {
