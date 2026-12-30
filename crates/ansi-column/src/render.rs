@@ -9,9 +9,9 @@ use ansi_text::{FoldOptions, Width, display_width, replace_substr};
 
 /// Where a pane starts: the line `start` of the column `column`
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Window {
-    pub column: usize,
-    pub start: usize,
+pub(crate) struct Window {
+    pub(crate) column: usize,
+    pub(crate) start: usize,
 }
 
 fn paint(p: &Option<Painter>, text: &str) -> String {
@@ -322,7 +322,7 @@ impl Layout {
     /// the lines of `windows[i]`, the height of the group from its start
     /// (all the rest with no height).  `page` is the page of the labels,
     /// from 1.  The lines have no newline.
-    pub fn render_page(
+    pub(crate) fn render_page(
         &self,
         s: &Settings,
         group: usize,
@@ -401,4 +401,39 @@ fn fit(text: &str, width: usize, s: &Settings) -> String {
     let pad = width.saturating_sub(s.width_of(&t));
     t.push_str(&" ".repeat(pad));
     t
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Document, Settings, layout};
+
+    // each pane shows the lines of its own window
+    #[test]
+    fn independent_windows() {
+        let s = Settings {
+            width: 40,
+            panes: Some(2),
+            height: 4,
+            ..Settings::default()
+        };
+        let text: String = (0..10).map(|i| format!("line {i}\n")).collect();
+        let l = layout(vec![Document::new("t", &text, true)], &s).unwrap();
+        let w = [
+            super::Window {
+                column: 0,
+                start: 0,
+            },
+            super::Window {
+                column: 0,
+                start: 3,
+            },
+        ];
+        let page = l.render_page(&s, 0, &w, 1);
+        assert_eq!(page.len(), 4);
+        for (i, row) in page.iter().enumerate() {
+            let row = ansi_text::strip_sequences(row);
+            assert!(row.contains(&format!("line {i} ")), "{row}");
+            assert!(row.contains(&format!("line {}", i + 3)), "{row}");
+        }
+    }
 }

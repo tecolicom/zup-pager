@@ -7,14 +7,18 @@ use crate::settings::{Fillup, LineStyle, Settings};
 use ansi_text::{Boundary, FoldOptions, Folder, Linebreak, Width};
 use std::collections::VecDeque;
 
-/// The files laid out in panes
+/// The files laid out in panes, to be rendered.  The fields are for
+/// the tests, not a part of the interface.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
     /// The width of a pane, without the border
+    #[doc(hidden)]
     pub span: usize,
     /// The number of panes in a row
+    #[doc(hidden)]
     pub panes: usize,
     /// A file each, or the files side by side
+    #[doc(hidden)]
     pub groups: Vec<Group>,
 }
 
@@ -25,21 +29,28 @@ pub struct Group {
     /// A file in pages has one column, of all its lines: the pane `i` of
     /// the page `p` is the `height` lines from `(p * panes + i) * height`.
     /// Files side by side have a column each.
+    #[doc(hidden)]
     pub columns: Vec<Column>,
     /// The width of each column
+    #[doc(hidden)]
     pub spans: Vec<usize>,
     /// The lines of a pane in pages, without the border; none for files
     /// side by side, which are as long as the longest
+    #[doc(hidden)]
     pub height: Option<usize>,
     /// The numbers of all the pages and panes, for the labels
+    #[doc(hidden)]
     pub total_pages: usize,
+    #[doc(hidden)]
     pub total_panes: usize,
 }
 
 /// The lines of a file
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Column {
+    #[doc(hidden)]
     pub name: String,
+    #[doc(hidden)]
     pub lines: Vec<String>,
 }
 

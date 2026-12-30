@@ -11,7 +11,7 @@ use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 /// The width of `Width::Unlimited`
 const UNLIMITED: i64 = i64::MAX / 4;
 
-pub(crate) const SGR_RESET: &str = "\x1b[m";
+const SGR_RESET: &str = "\x1b[m";
 const OSC8_RESET: &str = "\x1b]8;;\x1b\\";
 
 /// A folded line and its width.
@@ -39,20 +39,20 @@ pub struct Folder {
 
 /// The colors and the links, which are closed at the end of a line.
 #[derive(Debug, Default)]
-pub(crate) struct State {
-    pub colors: Vec<String>,
+struct State {
+    colors: Vec<String>,
     /// The colors when the line was erased, to paint the padding
     background: Vec<String>,
     /// The background is to be the first ones of `colors`.  They are not
     /// copied until `colors` changes, as a line can be erased many times.
     erased: Option<usize>,
     /// Reset not put yet: it goes to the next line if no text follows
-    pub reset: Option<String>,
+    reset: Option<String>,
     link: Option<String>,
 }
 
 impl State {
-    pub fn pop_reset(&mut self) -> Option<String> {
+    fn pop_reset(&mut self) -> Option<String> {
         let reset = self.reset.take()?;
         self.truncate(0);
         Some(reset)
@@ -72,7 +72,7 @@ impl State {
     }
 }
 
-pub(crate) fn is_eol(c: char) -> bool {
+fn is_eol(c: char) -> bool {
     matches!(c, '\0' | '\n'..='\r' | '\u{2028}' | '\u{2029}')
 }
 

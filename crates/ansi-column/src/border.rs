@@ -228,6 +228,7 @@ impl Border {
 
     /// The columns of the line of the left, center or right, without the
     /// margin; 1 or 0 for the top and the bottom
+    #[doc(hidden)]
     pub fn line_width(&self, place: Place) -> usize {
         match place {
             Place::Top | Place::Bottom => self.has_line(place) as usize,
@@ -238,6 +239,7 @@ impl Border {
     }
 
     /// Whether the top or the bottom has a line (a blank one, too)
+    #[doc(hidden)]
     pub fn has_line(&self, place: Place) -> bool {
         match place {
             Place::Top => !self.top.is_empty(),
@@ -248,6 +250,7 @@ impl Border {
 }
 
 /// The names of the border styles
+#[doc(hidden)]
 pub fn border_styles() -> Vec<&'static str> {
     STYLES.iter().map(|(n, _)| *n).collect()
 }

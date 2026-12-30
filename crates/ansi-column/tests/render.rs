@@ -253,38 +253,6 @@ fn wide_and_colored_lines_align() {
 }
 
 #[test]
-fn independent_windows() {
-    if load().is_empty() {
-        return;
-    }
-    let s = settings(&["-DBP20".into(), "-w100".into(), "-C2".into()]);
-    let l = layout(vec![Document::new("en.txt", &input("en.txt"), true)], &s).unwrap();
-    let lines = &l.groups[0].columns[0].lines;
-    let w = [
-        Window {
-            column: 0,
-            start: 0,
-        },
-        Window {
-            column: 0,
-            start: 3,
-        },
-    ];
-    let page = l.render_page(&s, 0, &w, 1);
-    assert_eq!(page.len(), 20);
-    let row = strip(&page[1]);
-    assert!(
-        row.contains(lines[0].trim_end()) && row.contains(lines[3].trim_end()),
-        "{row}"
-    );
-    let row = strip(&page[18]);
-    assert!(
-        row.contains(lines[17].trim_end()) && row.contains(lines[20].trim_end()),
-        "{row}"
-    );
-}
-
-#[test]
 fn labels_in_border() {
     let mut s = Settings {
         width: 40,
