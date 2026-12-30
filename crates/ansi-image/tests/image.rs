@@ -29,7 +29,10 @@ fn make(dir: &Temp, name: &str, w: u32, h: u32) -> PathBuf {
     path
 }
 
-fn room(cols: usize, rows: usize, width: usize, max_rows: usize) -> Room {
+/// All the types
+const ALL: &[Kind] = &[Kind::Png, Kind::Jpeg, Kind::Gif];
+
+fn room(cols: usize, rows: usize, width: usize, max_rows: Option<usize>) -> Room {
     Room {
         term: (cols, rows),
         cell: None,
@@ -68,22 +71,35 @@ fn info_rejects_others() {
 
 #[test]
 fn cells_by_width() {
-    assert_eq!(cells(640., 400., &room(80, 40, 0, 0)), Some((80, 24)));
+    assert_eq!(cells(640., 400., &room(80, 40, 0, None)), Some((80, 24)));
 }
 
 #[test]
 fn cells_by_rows() {
-    assert_eq!(cells(400., 1600., &room(80, 40, 0, 0)), Some((19, 36)));
+    assert_eq!(cells(400., 1600., &room(80, 40, 0, None)), Some((19, 36)));
 }
 
 #[test]
 fn cells_small_kept() {
-    assert_eq!(cells(96., 96., &room(80, 40, 0, 0)), Some((12, 6)));
+    assert_eq!(cells(96., 96., &room(80, 40, 0, None)), Some((12, 6)));
 }
 
 #[test]
 fn cells_no_room() {
-    assert_eq!(cells(96., 96., &room(0, 0, 0, 0)), None);
+    assert_eq!(cells(96., 96., &room(0, 0, 0, None)), None);
+}
+
+// the rows given are taken as they are, and the margin is left only
+// from the rows of the terminal
+#[test]
+fn cells_rows_given() {
+    assert_eq!(
+        cells(400., 1600., &room(80, 40, 0, Some(40))),
+        Some((21, 40))
+    );
+    assert_eq!(cells(400., 1600., &room(80, 40, 0, Some(1))), Some((1, 1)));
+    assert_eq!(cells(400., 1600., &room(80, 40, 0, Some(0))), None);
+    assert_eq!(cells(400., 1600., &room(80, 4, 0, None)), None);
 }
 
 #[test]
@@ -138,7 +154,7 @@ fn rows_shape() {
         &f,
         &[Kind::Png],
         None,
-        &room(80, 40, 0, 0),
+        &room(80, 40, 0, None),
         None,
         &Way::default(),
     )
@@ -168,9 +184,11 @@ fn rows_type_filtered() {
     let d = Temp::new("filtered");
     let f = make(&d, "a.gif", 96, 96);
     let way = Way::default();
-    assert!(rows(&f, &[Kind::Png], None, &room(80, 40, 0, 0), None, &way).is_none());
+    assert!(rows(&f, &[Kind::Png], None, &room(80, 40, 0, None), None, &way).is_none());
+    // no types, no images, as in ansi-markdown
+    assert!(rows(&f, &[], None, &room(80, 40, 0, None), None, &way).is_none());
     assert_eq!(
-        rows(&f, &[Kind::Gif], None, &room(80, 40, 0, 0), None, &way)
+        rows(&f, &[Kind::Gif], None, &room(80, 40, 0, None), None, &way)
             .unwrap()
             .rows
             .len(),
@@ -219,7 +237,7 @@ fn file_way(cache: Option<PathBuf>) -> Way {
 fn rows_file_png() {
     let d = Temp::new("file-png");
     let f = make(&d, "a.png", 2000, 1000);
-    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &file_way(None)).unwrap();
+    let img = rows(&f, ALL, None, &room(80, 40, 0, None), None, &file_way(None)).unwrap();
     assert_eq!(sent_path(&img.rows[0]), Some(f.canonicalize().unwrap()));
     assert!(img.rows[0].contains(",c=80,"));
     assert!(img.rows[1..].iter().all(|r| !r.contains("\x1b_G")));
@@ -233,7 +251,7 @@ fn rows_file_utf8_path() {
     image::RgbImage::from_fn(64, 32, |x, y| image::Rgb([x as u8, y as u8, 1]))
         .save(&f)
         .unwrap();
-    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &file_way(None)).unwrap();
+    let img = rows(&f, ALL, None, &room(80, 40, 0, None), None, &file_way(None)).unwrap();
     assert_eq!(sent_path(&img.rows[0]), Some(f.canonicalize().unwrap()));
 }
 
@@ -244,14 +262,14 @@ fn rows_file_jpeg_cache() {
     let cache = d.path("cache");
     std::fs::create_dir_all(&cache).unwrap();
     let way = file_way(Some(cache.clone()));
-    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &way).unwrap();
+    let img = rows(&f, ALL, None, &room(80, 40, 0, None), None, &way).unwrap();
     let png = sent_path(&img.rows[0]).unwrap();
     assert!(png.starts_with(&cache), "{png:?}");
     let made = image::open(&png).unwrap();
     assert!(made.width() <= 80 * 8 * 2, "{}", made.width());
     let time = std::fs::metadata(&png).unwrap().modified().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(20));
-    let again = rows(&f, &[], None, &room(80, 40, 0, 0), None, &way).unwrap();
+    let again = rows(&f, ALL, None, &room(80, 40, 0, None), None, &way).unwrap();
     assert_eq!(sent_path(&again.rows[0]), Some(png.clone()));
     assert_eq!(std::fs::metadata(&png).unwrap().modified().unwrap(), time);
 }
@@ -260,7 +278,7 @@ fn rows_file_jpeg_cache() {
 fn rows_file_jpeg_no_cache() {
     let d = Temp::new("file-jpeg-none");
     let f = make(&d, "a.jpg", 200, 100);
-    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &file_way(None)).unwrap();
+    let img = rows(&f, ALL, None, &room(80, 40, 0, None), None, &file_way(None)).unwrap();
     assert!(img.rows[0].starts_with("\x1b_Ga=T,U=1,"));
     assert_eq!(sent_path(&img.rows[0]), None);
 }
@@ -273,7 +291,7 @@ fn rows_once() {
         once: true,
         ..Way::default()
     };
-    let img = rows(&f, &[], None, &room(80, 40, 0, 0), None, &way).unwrap();
+    let img = rows(&f, ALL, None, &room(80, 40, 0, None), None, &way).unwrap();
     assert!(img.rows.iter().all(|r| !r.contains("\x1b_G")));
     assert!(img.send.unwrap().starts_with("\x1b_Ga=T,U=1,"));
 }
@@ -326,9 +344,9 @@ fn queue_shared() {
 fn rows_png_kept() {
     let d = Temp::new("kept");
     let f = make(&d, "big.jpg", 1600, 1200);
-    let r = room(80, 40, 0, 0);
+    let r = room(80, 40, 0, None);
     let way = Way::default();
-    let first = rows(&f, &[], None, &r, None, &way).unwrap();
+    let first = rows(&f, ALL, None, &r, None, &way).unwrap();
     // the data of the first chunk, without the id
     let data = |i: &Image| {
         let after = i.rows[0].split_once(';').unwrap().1;
@@ -346,7 +364,7 @@ fn rows_png_kept() {
             .unwrap()
     };
     set(time);
-    let made = |way: &Way| rows(&f, &[], None, &r, None, way).map(|i| data(&i));
+    let made = |way: &Way| rows(&f, ALL, None, &r, None, way).map(|i| data(&i));
     let kept = Some(data(&first));
     assert_eq!(made(&way.clone()), kept);
     // not by another way, nor when the file is changed

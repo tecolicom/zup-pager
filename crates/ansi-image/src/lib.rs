@@ -128,14 +128,15 @@ pub fn info(path: &Path) -> Option<Info> {
 
 /// The room of an image: the columns and rows of the terminal, the
 /// pixels of a cell when they are not [`CELL`], and the most columns
-/// and rows which the image may take (0: the width of the terminal, and
-/// its height but [`MARGIN`] lines)
+/// and rows which the image may take (`width` 0: the width of the
+/// terminal; `rows` none: its height but [`MARGIN`] lines, which is
+/// left by the caller when it gives them)
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Room {
     pub term: (usize, usize),
     pub cell: Option<(f64, f64)>,
     pub width: usize,
-    pub rows: usize,
+    pub rows: Option<usize>,
 }
 
 /// The size of an image of `w` x `h` pixels in cells: as large as its
@@ -152,12 +153,7 @@ pub fn cells(w: f64, h: f64, room: &Room) -> Option<(usize, usize)> {
     let (cw, ch) = room.cell.unwrap_or(CELL);
     let max = max_cells();
     let max_cols = if room.width > 0 { room.width } else { tcols }.min(max);
-    let max_rows = if room.rows > 0 {
-        room.rows
-    } else {
-        trows.saturating_sub(MARGIN)
-    }
-    .min(max);
+    let max_rows = room.rows.unwrap_or(trows.saturating_sub(MARGIN)).min(max);
     if max_cols < 1 || max_rows < 1 {
         return None;
     }
@@ -264,7 +260,7 @@ pub fn png(path: &Path, info: &Info, max_width: u32) -> Option<Vec<u8>> {
 
 /// The rows of an image: lines of text without newlines, and what is
 /// sent once, or none when it is not shown, because the file is not an
-/// image, its type is not in `types` (any when it is empty), it cannot
+/// image, its type is not in `types` (none when it is empty), it cannot
 /// be read, or there is no room.  `size` is the size given (the width
 /// and height of an HTML `<img>`, in pixels of CSS), one of them alone
 /// keeping the shape, for the cells.
@@ -285,7 +281,7 @@ pub fn rows(
     way: &Way,
 ) -> Option<Image> {
     let info = info(path)?;
-    if !types.is_empty() && !types.contains(&info.kind) {
+    if !types.contains(&info.kind) {
         return None;
     }
     let (w, h) = (f64::from(info.width), f64::from(info.height));

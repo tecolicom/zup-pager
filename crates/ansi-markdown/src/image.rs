@@ -550,22 +550,19 @@ pub(crate) fn image_entry(
         None if above > 0 => term_rows,
         None => 0,
     };
-    let max_rows = if height == 0 {
-        0
-    } else {
+    let max_rows = (height > 0).then(|| {
         let most = height as isize - ansi_image::MARGIN as isize - folded as isize;
         let mut room = most - headings as isize;
         if room < 1 {
             room = most;
         }
         if room < 1 {
-            // one row at least, kept below the folded line (0 would be
-            // the rows of the terminal)
+            // one row at least, kept below the folded line
             usize::from(im.pane_height.is_some() || folded > 0)
         } else {
             room as usize
         }
-    };
+    });
     let room = ansi_image::Room {
         width: max_cols,
         rows: max_rows,
