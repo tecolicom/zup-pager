@@ -324,6 +324,13 @@ fn code_by_its_name() {
         Some("\x1b[33mecho\x1b[0m\n")
     );
     assert_eq!(code(&h, "PL", "1\n").as_deref(), Some("\x1b[32m1\x1b[0m\n"));
+    for name in ["{.sh}", "{.sh", "sh{x=1}"] {
+        assert_eq!(
+            code(&h, name, "echo\n").as_deref(),
+            Some("\x1b[33mecho\x1b[0m\n"),
+            "{name}"
+        );
+    }
     assert_eq!(code(&h, "nosuch", "x\n"), None);
     assert_eq!(code(&h, "sh", "\x1b[1mx\n"), None);
 }
