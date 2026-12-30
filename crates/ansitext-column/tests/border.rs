@@ -1,6 +1,6 @@
 //! Compare with the border styles of App::ansicolumn.
 
-use ansitext_column::{Border, Place};
+use ansitext_column::{Border, ColumnError, Place};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -106,4 +106,16 @@ fn errors() {
     );
     assert!(ansitext_column::border_styles().contains(&"heavy_box"));
     assert_eq!(ansitext_column::border_styles().len(), 75);
+}
+
+// a gap of any size would be made as spaces
+#[test]
+fn a_huge_gap_is_an_error() {
+    for s in ["box:1001", "box:4000000000", "box:99999999999999999999"] {
+        assert!(
+            matches!(Border::parse(s), Err(ColumnError::GapTooLarge(_))),
+            "{s}"
+        );
+    }
+    assert!(Border::parse("box:1000").is_ok());
 }

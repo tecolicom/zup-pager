@@ -7,6 +7,10 @@ pub enum ColumnError {
     UnknownStyle(String),
     /// A part of a border style other than t, b, l, r, c, n, s, w and e
     UnknownPart(String),
+    /// Two numbers of the gap in a border style
+    ManyGaps(String),
+    /// A gap over 1000 in a border style
+    GapTooLarge(String),
     /// An inset which is not one or two numbers
     BadInset(String),
     /// A mark not known
@@ -28,6 +32,8 @@ impl fmt::Display for ColumnError {
         match self {
             ColumnError::UnknownStyle(s) => write!(f, "{s}: Unknown style."),
             ColumnError::UnknownPart(s) => write!(f, "{s}: Unknown border part."),
+            ColumnError::ManyGaps(s) => write!(f, "{s}: More than one gap of the border."),
+            ColumnError::GapTooLarge(s) => write!(f, "{s}: The gap of the border is too large."),
             ColumnError::BadInset(s) => write!(f, "{s}: Invalid inset."),
             ColumnError::UnknownMark(s) => write!(f, "{s}: unknown mark"),
             ColumnError::NotEnoughSpace => write!(f, "Not enough space."),
