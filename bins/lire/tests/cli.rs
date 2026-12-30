@@ -730,21 +730,31 @@ fn stream_same_as_file() {
 
 #[test]
 fn exec_not_run_on_error() {
-    // the options are all checked before the command of -e runs
-    let mark = std::env::temp_dir().join(format!("lire-ran-{}", std::process::id()));
-    let start = std::time::Instant::now();
-    let cmd = format!("touch {}; sleep 60", mark.display());
-    let out = lire_with(
-        &["--heading-markup=zz", "-e", "sh", "-c", &cmd],
-        (170, 40),
-        &[],
-        None,
-    );
-    assert_eq!(out.status.code(), Some(2));
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("--heading-markup"), "{err}");
-    assert!(start.elapsed() < std::time::Duration::from_secs(1));
-    assert!(!mark.exists());
+    // the options are all checked before the command of -e runs: in the
+    // stream, and in the styles which read it all
+    let cases: [(&[&str], &str); 3] = [
+        (&["--heading-markup=zz"], "--heading-markup"),
+        (&["--cm", "STDERR=NoSuchColor"], "NoSuchColor"),
+        (&["--cm", "STDERR=NoSuchColor", "-s", "cat"], "NoSuchColor"),
+    ];
+    for (n, (opts, want)) in cases.iter().enumerate() {
+        let mark = std::env::temp_dir().join(format!("lire-ran-{}-{n}", std::process::id()));
+        let start = std::time::Instant::now();
+        let cmd = format!("touch {}; sleep 60", mark.display());
+        let mut args = opts.to_vec();
+        args.extend(["-e", "sh", "-c", &cmd]);
+        let out = lire_with(&args, (170, 40), &[], None);
+        let ran = mark.exists();
+        let _ = std::fs::remove_file(&mark);
+        assert_eq!(out.status.code(), Some(2), "{opts:?}");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(err.contains(want), "{opts:?} {err}");
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(1),
+            "{opts:?}"
+        );
+        assert!(!ran, "{opts:?}");
+    }
 }
 
 #[test]

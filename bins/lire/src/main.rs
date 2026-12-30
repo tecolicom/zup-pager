@@ -250,6 +250,9 @@ fn run() -> Result<u8, CliError> {
     // all being checked: when it ends meanwhile, it is shown as a file
     // (less reads it all, and the labels tell the total)
     let mut source = None;
+    if o.exec {
+        stderr_painter(&o, &config)?;
+    }
     if plan.stream {
         let (child, src) = start(&o)?;
         if src.ended {
@@ -587,17 +590,17 @@ fn inputs(
     config: &Config,
     source: Option<(Option<Child>, stream::Source)>,
 ) -> Result<(Vec<Input>, u8), CliError> {
+    let painter = if o.exec {
+        Some(stderr_painter(o, config)?)
+    } else {
+        None
+    };
     let Some((child, src)) = source else {
         if !o.exec {
             return Ok(read_inputs("lire", &o.files));
         }
         let (child, rx) = exec(o)?;
         return inputs(o, config, Some((Some(child), rx.into())));
-    };
-    let painter = if o.exec {
-        Some(stderr_painter(o, config)?)
-    } else {
-        None
     };
     let mut text = String::new();
     for line in src.first.into_iter().chain(src.rx) {
