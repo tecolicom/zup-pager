@@ -44,6 +44,22 @@ macro_rules! level_key {
 /// which less does not have
 pub const LEVEL_KEYS: &str = concat!(level_key!("0"), ";", level_key!("1"), ";", level_key!("2"));
 
+impl Plan {
+    /// The lines of the text on the screen of less, in a terminal of the
+    /// lines: without that of the prompt, and those the rows leave
+    pub fn screen(&self, lines: usize) -> usize {
+        lines.saturating_sub(1 + self.rest).max(1)
+    }
+
+    /// The variables for less
+    pub fn less_env(&self) -> Vec<(&'static str, String)> {
+        match self.rest {
+            0 => vec![],
+            n => vec![("LESS_LINES", format!("-{n}"))],
+        }
+    }
+}
+
 /// What is decided
 #[derive(Clone, Debug)]
 pub struct Plan {
@@ -59,6 +75,9 @@ pub struct Plan {
     pub paged: bool,
     /// Whether the pages or the files are in one row (-L)
     pub lateral: bool,
+    /// The lines of the screen which the rows of panes leave, by which less
+    /// takes the screen as lower (LESS_LINES); 0 when that is given
+    pub rest: usize,
     /// The version of less, when it is the pager and it was asked (0:
     /// not known)
     pub less_version: u32,
@@ -273,13 +292,26 @@ pub fn plan(
             "RIGHT_END=".into(),
         ]);
     }
-    let single = auto_paginate && cols <= 1 && !lateral;
+    let single = auto_paginate && cols <= 1 && !lateral && row.is_none();
     let no_page = !paginate || single;
     let border: Vec<String> = match (&o.border_style, single) {
         (Some(bs), _) => vec![format!("--bs={bs}")],
         (None, true) => vec!["--bs=none".into(), "--inset=0".into()],
         (None, false) => vec!["--bs=heavy-box".into()],
     };
+    // the border as the options make it, those of the user too
+    let border_size = {
+        let mut args = border.clone();
+        args.extend([
+            "-DBP".into(),
+            format!("-w{term_width}"),
+            format!("-C{cols}"),
+        ]);
+        args.extend_from_slice(&pass);
+        args.extend_from_slice(&o.column_args);
+        ask_border(&args, term)
+    };
+    let top = border_size.is_none_or(|b| b.top);
     let env = |k: &str| get_env(k).filter(|v| !v.is_empty());
     let stream = stream && !lateral && (!no_page || single);
     let mut pager = o.pager.clone().unwrap_or_else(|| {
@@ -292,7 +324,15 @@ pub fn plan(
             // percentage, which a stream has not
             .unwrap_or(if stream { "less" } else { "less --file-size" }.into())
     });
-    let lateral_width = (term_width / cols.max(1)).max(1);
+    // The width of a pane, with the space to the next one, is the same as
+    // without -L: the screen does not need the edges and the center of
+    // the border in the same way (frame has one line for two panes, and
+    // box:1 a space which the last pane has no need of).
+    let panes_in = |width: usize, by: usize| match border_size {
+        Some(b) => (width + b.center).saturating_sub(b.left + b.right) / by.max(1),
+        None => width / by.max(1),
+    };
+    let lateral_width = panes_in(term_width, cols).max(1);
     debug.push(format!(
         "paginate={} ({}) lateral={} lateral_width={lateral_width}",
         u8::from(!no_page),
@@ -332,9 +372,14 @@ pub fn plan(
     }
     let mut lesskey = None;
     if lateral && less.is_some() {
+        // +Gg is not for the row: G, the key of noaction, would come after
+        // g and leave less at the right end.  --file-size (less 590) reads
+        // all the input as well.
+        let size = if version >= 590 { "--file-size" } else { "" };
         pager = pager
             .split(' ')
-            .filter(|w| *w != "+Gg")
+            .map(|w| if w == "+Gg" { size } else { w })
+            .filter(|w| !w.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
         pager.push_str(&format!(" -S --shift={lateral_width} --rscroll=-"));
@@ -346,7 +391,7 @@ pub fn plan(
         } else {
             "right-scroll"
         };
-        let n = (term.0 / lateral_width).max(1);
+        let n = panes_in(term.0, lateral_width).max(1);
         let (fwd, back) = if align_shift {
             (format!("{n}\\e)"), format!("{n}\\e("))
         } else {
@@ -366,19 +411,33 @@ pub fn plan(
             keys.extend([
                 format!("g no-scroll;G {end};< no-scroll;> {end}"),
                 format!("\\  noaction {fwd};f noaction {fwd};b noaction {back}"),
-                format!("j noaction {fwd};k noaction {back}"),
-                format!("\\kd noaction {fwd};\\ku noaction {back}"),
-                format!("d noaction {fwd};u noaction {back}"),
-                format!("^D noaction {fwd};^U noaction {back}"),
-                format!("\\r noaction {fwd};\\n noaction {fwd}"),
-                format!("J {end};K no-scroll"),
+                // down and up: a file has a row of its own, as high as the
+                // screen, and they move by the file
+                PAGE_KEYS.into(),
             ]);
         } else {
             keys.push("< no-scroll;> end-scroll".into());
         }
         lesskey = Some(get_env("ZUP_LESSKEY").unwrap_or_else(|| keys.join(";")));
     } else if !lateral && !no_page && get_env("ZUP_LESSKEY").is_none() && less.is_some() {
-        lesskey = Some(PAGE_KEYS.to_string());
+        // by the height of a pane when the screen has rows of them
+        lesskey = Some(match (row, height) {
+            (Some(r), Some(h)) if r > 1 => PAGE_KEYS
+                .replace("forw-screen", &format!("noaction {h}e"))
+                .replace("back-screen", &format!("noaction {h}y")),
+            _ => PAGE_KEYS.to_string(),
+        });
+    }
+    // The rows may leave some lines of the screen, and then space, the end
+    // of the text and a search would put the pages out of place
+    let rest = match (row, height) {
+        (Some(r), Some(h)) if !no_page && less.is_some() && get_env("LESS_LINES").is_none() => {
+            term_height.saturating_sub(1).saturating_sub(h * r)
+        }
+        _ => 0,
+    };
+    if rest > 0 {
+        debug.push(format!("less_lines=-{rest}"));
     }
     let lesskey = lesskey.filter(|k| !k.is_empty());
     if let Some(k) = &lesskey {
@@ -404,10 +463,6 @@ pub fn plan(
     if no_page {
         ac_args.push("--no-page".into());
     }
-    let ask = [&ac_args, &pass, &o.column_args]
-        .map(|a| a.as_slice())
-        .concat();
-    let top = ask_border(&ask, term).is_none_or(|b| b.top);
     ac_args.extend(labels(
         o,
         several,
@@ -433,6 +488,7 @@ pub fn plan(
         paged: !no_page && !lateral,
         lateral,
         less_version: version,
+        rest,
         image_pane: (row.is_some() || o.page) && !single && !side_by_side,
         lesskey,
         ac_args,

@@ -134,7 +134,7 @@ pub fn path_with(dir: &Path) -> String {
 /// A fake less: it answers --version as less 716 (FAKE_VERSION, and an
 /// old one without --align-shift and --align-record with FAKE_LESS_OLD),
 /// and keeps what it is given in out.N, its arguments a line each in
-/// args.N, LESSKEY_CONTENT in keys.N and the variables of the images in
+/// args.N, LESSKEY_CONTENT in keys.N, LESS_LINES in lines.N and the variables of the images in
 /// env.N.  When level.N says a level, it does what the key of the level
 /// does: it writes the lines to the bottom of the screen (bottom.N, or
 /// 39) in $ZUP_LEVEL_DIR/LEVEL, and ends by SIGTERM (or not, with
@@ -152,6 +152,7 @@ n=$(cat "$T/count" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$T/count"
 cat > "$T/out.$n"
 printf '%s\n' "$@" > "$T/args.$n"
 printf '%s' "${LESSKEY_CONTENT:-}" > "$T/keys.$n"
+printf '%s' "${LESS_LINES:-}" > "$T/lines.$n"
 printf 'LESSUTFCHARDEF=%s\nLESSANSIOSCCHARS=%s\nLESSANSIOSCALLOW=%s\n' \
     "$LESSUTFCHARDEF" "$LESSANSIOSCCHARS" "$LESSANSIOSCALLOW" > "$T/env.$n"
 if [ -f "$T/level.$n" ]; then

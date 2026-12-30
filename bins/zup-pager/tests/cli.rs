@@ -444,7 +444,7 @@ fn interrupt_while_paging() {
 /// fake less in PATH gets (less 716, or an old one without
 /// --align-shift and --align-record with FAKE_LESS_OLD)
 fn to_less(args: &[&str], env: &[(&str, &str)]) -> (String, String) {
-    let dir = Temp::new(&format!("less-{}", args.join("_").replace('/', "")));
+    let dir = Temp::new(&format!("less-{}", args.join("_").replace(['/', ':'], "")));
     fake_less(&dir);
     let path = path_with(&dir);
     let mut e = vec![("PATH", path.as_str())];
@@ -461,9 +461,9 @@ fn to_less(args: &[&str], env: &[(&str, &str)]) -> (String, String) {
 
 // the keys and the options of less, as nup (App::optex::up) gives them
 const PAGE_KEYS: &str = r"j forw-screen;k back-screen;\kd forw-screen;\ku back-screen;d forw-screen;u back-screen;^D forw-screen;^U back-screen;\r forw-screen;\n forw-screen;J goto-end;K goto-line";
-const LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G noaction 2L;< no-scroll;> noaction 2L;\  noaction 2\e);f noaction 2\e);b noaction 2\e(;j noaction 2\e);k noaction 2\e(;\kd noaction 2\e);\ku noaction 2\e(;d noaction 2\e);u noaction 2\e(;^D noaction 2\e);^U noaction 2\e(;\r noaction 2\e);\n noaction 2\e);J noaction 2L;K no-scroll";
+const LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G noaction 2L;< no-scroll;> noaction 2L;\  noaction 2\e);f noaction 2\e);b noaction 2\e(;j forw-screen;k back-screen;\kd forw-screen;\ku back-screen;d forw-screen;u back-screen;^D forw-screen;^U back-screen;\r forw-screen;\n forw-screen;J goto-end;K goto-line";
 const SIDE_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;< no-scroll;> end-scroll";
-const OLD_LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G end-scroll;< no-scroll;> end-scroll;\  noaction \e)\e);f noaction \e)\e);b noaction \e(\e(;j noaction \e)\e);k noaction \e(\e(;\kd noaction \e)\e);\ku noaction \e(\e(;d noaction \e)\e);u noaction \e(\e(;^D noaction \e)\e);^U noaction \e(\e(;\r noaction \e)\e);\n noaction \e)\e);J end-scroll;K no-scroll";
+const OLD_LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G end-scroll;< no-scroll;> end-scroll;\  noaction \e)\e);f noaction \e)\e);b noaction \e(\e(;j forw-screen;k back-screen;\kd forw-screen;\ku back-screen;d forw-screen;u back-screen;^D forw-screen;^U back-screen;\r forw-screen;\n forw-screen;J goto-end;K goto-line";
 
 #[test]
 fn less_keys_and_options() {
@@ -497,6 +497,29 @@ fn less_keys_and_options() {
         to(&["en.txt"], &[("FAKE_LESS_OLD", "1")]),
         ("--file-size".into(), PAGE_KEYS.into())
     );
+    // files one after another have the keys of the pages
+    assert_eq!(to(&["en.txt", "code.pl"], &[]).1, PAGE_KEYS);
+    assert_eq!(to(&["-L", "en.txt", "code.pl"], &[]).1, LATERAL_KEYS);
+    // the width of a pane is that without -L, for any border: 170
+    // columns for two panes, of which the edges are not alike
+    for (style, shift) in [
+        ("heavy-box", 85),
+        ("frame", 84),
+        ("box:1", 85),
+        ("box:4", 87),
+    ] {
+        let shift = format!(" --shift={shift} ");
+        let bs = format!("--bs={style}");
+        assert!(to(&["-L", &bs, "en.txt"], &[]).0.contains(&shift), "{bs}");
+        let args = ["-L", "--ac", &bs, "--", "en.txt"];
+        assert!(to(&args, &[]).0.contains(&shift), "--ac {bs}");
+    }
+    // +Gg would leave less at the right end
+    let gg = ["-L", "--pager=less +Gg", "en.txt"];
+    assert!(to(&gg, &[]).0.starts_with("--file-size -"));
+    // less before 590 has no --file-size
+    let old = [("FAKE_LESS_OLD", "1"), ("FAKE_VERSION", "581")];
+    assert!(to(&gg, &old).0.starts_with("-S --shift=85 "));
     // no pages: no keys
     assert_eq!(
         to(&["-F", "en.txt"], &[]),
@@ -526,6 +549,57 @@ fn less_keys_and_options() {
         to(&["en.txt"], &[("ZUP_PAGER", "less -X")]).0,
         "-X --align-record=-1"
     );
+}
+
+/// LESS_LINES as the fake less got it, and its keys
+fn less_lines(args: &[&str], env: &[(&str, &str)], input: Option<&[u8]>) -> (String, String) {
+    let dir = Temp::new(&format!("lines-{}-{}", args.join("_"), env.len()));
+    fake_less(&dir);
+    let path = path_with(&dir);
+    let mut e = vec![("PATH", path.as_str())];
+    e.extend(env);
+    let o = zup_with(args, (170, 24), &e, input);
+    assert_eq!(o.status.code(), Some(0), "{args:?}");
+    (read(&dir, "lines.1"), read(&dir, "keys.1"))
+}
+
+// the keys go down and up by the height of a pane, and less takes the
+// screen as lower by the lines the rows leave
+#[test]
+fn less_with_rows() {
+    let run = |args: &[&str], env: &[(&str, &str)]| less_lines(args, env, None);
+    let rows = PAGE_KEYS
+        .replace("forw-screen", "noaction 11e")
+        .replace("back-screen", "noaction 11y");
+    assert_eq!(run(&["-C2,2", "en.txt"], &[]), ("-1".into(), rows.clone()));
+    assert_eq!(run(&["-G2x2", "en.txt"], &[]).0, "-1");
+    assert_eq!(run(&["-C2,3", "en.txt"], &[]).0, "-2");
+    // the input shown at the end of the first second, or as it comes
+    let text = b"a\nb\n";
+    let stdin = less_lines(&["-C2,2"], &[], Some(text));
+    assert_eq!(stdin, ("-1".into(), rows));
+    let cmd = "cat en.txt; sleep 1.5";
+    let going = run(&["-C2,2", "-e", "sh", "-c", cmd], &[]);
+    assert_eq!(going.0, "-1");
+    // nothing is left, or there are no rows
+    for args in [
+        &["-C2,1", "en.txt"][..],
+        &["en.txt"],
+        &["-C2,2", "-F", "en.txt"],
+    ] {
+        assert_eq!(run(args, &[]).0, "", "{args:?}");
+    }
+    assert_eq!(run(&["-C2,1", "en.txt"], &[]).1, PAGE_KEYS);
+    // that of the user is kept
+    let user = [("LESS_LINES", "20")];
+    assert_eq!(run(&["-C2,2", "en.txt"], &user).0, "20");
+}
+
+#[test]
+fn rows_in_one_column() {
+    // the pages are kept with -A, which is the default
+    let t = tops(&zup(&["-C1,2", "en.txt"], (80, 24)));
+    assert!(t[0].contains(" 1/"), "{}", t[0]);
 }
 
 #[test]

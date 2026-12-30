@@ -140,6 +140,24 @@ fn level_position_round_trip() {
     assert!(page.contains(&word), "{word:?} not near line {n}");
 }
 
+// two rows of 19 lines leave a line of the screen, which less takes as
+// lower (LESS_LINES): the pages are of 38 lines
+#[test]
+fn level_position_with_rows() {
+    let dir = temp("rows");
+    let less = fake_less(&dir);
+    fs::write(dir.join("level.1"), "1").unwrap();
+    fs::write(dir.join("bottom.1"), "76").unwrap();
+    let f = data("test.md");
+    let out = run(&["-C1,2", "--pager", &less, &f], None, &[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(read(&dir, "lines.1"), "-1");
+    assert_eq!(read(&dir, "lines.2"), "-1");
+    let n = goto(&read(&dir, "args.2")).unwrap();
+    assert!(n > 1);
+    assert_eq!((n - 1) % 38, 0, "the top of a screen: {n}");
+}
+
 #[test]
 fn level_keys_in_lesskey() {
     let dir = temp("keys");

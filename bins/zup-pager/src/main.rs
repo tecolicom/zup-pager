@@ -489,7 +489,7 @@ impl Nup<'_> {
             (Some(_), Some(k)) => Some(format!("{k};{}", geometry::LEVEL_KEYS)),
         };
         // the lines of the screen of less
-        let screen = self.size.1.saturating_sub(1).max(1);
+        let screen = plan.screen(self.size.1);
         let mut level = level(o);
         let mut back: Option<position::Source> = None;
         loop {
@@ -550,10 +550,11 @@ impl Nup<'_> {
                 }
                 None => p.clone(),
             };
-            let less_env = images
+            let mut less_env = images
                 .as_ref()
                 .map(|im| image::less_env(&env, !im.way.once))
                 .unwrap_or_default();
+            less_env.extend(plan.less_env());
             let asked = pager::page(
                 &command,
                 &text,
@@ -702,7 +703,7 @@ fn stream_input(
             .pager
             .as_deref()
             .filter(|p| pager::quits_if_one_screen(p, &env("LESS").unwrap_or_default()))
-            .map_or(0, |_| size.1.saturating_sub(1).max(1)),
+            .map_or(0, |_| plan.screen(size.1)),
         page_lines: s.height,
         stderr,
     };
@@ -717,7 +718,7 @@ fn stream_input(
     } else if let Some(p) = &plan.pager {
         // the page not full is shown only by the pager
         options.wait = o.partial.then_some(Duration::from_secs(1));
-        let mut paging = pager::Paging::start(p, plan.lesskey.as_deref(), None, &[])
+        let mut paging = pager::Paging::start(p, plan.lesskey.as_deref(), None, &plan.less_env())
             .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
         let done = stream::run(rx, st, &mut paging, &options)?;
         if done {
