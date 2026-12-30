@@ -539,3 +539,42 @@ fn level_position_in_a_text() {
         assert_eq!(goto(&args), Some(40), "{name}: {args}");
     }
 }
+
+/// A skylighting which colors bash in 33, and counts its calls
+const COUNTING_SKYLIGHTING: &str = r#"#!/bin/sh
+echo call >> "$(dirname "$0")/calls"
+for a; do last=$a; done
+[ "$last" = bash ] || exit 1
+while IFS= read -r l; do printf '\033[33m%s\033[0m\n' "$l"; done
+"#;
+
+// the code is colored once, at the first level: not again at another
+// level, nor for a block of the same code
+#[test]
+fn code_colored_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp("colored-once");
+    let less = fake_less(&dir);
+    let sky = dir.join("skylighting");
+    fs::write(&sky, COUNTING_SKYLIGHTING).unwrap();
+    fs::set_permissions(&sky, fs::Permissions::from_mode(0o755)).unwrap();
+    let md = dir.join("a.md");
+    fs::write(
+        &md,
+        "```bash\necho a\n```\n\n```bash\necho b\n```\n\n```bash\necho a\n```\n",
+    )
+    .unwrap();
+    fs::write(dir.join("level.1"), "1").unwrap();
+    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let out = run(
+        &["--pager", &less, md.to_str().unwrap()],
+        None,
+        &[("PATH", &path)],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(read(&dir, "count").trim(), "2");
+    for n in ["out.1", "out.2"] {
+        assert_eq!(read(&dir, n).matches("\x1b[33m").count(), 3, "{n}");
+    }
+    assert_eq!(read(&dir, "calls").lines().count(), 2);
+}

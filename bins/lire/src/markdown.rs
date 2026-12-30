@@ -9,6 +9,8 @@ use ansi_markdown::{
     Document, Highlight, KeepTable, Level, Mode, NoHighlight, ParseOptions, RefillMode, Settings,
     TableStyle, render, render_lines,
 };
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 /// The names of the files of Markdown, without the case
 const EXTENSIONS: &[&str] = &["md", "markdown", "mkd", "mdown"];
@@ -213,19 +215,30 @@ pub fn settings(
     Ok(s)
 }
 
-/// The highlighter of ansi-cli for the code blocks
-pub struct Sky(Skylighting);
+/// The highlighter of ansi-cli for the code blocks, which keeps what
+/// it has colored: a block is colored once, not again at another level
+pub struct Sky {
+    hl: Skylighting,
+    /// The colored code, by the language and the code
+    memo: RefCell<HashMap<(String, String), Option<String>>>,
+}
 
 impl Sky {
     /// Whether it knows the language of a file, which it colors then
     pub fn knows(&self, file: &str, content: &str) -> bool {
-        ansi_cli::highlight::file_language(&self.0, file, content).is_some()
+        ansi_cli::highlight::file_language(&self.hl, file, content).is_some()
     }
 }
 
 impl Highlight for Sky {
     fn highlight(&self, lang: &str, code: &str) -> Option<String> {
-        ansi_cli::highlight::code(&self.0, lang, code)
+        let key = (lang.to_string(), code.to_string());
+        if let Some(c) = self.memo.borrow().get(&key) {
+            return c.clone();
+        }
+        let colored = ansi_cli::highlight::code(&self.hl, lang, code);
+        self.memo.borrow_mut().insert(key, colored.clone());
+        colored
     }
 }
 
@@ -239,7 +252,10 @@ pub fn sky(
     let Some(name) = name.filter(|_| crate::is_command("skylighting")) else {
         return Ok(None);
     };
-    Ok(Some(Sky(highlighter(name, rgb24, term_bgcolor)?)))
+    Ok(Some(Sky {
+        hl: highlighter(name, rgb24, term_bgcolor)?,
+        memo: RefCell::default(),
+    }))
 }
 
 /// The text of a file of Markdown, formatted in the stage
