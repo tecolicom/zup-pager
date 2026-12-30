@@ -542,10 +542,11 @@ impl Nup<'_> {
                 (text, position::Sources::default())
             };
             // the place where it was, at the top of its page when the text
-            // is in pages of a screen
+            // is in pages of a screen, or of its row of panes
             let command = match back.take() {
                 Some(src) => {
-                    let page = (plan.paged && sources.len() % screen == 0).then_some(screen);
+                    let page = plan.height.unwrap_or(screen).max(1);
+                    let page = (plan.paged && sources.len() % page == 0).then_some(page);
                     with_line(p, sources.line_for(src, page) + 1)
                 }
                 None => p.clone(),

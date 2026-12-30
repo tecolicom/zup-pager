@@ -75,6 +75,9 @@ pub struct Plan {
     pub paged: bool,
     /// Whether the pages or the files are in one row (-L)
     pub lateral: bool,
+    /// The lines of a pane, when the rows of them are given: a text in
+    /// pages is in rows of these lines
+    pub height: Option<usize>,
     /// The lines of the screen which the rows of panes leave, by which less
     /// takes the screen as lower (LESS_LINES); 0 when that is given
     pub rest: usize,
@@ -163,7 +166,13 @@ fn labels(
             .into(),
         );
     }
-    if let Some(name) = o.filename.filter(|_| several && top) {
+    // the user has a label in the place of the name, which the name would
+    // hide
+
+    let user_label = o.column_args.iter().any(|a| {
+        a.starts_with("NW=") || a.starts_with("--label=NW=") || a.starts_with("--page-label=NW=")
+    });
+    if let Some(name) = o.filename.filter(|_| several && top && !user_label) {
         let mut name = match name {
             FileName::Base => "%f",
             FileName::Path => "%F",
@@ -432,7 +441,7 @@ pub fn plan(
     // of the text and a search would put the pages out of place
     let rest = match (row, height) {
         (Some(r), Some(h)) if !no_page && less.is_some() && get_env("LESS_LINES").is_none() => {
-            term_height.saturating_sub(1).saturating_sub(h * r)
+            term_height.saturating_sub(1).saturating_sub(h * r.max(1))
         }
         _ => 0,
     };
@@ -488,6 +497,7 @@ pub fn plan(
         paged: !no_page && !lateral,
         lateral,
         less_version: version,
+        height,
         rest,
         image_pane: (row.is_some() || o.page) && !single && !side_by_side,
         lesskey,

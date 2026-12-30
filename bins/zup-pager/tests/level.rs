@@ -158,6 +158,25 @@ fn level_position_with_rows() {
     assert_eq!((n - 1) % 38, 0, "the top of a screen: {n}");
 }
 
+// after a key which goes down by a row (19 lines), the screen is not at
+// a multiple of its lines, and the text may not be so either: the new
+// one begins at the top of a row of panes
+#[test]
+fn level_position_after_a_row() {
+    for (n, bottom) in ["57", "95", "133"].iter().enumerate() {
+        let dir = temp(&format!("row-{n}"));
+        let less = fake_less(&dir);
+        fs::write(dir.join("level.1"), "2").unwrap();
+        fs::write(dir.join("bottom.1"), bottom).unwrap();
+        let f = data("test.md");
+        // the same level again: the same place
+        let args = ["-C1,2", "--level=2", "--pager", &less, &f];
+        assert_eq!(run(&args, None, &[]).status.code(), Some(0));
+        let n = goto(&read(&dir, "args.2")).unwrap();
+        assert_eq!(n + 37, bottom.parse().unwrap(), "{bottom}");
+    }
+}
+
 #[test]
 fn level_keys_in_lesskey() {
     let dir = temp("keys");

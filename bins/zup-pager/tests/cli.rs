@@ -177,6 +177,22 @@ fn file_names() {
     );
 }
 
+// a label of the user in the place of the name is not hidden by it
+#[test]
+fn label_of_the_user() {
+    for label in [
+        &["--label", "NW=USER"][..],
+        &["--label=NW=USER"],
+        &["--page-label", "NW=USER"],
+    ] {
+        let args = [&["-C1", "--ac"], label, &["--", "en.txt", "code.pl"]].concat();
+        let t = top(&args);
+        assert!(t.contains("USER") && !t.contains("en.txt"), "{t}");
+    }
+    let t = top(&["--ac", "--label", "SW=USER", "--", "en.txt", "code.pl"]);
+    assert!(t.contains("en.txt"), "{t}");
+}
+
 #[test]
 fn page_number_place() {
     let edges = |args: &[&str]| {
@@ -584,6 +600,7 @@ fn less_with_rows() {
     // nothing is left, or there are no rows
     for args in [
         &["-C2,1", "en.txt"][..],
+        &["-C2,0", "en.txt"],
         &["en.txt"],
         &["-C2,2", "-F", "en.txt"],
     ] {
