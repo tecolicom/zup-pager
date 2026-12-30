@@ -578,3 +578,42 @@ fn code_colored_once() {
     }
     assert_eq!(read(&dir, "calls").lines().count(), 2);
 }
+
+/// A skylighting which takes a second to color bash in 33
+const SLOW_SKYLIGHTING: &str = r#"#!/bin/sh
+sleep 1
+for a; do last=$a; done
+[ "$last" = bash ] || exit 1
+while IFS= read -r l; do printf '\033[33m%s\033[0m\n' "$l"; done
+"#;
+
+// the blocks are colored at the same time, not one after another
+#[test]
+fn code_colored_together() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp("colored-together");
+    let sky = dir.join("skylighting");
+    fs::write(&sky, SLOW_SKYLIGHTING).unwrap();
+    fs::set_permissions(&sky, fs::Permissions::from_mode(0o755)).unwrap();
+    let md = dir.join("a.md");
+    let text: String = (1..=4)
+        .map(|i| format!("```bash\necho {i}\n```\n\n"))
+        .collect();
+    fs::write(&md, text).unwrap();
+    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let start = std::time::Instant::now();
+    let out = run(
+        &["--no-pager", md.to_str().unwrap()],
+        None,
+        &[("PATH", &path)],
+    );
+    let took = start.elapsed();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout)
+            .matches("\x1b[33m")
+            .count(),
+        4
+    );
+    assert!(took.as_secs_f64() < 3.0, "{took:?}");
+}

@@ -240,6 +240,42 @@ impl Highlight for Sky {
         self.memo.borrow_mut().insert(key, colored.clone());
         colored
     }
+
+    /// The blocks not colored yet, colored at the same time, as many as
+    /// the processors, and at least two
+    fn prepare(&self, blocks: &[(&str, &str)]) {
+        let mut wanted: Vec<(String, String)> = {
+            let memo = self.memo.borrow();
+            blocks
+                .iter()
+                .map(|(l, c)| (l.to_string(), c.to_string()))
+                .filter(|k| !memo.contains_key(k))
+                .collect()
+        };
+        wanted.sort();
+        wanted.dedup();
+        if wanted.len() < 2 {
+            return;
+        }
+        let n = std::thread::available_parallelism().map_or(2, |n| n.get().max(2));
+        let hl = &self.hl;
+        for chunk in wanted.chunks(n) {
+            let colored: Vec<Option<String>> = std::thread::scope(|scope| {
+                let threads: Vec<_> = chunk
+                    .iter()
+                    .map(|(l, c)| scope.spawn(move || ansi_cli::highlight::code(hl, l, c)))
+                    .collect();
+                threads
+                    .into_iter()
+                    .map(|t| t.join().ok().flatten())
+                    .collect()
+            });
+            let mut memo = self.memo.borrow_mut();
+            for (key, c) in chunk.iter().cloned().zip(colored) {
+                memo.insert(key, c);
+            }
+        }
+    }
 }
 
 /// The highlighter of the code blocks, of `--highlight=NAME[:STYLE]`,

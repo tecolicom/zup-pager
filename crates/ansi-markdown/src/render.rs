@@ -16,6 +16,10 @@ pub trait Highlight {
     /// The code colored, with as many lines, or None when the language
     /// is not known.
     fn highlight(&self, lang: &str, code: &str) -> Option<String>;
+    /// The languages and the code of all the blocks, told before any is
+    /// colored, as they are colored then: one which takes long may color
+    /// them at the same time.
+    fn prepare(&self, _blocks: &[(&str, &str)]) {}
 }
 
 /// A highlighter which knows no language.
@@ -349,7 +353,34 @@ fn is_list_marker(m: &str) -> bool {
 /// the start of each line.  The lines are colored with `code_block`
 /// after it, as md.pm does.
 fn highlighted(doc: &Document, highlight: &dyn Highlight) -> HashMap<usize, String> {
+    let blocks = code_blocks(doc);
+    let told: Vec<(&str, &str)> = blocks
+        .iter()
+        .map(|(lang, _, code)| (*lang, code.as_str()))
+        .collect();
+    if !told.is_empty() {
+        highlight.prepare(&told);
+    }
     let mut replaced = HashMap::new();
+    for (lang, lines, code) in &blocks {
+        let Some(colored) = highlight.highlight(lang, code) else {
+            continue;
+        };
+        let colored: Vec<_> = colored.lines().collect();
+        if colored.len() != lines.len() {
+            continue;
+        }
+        for (r, line) in lines.iter().zip(colored) {
+            replaced.insert(r.start, line.to_string());
+        }
+    }
+    replaced
+}
+
+/// The blocks of code with a language: the language, the spans of the
+/// lines of the code, and the code
+fn code_blocks(doc: &Document) -> Vec<(&str, Vec<Range<usize>>, String)> {
+    let mut blocks = vec![];
     // the spans of code, by the ends of their lines
     let mut code_lines: Option<HashMap<usize, Range<usize>>> = None;
     for block in doc.blocks() {
@@ -384,16 +415,7 @@ fn highlighted(doc: &Document, highlight: &dyn Highlight) -> HashMap<usize, Stri
             .iter()
             .map(|r| format!("{}\n", &doc.text()[r.clone()]))
             .collect();
-        let Some(colored) = highlight.highlight(lang, &code) else {
-            continue;
-        };
-        let colored: Vec<_> = colored.lines().collect();
-        if colored.len() != lines.len() {
-            continue;
-        }
-        for (r, line) in lines.iter().zip(colored) {
-            replaced.insert(r.start, line.to_string());
-        }
+        blocks.push((lang, lines, code));
     }
-    replaced
+    blocks
 }

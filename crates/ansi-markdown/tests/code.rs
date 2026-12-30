@@ -98,3 +98,46 @@ fn highlighted_in_quote() {
     let out = draw("> ```perl\n> print 1;\n> ```\n", &NoQuote);
     assert_eq!(strip_sequences(&out), "> ```perl\n> PRINT 1;\n> ```\n");
 }
+
+/// A highlighter which keeps what it is told and asked, in turn
+#[derive(Default)]
+struct Calls(std::cell::RefCell<Vec<String>>);
+
+impl Highlight for Calls {
+    fn prepare(&self, blocks: &[(&str, &str)]) {
+        for (lang, code) in blocks {
+            self.0.borrow_mut().push(format!("prepare {lang} {code:?}"));
+        }
+    }
+    fn highlight(&self, lang: &str, code: &str) -> Option<String> {
+        self.0
+            .borrow_mut()
+            .push(format!("highlight {lang} {code:?}"));
+        None
+    }
+}
+
+// the blocks are told before any is colored, as they are colored then;
+// not at level 0, where none is
+#[test]
+fn blocks_told_first() {
+    let text = "```perl\nprint 1;\n```\n\ntext\n\n```sh x\necho\n```\n\n```\nnone\n```\n";
+    let doc = Document::parse(text, &ParseOptions::default());
+    for level in [Level::Color, Level::Format] {
+        let calls = Calls::default();
+        render(&doc, &Settings::default(), level, &calls);
+        assert_eq!(
+            calls.0.into_inner(),
+            [
+                r#"prepare perl "print 1;\n""#,
+                r#"prepare sh "echo\n""#,
+                r#"highlight perl "print 1;\n""#,
+                r#"highlight sh "echo\n""#,
+            ],
+            "{level:?}"
+        );
+    }
+    let calls = Calls::default();
+    render(&doc, &Settings::default(), Level::Source, &calls);
+    assert!(calls.0.into_inner().is_empty());
+}
