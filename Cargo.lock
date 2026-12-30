@@ -435,20 +435,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
-name = "lire"
-version = "0.1.0"
-dependencies = [
- "ansi-cli",
- "ansi-color",
- "ansi-column",
- "ansi-image",
- "ansi-markdown",
- "ansi-text",
- "image",
- "libc",
-]
-
-[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -927,4 +913,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
 dependencies = [
  "zune-core",
+]
+
+[[package]]
+name = "zup-pager"
+version = "0.1.0"
+dependencies = [
+ "ansi-cli",
+ "ansi-color",
+ "ansi-column",
+ "ansi-image",
+ "ansi-markdown",
+ "ansi-text",
+ "image",
+ "libc",
 ]

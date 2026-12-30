@@ -1,4 +1,4 @@
-//! lire: files in panes, paged, as nup shows them, and Markdown
+//! zup: files in panes, paged, as nup shows them, and Markdown
 //! formatted, as mdee does.
 
 mod args;
@@ -16,7 +16,7 @@ use ansi_cli::rc::Rc;
 use ansi_cli::{default_rc, term};
 use ansi_color::Config;
 use ansi_markdown::Level;
-use args::{Action, LireOpts, Style, parse_lire};
+use args::{Action, Style, ZupOpts, parse_zup};
 use std::io::{self, IsTerminal, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
@@ -34,7 +34,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(status) => ExitCode::from(status),
         Err(e) => {
-            eprintln!("lire: {}", e.message);
+            eprintln!("zup: {}", e.message);
             ExitCode::from(e.status as u8)
         }
     }
@@ -91,13 +91,13 @@ enum Start {
     /// Done, with the status: the usage or the version is shown
     Done(u8),
     /// The options, and the arguments as they are expanded
-    Run(Box<LireOpts>, Vec<String>),
+    Run(Box<ZupOpts>, Vec<String>),
 }
 
-/// The options of lire: of LIRE_OPTS and the arguments, expanded by the
+/// The options of zup: of ZUP_OPTS and the arguments, expanded by the
 /// rc file, and the command of -e
 fn options() -> Result<Start, CliError> {
-    let mut args: Vec<String> = env("LIRE_OPTS")
+    let mut args: Vec<String> = env("ZUP_OPTS")
         .unwrap_or_default()
         .split_whitespace()
         .map(String::from)
@@ -109,8 +109,8 @@ fn options() -> Result<Start, CliError> {
     );
     // the command of -e and its arguments are not read, nor expanded
     let (args, command) = args::split_exec(args);
-    let args = Rc::load("lire", env).expand(args)?;
-    let mut o = match parse_lire(args.clone())? {
+    let args = Rc::load("zup", env).expand(args)?;
+    let mut o = match parse_zup(args.clone())? {
         Action::Help => return Ok(Start::Done(print(USAGE)?)),
         Action::Version => {
             return Ok(Start::Done(print(concat!(
@@ -137,7 +137,7 @@ fn options() -> Result<Start, CliError> {
 }
 
 /// The arguments, what is shown, and the highlighter, for -d
-fn debug_head(o: &LireOpts, args: &[String], skylighting: bool) {
+fn debug_head(o: &ZupOpts, args: &[String], skylighting: bool) {
     for a in args {
         eprintln!("args: '{a}'");
     }
@@ -211,7 +211,7 @@ fn run() -> Result<u8, CliError> {
 
 /// The files in panes, by ansicolumn, as nup shows them
 struct Nup<'a> {
-    o: &'a LireOpts,
+    o: &'a ZupOpts,
     /// The names of the files, `-` for the standard input, or the command
     /// of -e
     names: Vec<String>,
@@ -222,7 +222,7 @@ struct Nup<'a> {
     config: Config,
     bg: Option<String>,
     /// The definitions built in ansicolumn; its rc file is not read: the
-    /// settings of lire are in that of lire
+    /// settings of zup are in that of zup
     rc: Rc,
 }
 
@@ -472,7 +472,7 @@ impl Nup<'_> {
         // not with -L, whose place sideways is not known
         let levels = match (&plan.pager, any_markdown && plan.less && !plan.lateral) {
             (Some(_), true) => {
-                Some(pager::LevelDir::new().map_err(|e| CliError::new(format!("lire: {e}"), 1))?)
+                Some(pager::LevelDir::new().map_err(|e| CliError::new(format!("zup: {e}"), 1))?)
             }
             _ => None,
         };
@@ -586,7 +586,7 @@ struct Shown {
 /// the layout (the plan knows the rest): the standard input or the
 /// output of -e, not of Markdown, not side by side, without a label of
 /// the user which tells the total of the panes or the pages
-fn streams(o: &LireOpts) -> bool {
+fn streams(o: &ZupOpts) -> bool {
     let (input, name) = if o.exec {
         (true, o.files[0].as_str())
     } else {
@@ -605,7 +605,7 @@ fn streams(o: &LireOpts) -> bool {
 /// Whether the layout of ansicolumn by the plan can be made a few lines
 /// at a time
 fn layout_streams(
-    o: &LireOpts,
+    o: &ZupOpts,
     plan: &geometry::Plan,
     size: (usize, usize),
 ) -> Result<bool, CliError> {
@@ -656,7 +656,7 @@ const FIRST: Duration = Duration::from_secs(1);
 
 /// The command of -e started, and the lines of the standard input or of
 /// the command, read for `FIRST` at most
-fn start(o: &LireOpts) -> Result<(Option<Child>, stream::Source), CliError> {
+fn start(o: &ZupOpts) -> Result<(Option<Child>, stream::Source), CliError> {
     let (child, rx) = if o.exec {
         let (child, rx) = exec(o)?;
         (Some(child), rx)
@@ -672,7 +672,7 @@ fn start(o: &LireOpts) -> Result<(Option<Child>, stream::Source), CliError> {
 /// status; the plan has made sure that its layout is made a few lines at
 /// a time (`layout_streams`)
 fn stream_input(
-    o: &LireOpts,
+    o: &ZupOpts,
     plan: &geometry::Plan,
     opts: &ColumnOpts,
     config: &Config,
@@ -700,7 +700,7 @@ fn stream_input(
         page_lines: s.height,
         stderr,
     };
-    let write_err = |e: io::Error| CliError::new(format!("lire: {e}"), 1);
+    let write_err = |e: io::Error| CliError::new(format!("zup: {e}"), 1);
     let done = if let Some(file) = &o.output {
         let f =
             std::fs::File::create(file).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
@@ -740,7 +740,7 @@ fn stream_input(
 /// the status (that of the command, or 1 when a file is not read); the
 /// rest of the lines of `source` when they are read already
 fn inputs(
-    o: &LireOpts,
+    o: &ZupOpts,
     config: &Config,
     source: Option<(Option<Child>, stream::Source)>,
 ) -> Result<(Vec<Input>, u8), CliError> {
@@ -751,7 +751,7 @@ fn inputs(
     };
     let Some((child, src)) = source else {
         if !o.exec {
-            return Ok(read_inputs("lire", &o.files));
+            return Ok(read_inputs("zup", &o.files));
         }
         let (child, rx) = exec(o)?;
         return inputs(o, config, Some((Some(child), rx.into())));
@@ -785,14 +785,14 @@ fn inputs(
 }
 
 /// The color of the lines of the standard error of -e
-fn stderr_painter(o: &LireOpts, config: &Config) -> Result<ansi_color::Painter, CliError> {
+fn stderr_painter(o: &ZupOpts, config: &Config) -> Result<ansi_color::Painter, CliError> {
     ansi_color::Painter::new(&o.stderr_color, config)
         .map_err(|e| CliError::new(format!("{}: {e}", o.stderr_color), 2))
 }
 
 /// Run the command of -e, with the lines of its standard output and of
 /// its standard error read as they come, in the order they come
-fn exec(o: &LireOpts) -> Result<(Child, Receiver<stream::Line>), CliError> {
+fn exec(o: &ZupOpts) -> Result<(Child, Receiver<stream::Line>), CliError> {
     let (cmd, args) = o.files.split_first().expect("a command");
     let mut child = std::process::Command::new(cmd)
         .args(args)
@@ -871,19 +871,19 @@ fn with_dir(s: &ansi_markdown::Settings, name: &str, exec: bool) -> ansi_markdow
 }
 
 /// The stage of formatting of Markdown
-fn level(o: &LireOpts) -> Level {
+fn level(o: &ZupOpts) -> Level {
     o.level.unwrap_or(Level::Format)
 }
 
 /// The styles but nup: the files one after another, to the pager of
 /// `--style=pager`, the file of -o or the output
 /// The pager of the styles but that of nup: only for that of pager
-fn show_pager(o: &LireOpts) -> Option<String> {
+fn show_pager(o: &ZupOpts) -> Option<String> {
     (o.style == Style::Pager && !o.no_pager && o.output.is_none())
         .then(|| {
             o.pager
                 .clone()
-                .or_else(|| env("LIRE_PAGER").filter(|p| !p.is_empty()))
+                .or_else(|| env("ZUP_PAGER").filter(|p| !p.is_empty()))
                 .or_else(|| Some("less".into()))
         })
         .flatten()
@@ -892,7 +892,7 @@ fn show_pager(o: &LireOpts) -> Option<String> {
 }
 
 fn show(
-    o: &LireOpts,
+    o: &ZupOpts,
     names: &[String],
     term: (usize, usize),
     config: Config,

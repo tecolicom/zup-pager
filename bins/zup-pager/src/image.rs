@@ -78,10 +78,10 @@ fn tty() -> Option<std::fs::File> {
 }
 
 /// The directory of the PNG made of the other types, to be sent by its
-/// path: lire-UID in TMPDIR
+/// path: zup-UID in TMPDIR
 fn cache(get_env: &impl Fn(&str) -> Option<String>) -> Option<std::path::PathBuf> {
     let base = set(get_env, "TMPDIR").unwrap_or_else(|| "/tmp".into());
-    ansi_image::cache_dir(std::path::Path::new(&base), "lire")
+    ansi_image::cache_dir(std::path::Path::new(&base), "zup")
 }
 
 /// Whether the images of `types` are shown, and how: not to a file
@@ -89,12 +89,12 @@ fn cache(get_env: &impl Fn(&str) -> Option<String>) -> Option<std::path::PathBuf
 /// or tmux, is asked only for Markdown (`markdown`); otherwise the
 /// environment tells, as before.
 ///
-/// - In tmux, the terminal outside, as tmux tells it (`LIRE_TMUX` in
+/// - In tmux, the terminal outside, as tmux tells it (`ZUP_TMUX` in
 ///   tests: NAME:VERSION:GRAPHICS:FILE), and asked through it when the
 ///   output is the terminal; `allow-passthrough` is turned on for the
 ///   pane meanwhile.  The images are sent once, by their files when the
 ///   terminal reads them, with less 632 or later.
-/// - Elsewhere, the terminal as it answers (`LIRE_PROBE` in tests),
+/// - Elsewhere, the terminal as it answers (`ZUP_PROBE` in tests),
 ///   believed before the environment, with less 715 or later.  The
 ///   images are in the text by their files when it reads them, but not
 ///   in herdr, or as `inline` says.
@@ -139,7 +139,7 @@ pub fn images(
         };
         return shown(way, passthrough);
     }
-    let probe = match get_env("LIRE_PROBE") {
+    let probe = match get_env("ZUP_PROBE") {
         Some(f) => Probe::from_fields(&f),
         None if may_ask(get_env) && std::io::stdout().is_terminal() => {
             tty().and_then(|t| ansi_image::probe::probe(&t, PROBE_TIMEOUT))
@@ -165,7 +165,7 @@ pub fn images(
 /// The terminal outside of tmux, and `allow-passthrough` turned on, or
 /// none when no images are shown
 fn in_tmux(get_env: &impl Fn(&str) -> Option<String>) -> Option<(Probe, Option<Passthrough>)> {
-    if let Some(f) = get_env("LIRE_TMUX") {
+    if let Some(f) = get_env("ZUP_TMUX") {
         return Some((Probe::from_fields(&f)?, None));
     }
     if !may_ask(get_env) {
@@ -202,7 +202,7 @@ extern "C" fn caught(sig: libc::c_int) {
 }
 
 /// SIGINT, SIGTERM and SIGHUP are caught, to put `allow-passthrough`
-/// back before lire ends by them (see `check_signal`)
+/// back before zup ends by them (see `check_signal`)
 fn catch_signals() {
     for s in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
         // SAFETY: the handler only stores the number
@@ -210,7 +210,7 @@ fn catch_signals() {
     }
 }
 
-/// After a signal caught, `allow-passthrough` is put back, and lire
+/// After a signal caught, `allow-passthrough` is put back, and zup
 /// ends by the signal
 pub fn check_signal(images: &mut Option<Images>) {
     let sig = CAUGHT.swap(0, Ordering::SeqCst);
@@ -228,13 +228,13 @@ pub fn check_signal(images: &mut Option<Images>) {
 }
 
 /// Sends the images kept to be sent once: to the terminal, or to the
-/// file of `LIRE_TTY` in tests; nothing with `ANSI_RS_NO_TTY` alone
+/// file of `ZUP_TTY` in tests; nothing with `ANSI_RS_NO_TTY` alone
 pub fn send_queued(images: &Images, queue: &Queue, get_env: &impl Fn(&str) -> Option<String>) {
     let sends = queue.take();
     if sends.is_empty() {
         return;
     }
-    let out = match set(get_env, "LIRE_TTY") {
+    let out = match set(get_env, "ZUP_TTY") {
         Some(f) => std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -316,13 +316,13 @@ pub fn settings(
 /// What less is given to show the images: the placeholder printable
 /// (LESSUTFCHARDEF), and the APC passed on (LESSANSIOSCCHARS and
 /// LESSANSIOSCALLOW) when they are in the text (`apc`), added to the
-/// values of the user, or to those of lire and less
+/// values of the user, or to those of zup and less
 pub fn less_env(
     get_env: &impl Fn(&str) -> Option<String>,
     apc: bool,
 ) -> Vec<(&'static str, String)> {
     let user = |k: &str| get_env(k).filter(|v| !v.is_empty());
-    // that of lire, when the user has none
+    // that of zup, when the user has none
     let default = |k: &str| {
         crate::pager::LESS_ENV
             .iter()

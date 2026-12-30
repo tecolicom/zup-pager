@@ -6,7 +6,7 @@
 pub type Source = (usize, usize);
 
 /// What marks the lines: `ESC]2675;KEY;FILE:LINE ESC\`, with a key of
-/// this run of lire, so that an OSC of the text is never taken for one
+/// this run of zup, so that an OSC of the text is never taken for one
 #[derive(Clone, Debug)]
 pub struct Marker {
     head: String,
@@ -20,7 +20,7 @@ impl Marker {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
         Marker {
-            head: format!("\x1b]2675;lire{:x}{:x};", std::process::id(), nanos),
+            head: format!("\x1b]2675;zup{:x}{:x};", std::process::id(), nanos),
         }
     }
 

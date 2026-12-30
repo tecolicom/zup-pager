@@ -48,7 +48,7 @@ pub struct LevelDir(PathBuf);
 
 impl LevelDir {
     pub fn new() -> io::Result<LevelDir> {
-        let template = std::env::temp_dir().join("lire.XXXXXX");
+        let template = std::env::temp_dir().join("zup.XXXXXX");
         let mut bytes = template.into_os_string().into_vec();
         bytes.push(0);
         // SAFETY: the template ends with a NUL, and mkdtemp writes only
@@ -124,7 +124,7 @@ impl<'a> Paging<'a> {
         let mut cmd = Command::new("sh");
         cmd.arg("-c").arg(command).stdin(Stdio::piped());
         if let Some(d) = levels {
-            cmd.env("LIRE_LEVEL_DIR", d.path());
+            cmd.env("ZUP_LEVEL_DIR", d.path());
         }
         if let Some(keys) = lesskey {
             let user = std::env::var("LESSKEY_CONTENT").unwrap_or_default();
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn paging_writes_to_pager() {
-        let file = std::env::temp_dir().join(format!("lire-paging-{}", std::process::id()));
+        let file = std::env::temp_dir().join(format!("zup-paging-{}", std::process::id()));
         let command = format!("cat > '{}'", file.display());
         let mut p = Paging::start(&command, None, None, &[]).unwrap();
         assert!(p.write("one\n").unwrap());

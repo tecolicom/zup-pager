@@ -1,9 +1,9 @@
-//! Markdown in lire: the files told by their names, formatted as mdee
+//! Markdown in zup: the files told by their names, formatted as mdee
 //! does, and laid out in the panes.
 
 mod common;
 
-use common::{Temp, data, executable, lire, output, path_with};
+use common::{Temp, data, executable, output, path_with, zup};
 use std::process::Output;
 
 fn md(name: &str) -> String {
@@ -14,13 +14,13 @@ fn txt(name: &str) -> String {
     data("column-input", name)
 }
 
-/// lire without the settings of the user, the terminal and the pager
+/// zup without the settings of the user, the terminal and the pager
 fn run(args: &[&str], input: Option<&[u8]>) -> Output {
     run_with(args, input, &[])
 }
 
 fn run_with(args: &[&str], input: Option<&[u8]>, env: &[(&str, &str)]) -> Output {
-    let mut cmd = lire();
+    let mut cmd = zup();
     cmd.args(args).envs(env.iter().copied());
     output(&mut cmd, input)
 }
@@ -110,7 +110,7 @@ fn mixed_files() {
 fn missing_markdown_file() {
     let out = run(&["--no-pager", "none.md", &md("test.md")], None);
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("lire: none.md:"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("zup: none.md:"));
     assert!(uncolor(&out.stdout).contains("Normal text with bold"));
 }
 

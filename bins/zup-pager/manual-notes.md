@@ -1,12 +1,11 @@
-# lire のマニュアルに足すこと
+# zup のマニュアルに足すこと
 
-lire のマニュアルはまだ書いていない。中身は mdee（と nup）のマニュアルと同じになるので、
+zup のマニュアルはまだ書いていない。中身は mdee（と nup）のマニュアルと同じになるので、
 書くときはそれをもとにする。ここには、それに足すことだけを記録する。
 
-- 名前の読み方（2026-12-28）: フランス語の「読む」で、/liʁ/。日本語ではリール、英語では
-  "lee" と読めばよい。英語のマニュアルでは `lire (French for "to read", /liʁ/; say "lee")`
-  のように、正確な読みと、無理なときの読み方を並べる（TeX の読み方の説明と同じ考え）。
-
+- 名前（2026-12-31）: lire から zup に変えた。「zup: z-up pager」で、n-up の nup の次に来るもの。
+  パッケージ（crates.io、Homebrew）の名前は zup-pager で、入るコマンドは zup（ripgrep と rg、
+  fd-find と fd と同じ形）。途中で zupp も考えた。読み方はまだ決めていない。
 - 届いた分から見せること（2026-12-28、段階 3a-3）: 標準入力と `-e` の出力がプレーンテキスト
   のときは、入力を全部読む前に、1 ページ分がそろうたびにページャに渡す。Markdown
   （`--markdown` を含む）、`--parallel`、`-L`、`--pages`、`--no-paginate` で 2 段以上、
@@ -34,25 +33,25 @@ lire のマニュアルはまだ書いていない。中身は mdee（と nup）
   その行には色を付ける。色は `--cm STDERR=色`、デフォルトは `R`。
 - ansicolumn の設定ファイルを読まないこと（2026-12-28）: nup は ansicolumn を起動するので、
   ansicolumn の設定ファイル（`~/.config/ansicolumn/ansicolumnrc`）が nup の段組にも効く。
-  lire は段組を自分の中で組み、このファイルを読まない。lire の設定は lirerc に書く。
+  zup は段組を自分の中で組み、このファイルを読まない。zup の設定は zuprc に書く。
   ansicolumn の組み込みの定義（`--white-board` など）は `--ac ... --` で使える。
 - デフォルトのページャ（2026-12-28）: nup の `less -F +Gg` と違い、`-F` を付けず、
   `less --file-size` にする。短い出力でもいつも less の画面になり、検索できる。
   長さによって振る舞いが変わらない。`--file-size` は `+Gg` と同じく表示の前に入力を
   全部読み、パーセントを出せるようにする（less 590 以降）。前の形にしたいときは
-  `--pager='less -F +Gg'` か、lirerc の `option default` で与える。
+  `--pager='less -F +Gg'` か、zuprc の `option default` で与える。
 - 端末への問い合わせ（2026-12-29、段階 3b-2）: Markdown を表示し、出力が端末のとき、
   端末に名前と版（XTVERSION）、kitty の画像を受け取るか、手元のファイルをパスで読むかを
   一度に聞き、DA1 の答えまで、または 1 秒まで待つ。答えを環境変数（`TERM_PROGRAM` など）より
   先に信じる。screen、Emacs の中、`TERM` が `linux`、`dumb` のときは聞かない。聞いている
   あいだに打ったキーは捨てられる（mdee と同じ）。
 - `--image-inline=file|data`（2026-12-29）: 付けなければ、ファイルを読む端末では `file`
-  （画像のパスを送る。JPEG と GIF は PNG にして `$TMPDIR/lire-UID/` に置き、消さない）、
+  （画像のパスを送る。JPEG と GIF は PNG にして `$TMPDIR/zup-UID/` に置き、消さない）、
   ほかと herdr では `data`。`rows` と `none` は受け付けない。
 - tmux（2026-12-29）: 外の端末を tmux に聞き（iTerm2 3.7.3 以上、Ghostty、kitty、herdr。
   24 ビットの色（`RGB`）が要る）、画像を less を起こす前に一度だけ、tmux の passthrough に
-  包んで送る。less は 632 以上でよい。`allow-passthrough` が `off` なら、lire が動いている
+  包んで送る。less は 632 以上でよい。`allow-passthrough` が `off` なら、zup が動いている
   あいだだけそのペインで `on` にし、終わると（SIGTERM などで終わっても、less が終わってから）
-  元に戻す。別の端末から attach し直すと画像は描かれない（lire をもう一度動かす）。screen では
-  出さない。tmux の中の less でマウスのホイールを使うには、less に `--mouse` が要る（lire に
+  元に戻す。別の端末から attach し直すと画像は描かれない（zup をもう一度動かす）。screen では
+  出さない。tmux の中の less でマウスのホイールを使うには、less に `--mouse` が要る（zup に
   限らない。tmux がホイールを less に渡すが、less がマウスを受け付けないと何も起きない）。

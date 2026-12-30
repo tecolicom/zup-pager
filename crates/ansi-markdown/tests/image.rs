@@ -388,7 +388,7 @@ fn long_line_kept_in_the_pane() {
 #[test]
 fn not_wider_than_the_terminal() {
     // not folded, or folded wider than the terminal (the pane, for
-    // lire): the rows are not wider than it
+    // zup): the rows are not wider than it
     let t = Temp::new("wide");
     make(&t, "g.png", 640, 400);
     for (fold, fold_width) in [(false, 0), (true, 90)] {

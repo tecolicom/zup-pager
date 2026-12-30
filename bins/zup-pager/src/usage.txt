@@ -1,5 +1,5 @@
-lire [ options ] file ...
-lire [ options ] -e command [ argument ... ]
+zup [ options ] file ...
+zup [ options ] -e command [ argument ... ]
 
 Files in panes, paged, as nup shows them, and Markdown formatted,
 as mdee does (the files named .md, .markdown, .mkd and .mdown).

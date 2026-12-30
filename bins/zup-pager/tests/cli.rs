@@ -1,8 +1,8 @@
-//! Tests of lire.
+//! Tests of zup.
 
 mod common;
 
-use common::{Temp, fake_less, less_args_of, lire as lire_cmd, output, path_with, read};
+use common::{Temp, fake_less, less_args_of, output, path_with, read, zup as zup_cmd};
 use std::path::PathBuf;
 use std::process::{Output, Stdio};
 
@@ -10,15 +10,15 @@ fn input_dir() -> PathBuf {
     common::conformance().join("data/column-input")
 }
 
-/// lire in the input directory of the conformance data, in a terminal
+/// zup in the input directory of the conformance data, in a terminal
 /// of the size, with the variables and the input
-fn lire_with(
+fn zup_with(
     args: &[&str],
     size: (usize, usize),
     env: &[(&str, &str)],
     input: Option<&[u8]>,
 ) -> Output {
-    let mut cmd = lire_cmd();
+    let mut cmd = zup_cmd();
     cmd.args(args)
         .current_dir(input_dir())
         .env("COLUMNS", size.0.to_string())
@@ -27,11 +27,11 @@ fn lire_with(
     output(&mut cmd, input)
 }
 
-/// The output of lire without the pager, which ends well
-fn lire(args: &[&str], size: (usize, usize)) -> String {
+/// The output of zup without the pager, which ends well
+fn zup(args: &[&str], size: (usize, usize)) -> String {
     let mut a = vec!["--no-pager"];
     a.extend(args);
-    let out = lire_with(&a, size, &[], None);
+    let out = zup_with(&a, size, &[], None);
     assert_eq!(
         out.status.code(),
         Some(0),
@@ -61,16 +61,16 @@ fn panes(out: &str) -> usize {
 #[test]
 fn default_layout() {
     let want = std::fs::read_to_string(input_dir().join("../nup-default.out")).unwrap();
-    assert_eq!(lire(&["--no-highlight", "en.txt"], (170, 24)), want);
+    assert_eq!(zup(&["--no-highlight", "en.txt"], (170, 24)), want);
 }
 
 #[test]
 fn columns_by_width() {
-    assert_eq!(panes(&lire(&["--no-auto-paginate", "en.txt"], (80, 40))), 1);
-    assert_eq!(panes(&lire(&["en.txt"], (170, 40))), 2);
-    assert_eq!(panes(&lire(&["-C3", "en.txt"], (170, 40))), 3);
-    assert_eq!(panes(&lire(&["-4", "en.txt"], (170, 40))), 4);
-    let out = lire(&["-G2x2", "en.txt"], (170, 40));
+    assert_eq!(panes(&zup(&["--no-auto-paginate", "en.txt"], (80, 40))), 1);
+    assert_eq!(panes(&zup(&["en.txt"], (170, 40))), 2);
+    assert_eq!(panes(&zup(&["-C3", "en.txt"], (170, 40))), 3);
+    assert_eq!(panes(&zup(&["-4", "en.txt"], (170, 40))), 4);
+    let out = zup(&["-G2x2", "en.txt"], (170, 40));
     assert_eq!(panes(&out), 2);
     // the height of a page is (LINES - 1) / 2
     let lines: Vec<String> = out.lines().map(strip).collect();
@@ -80,31 +80,31 @@ fn columns_by_width() {
 
 #[test]
 fn auto_paginate() {
-    let out = strip(&lire(&["-A", "en.txt"], (80, 40)));
+    let out = strip(&zup(&["-A", "en.txt"], (80, 40)));
     assert!(!out.contains(['┏', '━', '┃', '\x0c']));
     assert!(out.starts_with("# DESCRIPTION"));
     // not with two panes
-    assert_eq!(panes(&lire(&["-A", "en.txt"], (170, 40))), 2);
+    assert_eq!(panes(&zup(&["-A", "en.txt"], (170, 40))), 2);
 }
 
 #[test]
 fn auto_paginate_by_default() {
     // one column: no pages, as -A
-    let out = strip(&lire(&["en.txt"], (80, 40)));
+    let out = strip(&zup(&["en.txt"], (80, 40)));
     assert!(
         !out.contains(['┏', '━', '┃', '\x0c']),
         "{}",
         out.lines().next().unwrap()
     );
     assert!(out.starts_with("# DESCRIPTION"));
-    assert_eq!(panes(&lire(&["en.txt"], (170, 40))), 2);
+    assert_eq!(panes(&zup(&["en.txt"], (170, 40))), 2);
     // and pages again without it
-    assert!(strip(&lire(&["--no-auto-paginate", "en.txt"], (80, 40))).starts_with('┏'));
+    assert!(strip(&zup(&["--no-auto-paginate", "en.txt"], (80, 40))).starts_with('┏'));
 }
 
 #[test]
 fn parallel() {
-    let out = lire(&["en.txt", "yamanashi.txt"], (170, 40));
+    let out = zup(&["en.txt", "yamanashi.txt"], (170, 40));
     let first = strip(out.lines().find(|l| l.contains('┏')).unwrap());
     assert!(first.starts_with("┏ 1 ━"), "{first}");
     assert_eq!(first.matches('┏').count(), 2);
@@ -112,24 +112,24 @@ fn parallel() {
 
 #[test]
 fn options_after_files() {
-    assert_eq!(panes(&lire(&["en.txt", "-C3"], (170, 40))), 3);
+    assert_eq!(panes(&zup(&["en.txt", "-C3"], (170, 40))), 3);
     assert_eq!(
-        lire(&["en.txt", "-C3"], (170, 40)),
-        lire(&["-C3", "en.txt"], (170, 40))
+        zup(&["en.txt", "-C3"], (170, 40)),
+        zup(&["-C3", "en.txt"], (170, 40))
     );
 }
 
 #[test]
 fn ac_passthrough() {
-    let out = strip(&lire(&["--ac", "--bs=box", "--", "en.txt"], (170, 40)));
+    let out = strip(&zup(&["--ac", "--bs=box", "--", "en.txt"], (170, 40)));
     assert!(out.starts_with('┌'), "{}", out.lines().next().unwrap());
-    let out = strip(&lire(&["--ac", "--cm=BORDER=R", "--", "en.txt"], (170, 40)));
+    let out = strip(&zup(&["--ac", "--cm=BORDER=R", "--", "en.txt"], (170, 40)));
     assert!(out.starts_with('┏'));
 }
 
 #[test]
 fn no_ansicolumn_rc() {
-    // the rc file of ansicolumn is not read: that of lire is
+    // the rc file of ansicolumn is not read: that of zup is
     let dir = Temp::new("acrc");
     std::fs::create_dir_all(dir.join("ansicolumn")).unwrap();
     std::fs::write(
@@ -142,8 +142,8 @@ fn no_ansicolumn_rc() {
         ("GETOPTEX_NO_USER_SETTINGS", ""),
     ];
     let args = ["--no-pager", "--no-auto-paginate", "-C2"];
-    let file = lire_with(&[&args[..], &["en.txt"]].concat(), (80, 40), &env, None);
-    let stdin = lire_with(&args, (80, 40), &env, Some(b"a\nb\n"));
+    let file = zup_with(&[&args[..], &["en.txt"]].concat(), (80, 40), &env, None);
+    let stdin = zup_with(&args, (80, 40), &env, Some(b"a\nb\n"));
     for out in [file, stdin] {
         assert!(out.status.success());
         let text = String::from_utf8(out.stdout).unwrap();
@@ -153,30 +153,26 @@ fn no_ansicolumn_rc() {
 }
 
 #[test]
-fn lire_opts_and_rc() {
+fn zup_opts_and_rc() {
     let run = |args: &[&str], env: &[(&str, &str)]| {
         let mut a = vec!["--no-pager"];
         a.extend(args);
-        strip(&String::from_utf8(lire_with(&a, (80, 40), env, None).stdout).unwrap())
+        strip(&String::from_utf8(zup_with(&a, (80, 40), env, None).stdout).unwrap())
     };
     // -A is the default: the options and the rc can turn it off
     let paged = |out: String| out.starts_with('┏');
     assert!(!paged(run(&["en.txt"], &[])));
     assert!(paged(run(
         &["en.txt"],
-        &[("LIRE_OPTS", "--no-auto-paginate")]
+        &[("ZUP_OPTS", "--no-auto-paginate")]
     )));
     assert!(!paged(run(
         &["-A", "en.txt"],
-        &[("LIRE_OPTS", "--no-auto-paginate")]
+        &[("ZUP_OPTS", "--no-auto-paginate")]
     )));
     let dir = Temp::new("rc");
-    std::fs::create_dir_all(dir.join("lire")).unwrap();
-    std::fs::write(
-        dir.join("lire/lirerc"),
-        "option default --no-auto-paginate\n",
-    )
-    .unwrap();
+    std::fs::create_dir_all(dir.join("zup")).unwrap();
+    std::fs::write(dir.join("zup/zuprc"), "option default --no-auto-paginate\n").unwrap();
     let xdg = dir.to_str().unwrap();
     assert!(paged(run(
         &["en.txt"],
@@ -198,7 +194,7 @@ fn unsupported() {
         &["-o", "x.pdf", "en.txt"],
         &["-T", "a4", "en.txt"],
     ] {
-        let out = lire_with(args, (80, 24), &[], None);
+        let out = zup_with(args, (80, 24), &[], None);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         assert!(
             String::from_utf8_lossy(&out.stderr).contains("not supported"),
@@ -211,7 +207,7 @@ fn unsupported() {
 fn stdin() {
     let text = std::fs::read(input_dir().join("en.txt")).unwrap();
     // the total of the pages is not known as the input comes
-    let out = lire_with(
+    let out = zup_with(
         &["--no-pager", "--no-page-number"],
         (170, 40),
         &[],
@@ -219,7 +215,7 @@ fn stdin() {
     );
     assert_eq!(out.status.code(), Some(0));
     let from_stdin = String::from_utf8(out.stdout).unwrap();
-    let from_file = lire(&["--no-page-number", "en.txt"], (170, 40));
+    let from_file = zup(&["--no-page-number", "en.txt"], (170, 40));
     assert!(from_stdin.contains("DESCRIPTION"));
     let (a, b): (Vec<&str>, Vec<&str>) =
         (from_stdin.lines().collect(), from_file.lines().collect());
@@ -236,7 +232,7 @@ fn pager_env() {
     let dir = Temp::new("pager");
     let out = dir.join("out");
     let pager = format!("--pager=cat >{}", out.display());
-    let o = lire_with(&[&pager, "en.txt"], (170, 40), &[], None);
+    let o = zup_with(&[&pager, "en.txt"], (170, 40), &[], None);
     assert_eq!(o.status.code(), Some(0));
     assert!(o.stdout.is_empty());
     assert!(
@@ -246,11 +242,11 @@ fn pager_env() {
     );
     let env = dir.join("env");
     let pager = format!("--pager=env >{}", env.display());
-    lire_with(&[&pager, "en.txt"], (170, 40), &[], None);
+    zup_with(&[&pager, "en.txt"], (170, 40), &[], None);
     let e = std::fs::read_to_string(&env).unwrap();
     assert!(e.lines().any(|l| l == "LESS=-R"), "{e}");
     assert!(e.lines().any(|l| l == "LESSANSIENDCHARS=mK"));
-    lire_with(&[&pager, "en.txt"], (170, 40), &[("LESS", "-X")], None);
+    zup_with(&[&pager, "en.txt"], (170, 40), &[("LESS", "-X")], None);
     assert!(
         std::fs::read_to_string(&env)
             .unwrap()
@@ -259,7 +255,7 @@ fn pager_env() {
     );
     // -o writes the file instead of the pager
     let file = dir.join("o.txt");
-    let o = lire_with(
+    let o = zup_with(
         &["-o", file.to_str().unwrap(), "en.txt"],
         (170, 40),
         &[],
@@ -268,17 +264,17 @@ fn pager_env() {
     assert_eq!(o.status.code(), Some(0));
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
-        lire(&["en.txt"], (170, 40))
+        zup(&["en.txt"], (170, 40))
     );
 }
 
 #[test]
 fn interrupt_while_paging() {
-    // ^C goes to the pager (less stops a search by it): lire waits for it
+    // ^C goes to the pager (less stops a search by it): zup waits for it
     let dir = Temp::new("int");
     let out = dir.join("out");
     let started = dir.join("started");
-    let mut child = lire_cmd()
+    let mut child = zup_cmd()
         .arg(format!(
             "--pager=touch {}; sleep 1; cat >{}",
             started.display(),
@@ -313,7 +309,7 @@ fn interrupt_while_paging() {
     );
 }
 
-/// What lire gives to less: the arguments and LESSKEY_CONTENT which the
+/// What zup gives to less: the arguments and LESSKEY_CONTENT which the
 /// fake less in PATH gets (less 716, or an old one without
 /// --align-shift and --align-record with FAKE_LESS_OLD)
 fn to_less(args: &[&str], env: &[(&str, &str)]) -> (String, String) {
@@ -322,7 +318,7 @@ fn to_less(args: &[&str], env: &[(&str, &str)]) -> (String, String) {
     let path = path_with(&dir);
     let mut e = vec![("PATH", path.as_str())];
     e.extend(env);
-    let o = lire_with(args, (170, 24), &e, None);
+    let o = zup_with(args, (170, 24), &e, None);
     assert_eq!(
         o.status.code(),
         Some(0),
@@ -384,26 +380,26 @@ fn less_keys_and_options() {
         to(&["en.txt"], &[("LESSKEY_CONTENT", "x y")]).1,
         format!("x y\n#command\n{PAGE_KEYS}")
     );
-    // LIRE_LESSKEY: the keys of -L, and no keys of the pages
+    // ZUP_LESSKEY: the keys of -L, and no keys of the pages
     assert_eq!(
-        to(&["en.txt"], &[("LIRE_LESSKEY", "z")]),
+        to(&["en.txt"], &[("ZUP_LESSKEY", "z")]),
         ("--file-size --align-record=-1".into(), String::new())
     );
-    assert_eq!(to(&["-L", "en.txt"], &[("LIRE_LESSKEY", "z")]).1, "z");
+    assert_eq!(to(&["-L", "en.txt"], &[("ZUP_LESSKEY", "z")]).1, "z");
     // --align-record of the user is kept
     assert_eq!(
         to(&["en.txt"], &[("LESS", "--align-record=2")]).0,
         "--file-size"
     );
     assert_eq!(
-        to(&["en.txt"], &[("LIRE_PAGER", "less -X")]).0,
+        to(&["en.txt"], &[("ZUP_PAGER", "less -X")]).0,
         "-X --align-record=-1"
     );
 }
 
 #[test]
 fn exec_command() {
-    let out = lire(&["-e", "printf", "a\\nb\\n"], (80, 24));
+    let out = zup(&["-e", "printf", "a\\nb\\n"], (80, 24));
     let text = strip(&out);
     assert!(text.contains('a') && text.contains('b'), "{text}");
     assert!(!text.contains("\\n"), "{text}");
@@ -411,24 +407,24 @@ fn exec_command() {
 
 #[test]
 fn no_exec_without_e() {
-    let out = lire_with(&["--no-pager", "ls"], (80, 24), &[], None);
+    let out = zup_with(&["--no-pager", "ls"], (80, 24), &[], None);
     assert_eq!(out.status.code(), Some(1));
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("lire: ls:"), "{err}");
+    assert!(err.contains("zup: ls:"), "{err}");
     assert!(!err.contains("not supported"), "{err}");
 }
 
 #[test]
 fn exec_failure() {
-    let out = lire_with(
+    let out = zup_with(
         &["--no-pager", "-e", "no-such-command"],
         (80, 24),
         &[],
         None,
     );
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("lire: no-such-command:"));
-    let out = lire_with(
+    assert!(String::from_utf8_lossy(&out.stderr).contains("zup: no-such-command:"));
+    let out = zup_with(
         &[
             "--no-pager",
             "-e",
@@ -450,15 +446,15 @@ fn exec_failure() {
 fn exec_markdown() {
     let md = input_dir().join("../mdee-input/test.md");
     let md = md.to_str().unwrap();
-    assert!(strip(&lire(&["-e", "cat", md], (170, 40))).contains("**bold**"));
-    assert!(!strip(&lire(&["--markdown", "-e", "cat", md], (170, 40))).contains("**bold**"));
+    assert!(strip(&zup(&["-e", "cat", md], (170, 40))).contains("**bold**"));
+    assert!(!strip(&zup(&["--markdown", "-e", "cat", md], (170, 40))).contains("**bold**"));
 }
 
 #[test]
 fn exec_arguments_as_they_are() {
-    // the arguments of the command are not the options of lire, nor
+    // the arguments of the command are not the options of zup, nor
     // expanded by its rc file
-    let out = lire_with(
+    let out = zup_with(
         &["-s", "cat", "-e", "echo", "abc", "--ac", "xyz", "--"],
         (80, 24),
         &[],
@@ -471,7 +467,7 @@ fn exec_arguments_as_they_are() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "abc --ac xyz --\n");
-    let out = lire_with(
+    let out = zup_with(
         &["-s", "cat", "-e", "echo", "--ac", "--invalid"],
         (80, 24),
         &[],
@@ -479,9 +475,9 @@ fn exec_arguments_as_they_are() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "--ac --invalid\n");
     let home = Temp::new("exec-rc");
-    std::fs::create_dir_all(home.join(".config/lire")).unwrap();
-    std::fs::write(home.join(".config/lire/lirerc"), "option --xx --yy\n").unwrap();
-    let out = lire_cmd()
+    std::fs::create_dir_all(home.join(".config/zup")).unwrap();
+    std::fs::write(home.join(".config/zup/zuprc"), "option --xx --yy\n").unwrap();
+    let out = zup_cmd()
         .args(["-s", "cat", "-e", "echo", "--xx"])
         .env("HOME", &*home)
         .env_remove("GETOPTEX_NO_USER_SETTINGS")
@@ -492,7 +488,7 @@ fn exec_arguments_as_they_are() {
 
 #[test]
 fn exec_reads_the_input() {
-    let out = lire_with(&["-s", "cat", "-e", "cat"], (80, 24), &[], Some(b"foo\n"));
+    let out = zup_with(&["-s", "cat", "-e", "cat"], (80, 24), &[], Some(b"foo\n"));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "foo\n");
 }
 
@@ -500,7 +496,7 @@ fn exec_reads_the_input() {
 fn exec_is_one_document() {
     // the arguments of the command are not files side by side
     let dry = |args: &[&str]| {
-        let out = lire_with(args, (170, 40), &[], None);
+        let out = zup_with(args, (170, 40), &[], None);
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
     assert_eq!(
@@ -513,7 +509,7 @@ fn exec_is_one_document() {
 #[test]
 fn exec_after_the_options_are_checked() {
     for bad in ["--hm=bogus", "--ts=bogus", "--show=nothing=0", "--keep=x=y"] {
-        let out = lire_with(
+        let out = zup_with(
             &[
                 "--no-pager",
                 bad,
@@ -537,7 +533,7 @@ fn exec_after_the_options_are_checked() {
 
 #[test]
 fn exec_killed_by_a_signal() {
-    let out = lire_with(
+    let out = zup_with(
         &["--no-pager", "-e", "sh", "-c", "kill -TERM $$"],
         (80, 24),
         &[],
@@ -557,7 +553,7 @@ fn color_before(out: &str, word: &str) -> Option<String> {
 
 #[test]
 fn exec_merges_stderr() {
-    let out = lire_with(
+    let out = zup_with(
         &[
             "--no-pager",
             "-e",
@@ -582,8 +578,8 @@ fn exec_merges_stderr() {
 
 #[test]
 fn exec_stderr_color() {
-    let red = lire(&["-e", "sh", "-c", "echo errline >&2"], (80, 24));
-    let blue = lire(
+    let red = zup(&["-e", "sh", "-c", "echo errline >&2"], (80, 24));
+    let blue = zup(
         &["--cm", "STDERR=B", "-e", "sh", "-c", "echo errline >&2"],
         (80, 24),
     );
@@ -596,7 +592,7 @@ fn exec_stderr_color() {
 
 #[test]
 fn exec_many_lines_both() {
-    let text = lire(
+    let text = zup(
         &["-e", "sh", "-c", "seq 1 20000; seq 20001 40000 >&2"],
         (80, 24),
     );
@@ -612,7 +608,7 @@ fn exec_many_lines_both() {
 
 #[test]
 fn exec_status_kept() {
-    let out = lire_with(
+    let out = zup_with(
         &["--no-pager", "-e", "sh", "-c", "echo a; exit 3"],
         (80, 24),
         &[],
@@ -625,7 +621,7 @@ fn exec_status_kept() {
 fn dry_stream(args: &[&str]) -> (String, String) {
     let mut a = vec!["-n", "-d"];
     a.extend(args);
-    let out = lire_with(&a, (170, 40), &[], Some(b""));
+    let out = zup_with(&a, (170, 40), &[], Some(b""));
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
@@ -638,10 +634,10 @@ fn stream_same_as_file() {
     let dir = Temp::new("stream");
     let file = dir.join("in.txt");
     std::fs::write(&file, &text).unwrap();
-    let from_file = lire(&["--no-page-number", file.to_str().unwrap()], (170, 40));
+    let from_file = zup(&["--no-page-number", file.to_str().unwrap()], (170, 40));
     // the input goes on after the first second: it is streamed
     let cat = format!("cat {}; sleep 1.5", file.display());
-    let out = lire_with(
+    let out = zup_with(
         &["--no-pager", "--no-page-number", "-e", "sh", "-c", &cat],
         (170, 40),
         &[],
@@ -669,7 +665,7 @@ fn exec_not_run_on_error() {
         let cmd = format!("touch {}; sleep 60", mark.display());
         let mut args = opts.to_vec();
         args.extend(["-e", "sh", "-c", &cmd]);
-        let out = lire_with(&args, (170, 40), &[], None);
+        let out = zup_with(&args, (170, 40), &[], None);
         let ran = mark.exists();
         assert_eq!(out.status.code(), Some(2), "{opts:?}");
         let err = String::from_utf8_lossy(&out.stderr);
@@ -738,7 +734,7 @@ fn no_stream_with_user_total() {
 #[test]
 fn exec_pager_gone_stops() {
     let start = std::time::Instant::now();
-    let out = lire_with(
+    let out = zup_with(
         &["--pager=true", "-e", "sh", "-c", "echo a; sleep 60"],
         (80, 24),
         &[],
@@ -752,7 +748,7 @@ fn exec_pager_gone_stops() {
 fn exec_pager_gone_kills() {
     // a command which ignores SIGTERM gets SIGKILL after a grace
     let start = std::time::Instant::now();
-    let out = lire_with(
+    let out = zup_with(
         &[
             "--pager=true",
             "-e",
@@ -768,14 +764,14 @@ fn exec_pager_gone_kills() {
     assert_eq!(out.status.code(), Some(137));
 }
 
-/// The lines a less in PATH gets from lire -e with a pause in the
+/// The lines a less in PATH gets from zup -e with a pause in the
 /// output, with the pager given
 fn to_less_stream(pager: &str) -> usize {
     let dir = Temp::new(&format!("less-stream-{}", pager.replace(' ', "_")));
     fake_less(&dir);
     let path = path_with(&dir);
-    let env = [("PATH", path.as_str()), ("LIRE_PAGER", pager)];
-    let o = lire_with(
+    let env = [("PATH", path.as_str()), ("ZUP_PAGER", pager)];
+    let o = zup_with(
         &["-C2", "-P8", "-e", "sh", "-c", "seq 3; sleep 2; seq 4 5"],
         (80, 24),
         &env,
@@ -809,7 +805,7 @@ fn no_stream_with_layout_of_all() {
     }
 }
 
-/// The arguments a less in PATH gets from lire, and the lines given to
+/// The arguments a less in PATH gets from zup, and the lines given to
 /// it, with the standard input
 fn less_args(args: &[&str], stdin: Option<&[u8]>) -> (String, String) {
     let dir = Temp::new(&format!(
@@ -818,7 +814,7 @@ fn less_args(args: &[&str], stdin: Option<&[u8]>) -> (String, String) {
     ));
     fake_less(&dir);
     let path = path_with(&dir);
-    let o = lire_with(args, (170, 40), &[("PATH", path.as_str())], stdin);
+    let o = zup_with(args, (170, 40), &[("PATH", path.as_str())], stdin);
     assert_eq!(o.status.code(), Some(0));
     (
         less_args_of(&dir, 1).trim().to_string(),
@@ -854,7 +850,7 @@ fn stream_going_on_streamed() {
 #[test]
 fn dryrun_of_the_styles() {
     let dry = |args: &[&str]| {
-        let out = lire_with(args, (170, 40), &[], None);
+        let out = zup_with(args, (170, 40), &[], None);
         assert_eq!(out.status.code(), Some(0), "{args:?}");
         String::from_utf8_lossy(&out.stdout).to_string()
     };

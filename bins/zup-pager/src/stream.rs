@@ -155,7 +155,7 @@ pub fn run(
             return Ok(true);
         }
         sink.write(&lines)
-            .map_err(|e| CliError::new(format!("lire: {e}"), 1))
+            .map_err(|e| CliError::new(format!("zup: {e}"), 1))
     };
     let paint = |line: Line| match line {
         Line::Out(l) => l,

@@ -1,4 +1,4 @@
-//! What the tests of lire share: lire in an environment of its own, the
+//! What the tests of zup share: zup in an environment of its own, the
 //! directories of the tests, the data of the conformance, and a fake
 //! less.
 #![allow(dead_code)]
@@ -8,10 +8,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-/// The variables of the user which change what lire does: those which
+/// The variables of the user which change what zup does: those which
 /// begin with these
 const PREFIXES: &[&str] = &[
-    "LIRE",
+    "ZUP",
     "NUP",
     "LESS",
     "ANSICOLOR",
@@ -40,10 +40,10 @@ pub fn clean(cmd: &mut Command) -> &mut Command {
         .env("LINES", "40")
 }
 
-/// lire in an environment of its own (`clean`), its standard input
+/// zup in an environment of its own (`clean`), its standard input
 /// empty, its output kept
-pub fn lire() -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
+pub fn zup() -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_zup"));
     clean(&mut cmd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -57,7 +57,7 @@ pub fn output(cmd: &mut Command, input: Option<&[u8]>) -> Output {
         return cmd.output().unwrap();
     };
     let mut child = cmd.stdin(Stdio::piped()).spawn().unwrap();
-    // lire may end before it reads all
+    // zup may end before it reads all
     let _ = child.stdin.take().unwrap().write_all(input);
     child.wait_with_output().unwrap()
 }
@@ -66,9 +66,9 @@ pub fn output(cmd: &mut Command, input: Option<&[u8]>) -> Output {
 pub struct Temp(PathBuf);
 
 impl Temp {
-    /// The directory lire-NAME-PID, made empty
+    /// The directory zup-NAME-PID, made empty
     pub fn new(name: &str) -> Temp {
-        let dir = std::env::temp_dir().join(format!("lire-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("zup-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         Temp(dir)
@@ -137,7 +137,7 @@ pub fn path_with(dir: &Path) -> String {
 /// args.N, LESSKEY_CONTENT in keys.N and the variables of the images in
 /// env.N.  When level.N says a level, it does what the key of the level
 /// does: it writes the lines to the bottom of the screen (bottom.N, or
-/// 39) in $LIRE_LEVEL_DIR/LEVEL, and ends by SIGTERM (or not, with
+/// 39) in $ZUP_LEVEL_DIR/LEVEL, and ends by SIGTERM (or not, with
 /// nokill.N)
 const FAKE_LESS: &str = r#"#!/bin/sh
 for a; do case $a in --version)
@@ -155,9 +155,9 @@ printf '%s' "${LESSKEY_CONTENT:-}" > "$T/keys.$n"
 printf 'LESSUTFCHARDEF=%s\nLESSANSIOSCCHARS=%s\nLESSANSIOSCALLOW=%s\n' \
     "$LESSUTFCHARDEF" "$LESSANSIOSCCHARS" "$LESSANSIOSCALLOW" > "$T/env.$n"
 if [ -f "$T/level.$n" ]; then
-    [ -n "$LIRE_LEVEL_DIR" ] || exit 7
+    [ -n "$ZUP_LEVEL_DIR" ] || exit 7
     b=$(cat "$T/bottom.$n" 2>/dev/null || echo 39)
-    echo "    $b" > "$LIRE_LEVEL_DIR/n" && mv "$LIRE_LEVEL_DIR/n" "$LIRE_LEVEL_DIR/$(cat "$T/level.$n")"
+    echo "    $b" > "$ZUP_LEVEL_DIR/n" && mv "$ZUP_LEVEL_DIR/n" "$ZUP_LEVEL_DIR/$(cat "$T/level.$n")"
     [ -f "$T/nokill.$n" ] && exit 0
     kill -TERM $$
 fi

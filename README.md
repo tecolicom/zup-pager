@@ -8,16 +8,16 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 | `crates/ansi-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
 | `crates/ansi-column` | ansicolumn 2.01 の段組、枠、ページ、ラベル |
 | `crates/ansi-markdown` | mdee 2.00 の Markdown の整形（段階 0〜2） |
-| `crates/ansi-cli` | ac2 と lire のオプション、設定ファイル、ハイライト |
+| `crates/ansi-cli` | ac2 と zup のオプション、設定ファイル、ハイライト |
 | `crates/ansi-image` | 端末の画像（kitty の画像のプロトコルの Unicode placeholder）、端末への問い合わせ、tmux |
 | `bins/af2` | ansifold 1.43 の折り返しのコマンド |
 | `bins/ac2` | ansicolumn 2.01 の段組のコマンド（表の形式などを除く） |
-| `bins/lire` | nup 2.04 のファイル表示と、mdee 2.00 の Markdown の表示を一つにしたコマンド |
+| `bins/zup-pager` | nup 2.04 のファイル表示と、mdee 2.00 の Markdown の表示を一つにしたコマンド |
 
 ## 作り方
 
 ```sh
-make                  # コマンドを作る（target/release/ に af2、ac2、lire）
+make                  # コマンドを作る（target/release/ に af2、ac2、zup）
 make test             # テスト
 make check            # テスト、clippy、rustfmt --check
 make install          # ~/.cargo/bin に入れる（PREFIX=/usr/local などで変えられる）
@@ -27,7 +27,7 @@ make compare          # Perl 版と出力を並べて見る（compare.sh）
 make clean            # 作ったものを消す
 ```
 
-`make install` は `cargo install --path` で、`$(PREFIX)/bin` に入れる。入れずに使うときは `target/release/lire` のようにパスで呼ぶ。
+`make install` は `cargo install --path` で、`$(PREFIX)/bin` に入れる。入れずに使うときは `target/release/zup` のようにパスで呼ぶ。
 
 ## 構成
 
@@ -45,7 +45,7 @@ ansi-image    ← 画像（ほかの crate に依存しない）
 
 af2  ← ansi-text
 ac2  ← ansi-cli、ansi-column、ansi-color
-lire ← ansi-cli、ansi-column、ansi-color、ansi-markdown、ansi-image、ansi-text
+zup ← ansi-cli、ansi-column、ansi-color、ansi-markdown、ansi-image、ansi-text
 ```
 
 外の crate は、comrak（Markdown の解析）、image（画像の読み書き）、
@@ -65,13 +65,13 @@ unicode-segmentation、fancy-regex、terminal_size、libc。
 | ansi-image | 800 | `lib`（画像を placeholder の行にする）、`probe`（端末への問い合わせ）、`terminal`（描ける端末か）、`tmux`（passthrough）、`send`（送り方とキャッシュ）、`diacritics` |
 | af2 | 800 | `args`、`widths`（幅の並びと RPN）、`run` |
 | ac2 | 100 | ansi-cli と ansi-column をつなぐだけ |
-| lire | 2,400 | 下を見よ |
+| zup | 2,400 | 下を見よ |
 
-### lire の流れ
+### zup の流れ
 
-`bins/lire/src/main.rs` の `run()` が、次の順に進める。
+`bins/zup-pager/src/main.rs` の `run()` が、次の順に進める。
 
-1. 引数を読む（`args`）。`-e` のコマンドは読まずに分け、残りを lirerc で展開する（ansi-cli の `rc`）。
+1. 引数を読む（`args`）。`-e` のコマンドは読まずに分け、残りを zuprc で展開する（ansi-cli の `rc`）。
 2. 配置とページャを決める（`geometry`）。段の数、ページの高さ、ansicolumn に渡すオプション、ページャのコマンド。less の版は `pager` が調べる。
 3. 標準入力と `-e` は、流せる配置なら始めの 1 秒を読み、終わらなければ流す（`stream`、ansi-column の `stream`）。
 4. ファイルを読み、Markdown なら整形する（`markdown`、ansi-markdown）。画像を出すかは `image` が決め、端末と tmux に問い合わせる（ansi-image）。
@@ -188,23 +188,23 @@ cargo run --release -p ac2 -- --highlight=sky:pygments file.rs
 
 ansicolumn と同じく、`~/.config/ansicolumn/ansicolumnrc`（なければ `~/.ansicolumnrc`）の `option` の行と、App::ansicolumn::default の `--white-board` などを読む。`define` などほかの行は読まない（`--debug` で一覧を出す）。`GETOPTEX_NO_USER_SETTINGS=1` で読まない。`--highlight` は `skylighting` コマンドで色を付ける。Markdown のファイルは Text::ANSI::Highlight と同じく、地の文を Markdown として、フェンスの中をその言語で（pandoc-embedz のブロックは YAML とテンプレートなどに分けて）色付けする。
 
-## lire
+## zup
 
-nup のファイル表示と mdee の Markdown の表示を一つにしたコマンド（名前はフランス語の「読む」で、/liʁ/。日本語ではリール、英語では "lee" と読めばよい）。段数を端末の幅から決め、ページャ（デフォルトは `less --file-size`。nup と違い `-F` を付けないので、短い出力でも less の画面になる）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` では横の移動）を足す。`LIRE_LESSKEY` は nup の `NUP_LESSKEY` と同じく `-L` のキーを置き換え、設定すると縦のページのキーは足さない。
+nup のファイル表示と mdee の Markdown の表示を一つにしたコマンド（名前は「z-up pager」で、n-up の nup の次に来るもの。2026-12-31 に lire から変えた。パッケージの名前は zup-pager）。段数を端末の幅から決め、ページャ（デフォルトは `less --file-size`。nup と違い `-F` を付けないので、短い出力でも less の画面になる）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` では横の移動）を足す。`ZUP_LESSKEY` は nup の `NUP_LESSKEY` と同じく `-L` のキーを置き換え、設定すると縦のページのキーは足さない。
 
 ```sh
-cargo run --release -p lire -- file ...
-man ls | cargo run --release -p lire --
-cargo run --release -p lire -- -e ls -l     # コマンドの出力を見る
+cargo run --release -p zup-pager -- file ...
+man ls | cargo run --release -p zup-pager --
+cargo run --release -p zup-pager -- -e ls -l     # コマンドの出力を見る
 ```
 
-引数はいつもファイルで、コマンドを実行するのは `-e` を付けたときだけ（`-e` のあとはコマンドとその引数）。`LIRE_OPTS` と `~/.config/lire/lirerc`（なければ `~/.lirerc`）を読み、`--ac ... --` の間は ansicolumn のオプションとして渡す。ansicolumn の設定ファイル（ansicolumnrc）は読まない（nup と違う。組み込みの `--white-board` などは使える）。ハイライトと `-A`（1 段しか入らないときはページ形式をやめる。nup ではデフォルトで無効）はデフォルトで有効で、`--no-auto-paginate` で無効になる。
+引数はいつもファイルで、コマンドを実行するのは `-e` を付けたときだけ（`-e` のあとはコマンドとその引数）。`ZUP_OPTS` と `~/.config/zup/zuprc`（なければ `~/.zuprc`）を読み、`--ac ... --` の間は ansicolumn のオプションとして渡す。ansicolumn の設定ファイル（ansicolumnrc）は読まない（nup と違う。組み込みの `--white-board` などは使える）。ハイライトと `-A`（1 段しか入らないときはページ形式をやめる。nup ではデフォルトで無効）はデフォルトで有効で、`--no-auto-paginate` で無効になる。
 
 名前が `.md`、`.markdown`、`.mkd`、`.mdown` のファイルは Markdown として mdee と同じに整形する（`--markdown`、`--no-markdown` で決められる。標準入力はプレーンテキスト）。`--level` で段階を選ぶ：0 はそのまま、1 は色だけ、2 は整形（デフォルト）。less の中では ESC 0、ESC 1、ESC 2 で段階を変え、同じところを描き直す（`|` の命令で画面の位置を数えて less を終わらせ、描き直してから起動し直す。`LESSSECURE` では効かず、横の位置を取り戻せない `-L` ではキーを足さない）。`-s`（`--style`）で nup の形（デフォルト）、`pager`、`cat`、`filter`、`raw` を選ぶ。mdee のオプション（`--fold`、`--refill`、`--table-style`、`--keep`、`--show` など）を受け付け、`--cm` は小文字のラベル（`h1` など）が Markdown、大文字（`TEXT`、`BORDER`）が段組の色になる。テーマ（`-t`）、`--config`、`--textconv`、PDF の出力、`--geometry` などは「not supported」で終わる。
 
 mdee と同じくデフォルトで（`--image`。`--image=png,gif` のように型を選べ、`--no-image` で消す）、Markdown の行が画像（`![alt](path)` か `<img src=...>` だけの行）のとき、その下に画像を描く。kitty の画像のプロトコルの Unicode placeholder を使うので、herdr、Ghostty、iTerm2 3.7.3 以上、kitty と、ページャは less 715 以上（tecolicom/tap/less を前提にする）か無しのときだけ描き、ファイルへの出力（`-o`、リダイレクト）や段階 0 では描かない。端末は、出力が端末なら問い合わせ（名前と版、画像を受け取るか、ファイルを読むか）の答えで、答えがなければ環境変数で見分ける。画像は文字の中に入れて渡す。ファイルを読む端末にはパス（`--image-inline=file`）、ほかと herdr にはデータ（`--image-inline=data`）。tmux の中では、外の端末を tmux に聞き、画像を less を起こす前に一度だけ tmux の passthrough に包んで送る（less 632 以上）。そのあいだペインの `allow-passthrough` を `on` にし、終わると元に戻す。画像の行は一つの段から出ない。見つからない画像の名前は `image_missing`（デフォルトは `RI`）の色になる。mermaid、SVG、URL の画像はまだ扱わない。
 
-ac2 と lire の、Perl 版との違いは設計書（`../.superpowers/specs/2026-12-23-stage2-nup-design.md` §9）の表にある。`./compare.sh` は nup と lire、ansicolumn と ac2 を 20 の例で走らせ、出力を並べて見せる（ユーザーの設定を読む。`-q` で同じかどうかだけ）。
+ac2 と zup の、Perl 版との違いは設計書（`../.superpowers/specs/2026-12-23-stage2-nup-design.md` §9）の表にある。`./compare.sh` は nup と zup、ansicolumn と ac2 を 20 の例で走らせ、出力を並べて見せる（ユーザーの設定を読む。`-q` で同じかどうかだけ）。
 
 ## テスト
 
@@ -213,7 +213,7 @@ cargo test --workspace                          # 単体テストと適合テス
 cargo test -p ansi-color --features anstyle     # anstyle への変換も
 cargo test --release -p ansi-text -- --ignored  # 長い行の速さ
 ./bench.sh file                                 # Perl 版と、速さと出力を比べる
-./compare.sh                                    # nup と lire、ansicolumn と ac2 の出力を並べる
+./compare.sh                                    # nup と zup、ansicolumn と ac2 の出力を並べる
 ```
 
 適合テストは、Perl 版の入出力の記録と 1 バイトずつ比べる。記録（`data/lib.jsonl`、`data/color.jsonl` など）は環境変数 `ANSI_CONFORMANCE_DIR` の場所から読み、デフォルトは `../conformance`。記録がないときは飛ばすが、`ANSI_CONFORMANCE_REQUIRED=1` なら失敗する。
@@ -227,11 +227,11 @@ cargo test --release -p ansi-text -- --ignored  # 長い行の速さ
 | `af2 -w72` | 1340 ms | 38 ms | 36 倍 |
 | `af2 -sw72` | 1726 ms | 41 ms | 42 倍 |
 
-2.7MB の日英混じりの Markdown（ANSI-Tools の `.md` を合わせたもの、2026-12-24、手元の Mac、`./bench.sh`、5 回の中央値。lire は先頭 5 行で 10 回の中央値）:
+2.7MB の日英混じりの Markdown（ANSI-Tools の `.md` を合わせたもの、2026-12-24、手元の Mac、`./bench.sh`、5 回の中央値。zup は先頭 5 行で 10 回の中央値）:
 
 | | Perl 版 | ansi-rs | |
 |---|---|---|---|
 | `af2 -w72` | 891 ms | 27 ms | 33 倍 |
 | `af2 -sw72` | 1218 ms | 30 ms | 41 倍 |
 | `ac2 -DBP -w160 -C2` | 2977 ms | 106 ms | 28 倍 |
-| `lire --no-pager --no-highlight`（5 行） | 182 ms | 3.8 ms | 48 倍 |
+| `zup --no-pager --no-highlight`（5 行） | 182 ms | 3.8 ms | 48 倍 |

@@ -1,7 +1,7 @@
 //! Markdown: the files told by their names, and formatted by
 //! ansi-markdown as mdee does.
 
-use crate::args::{LireOpts, Style};
+use crate::args::{Style, ZupOpts};
 use crate::position::Marker;
 use ansi_cli::CliError;
 use ansi_cli::highlight::{Skylighting, highlighter};
@@ -31,7 +31,7 @@ pub fn is_markdown(name: &str, force: Option<bool>) -> bool {
 }
 
 /// The mode: by `--mode`, or else by the background of the terminal
-pub fn mode(o: &LireOpts, term_bgcolor: Option<&str>) -> Mode {
+pub fn mode(o: &ZupOpts, term_bgcolor: Option<&str>) -> Mode {
     o.mode.unwrap_or_else(|| {
         if ansi_cli::highlight::background_is_dark(term_bgcolor) {
             Mode::Dark
@@ -73,7 +73,7 @@ fn number(name: &str, v: &str) -> Result<usize, CliError> {
 /// width inside a pane for the style nup, and the width of the output
 /// for the others.
 pub fn settings(
-    o: &LireOpts,
+    o: &ZupOpts,
     width: usize,
     style: Style,
     mode: Mode,

@@ -1,7 +1,7 @@
 //! The layout of the panes and the pager, as script/nup and the
 //! finalize of App::optex::up decide them for a terminal.
 
-use crate::args::LireOpts;
+use crate::args::ZupOpts;
 use ansi_cli::CliError;
 use ansi_cli::term::Source;
 
@@ -29,7 +29,7 @@ macro_rules! level_key {
         concat!(
             r"\e",
             $n,
-            r#" noaction |\^exec /bin/sh -c 'wc -l >"$LIRE_LEVEL_DIR/n" && mv "$LIRE_LEVEL_DIR/n" "$LIRE_LEVEL_DIR/"#,
+            r#" noaction |\^exec /bin/sh -c 'wc -l >"$ZUP_LEVEL_DIR/n" && mv "$ZUP_LEVEL_DIR/n" "$ZUP_LEVEL_DIR/"#,
             $n,
             r#"" && kill -TERM $PPID'\r"#
         )
@@ -88,7 +88,7 @@ fn numbers(s: &str, seps: &[char]) -> Option<(usize, Option<usize>)> {
 /// all the lines.
 #[allow(clippy::too_many_arguments)]
 pub fn plan(
-    o: &LireOpts,
+    o: &ZupOpts,
     term: (usize, usize),
     source: Source,
     get_env: &impl Fn(&str) -> Option<String>,
@@ -189,9 +189,9 @@ pub fn plan(
     }
     let mut pager = o.pager.clone().unwrap_or_else(|| {
         (!no_page)
-            .then(|| env("LIRE_PAGE_PAGER"))
+            .then(|| env("ZUP_PAGE_PAGER"))
             .flatten()
-            .or_else(|| env("LIRE_PAGER"))
+            .or_else(|| env("ZUP_PAGER"))
             // without -F, so that less acts the same with any length;
             // --file-size reads all the input before showing it, for the
             // percentage, which a stream has not
@@ -281,8 +281,8 @@ pub fn plan(
         } else {
             keys.push("< no-scroll;> end-scroll".into());
         }
-        lesskey = Some(get_env("LIRE_LESSKEY").unwrap_or_else(|| keys.join(";")));
-    } else if !lateral && !no_page && get_env("LIRE_LESSKEY").is_none() && less.is_some() {
+        lesskey = Some(get_env("ZUP_LESSKEY").unwrap_or_else(|| keys.join(";")));
+    } else if !lateral && !no_page && get_env("ZUP_LESSKEY").is_none() && less.is_some() {
         lesskey = Some(PAGE_KEYS.to_string());
     }
     let lesskey = lesskey.filter(|k| !k.is_empty());

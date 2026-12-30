@@ -11,7 +11,7 @@
 
 CARGO  ?= cargo
 PREFIX ?= $(HOME)/.cargo
-BINS    = af2 ac2 lire
+BINS    = af2 ac2 zup-pager
 
 .PHONY: all build test check install uninstall bench compare clean
 

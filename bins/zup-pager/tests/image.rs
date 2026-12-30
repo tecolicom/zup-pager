@@ -1,9 +1,9 @@
-//! The images of Markdown in lire (--image): shown below a line which is
+//! The images of Markdown in zup (--image): shown below a line which is
 //! an image, in a terminal of the kitty protocol, to a new less.
 
 mod common;
 
-use common::{Temp, fake_less, file, lire, read};
+use common::{Temp, fake_less, file, read, zup};
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -22,10 +22,10 @@ fn run(args: &[&str], env: &[(&str, &str)]) -> Output {
     run_without(args, env, &[])
 }
 
-/// lire in a terminal of 256 colors, which herdr runs (so that the
+/// zup in a terminal of 256 colors, which herdr runs (so that the
 /// images are sent as data), with the variables, without those `remove`
 fn run_without(args: &[&str], env: &[(&str, &str)], remove: &[&str]) -> Output {
-    let mut cmd = lire();
+    let mut cmd = zup();
     cmd.env("TERM", "xterm-256color")
         .env("HERDR_ENV", "1")
         .envs(env.iter().copied())
@@ -357,8 +357,8 @@ fn level_switch_with_images() {
 fn image_from_stdin() {
     // the paths of the standard input start at the current directory
     let d = temp("stdin");
-    let lire = |cwd: &Path| {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
+    let zup = |cwd: &Path| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_zup"));
         cmd.env_clear()
             .env("PATH", std::env::var("PATH").unwrap_or_default())
             .env("GETOPTEX_NO_USER_SETTINGS", "1")
@@ -373,8 +373,8 @@ fn image_from_stdin() {
             .stdout(Stdio::piped());
         String::from_utf8_lossy(&cmd.output().unwrap().stdout).into_owned()
     };
-    assert!(has_image(&lire(&d)));
-    assert!(!has_image(&lire(&std::env::temp_dir())));
+    assert!(has_image(&zup(&d)));
+    assert!(!has_image(&zup(&std::env::temp_dir())));
 }
 
 #[test]
@@ -519,7 +519,7 @@ fn probe_file_form() {
     let t = file(&d, "t.md");
     let out = run_without(
         &["--no-pager", &t],
-        &[("LIRE_PROBE", "kitty:0.40:1:1")],
+        &[("ZUP_PROBE", "kitty:0.40:1:1")],
         &["HERDR_ENV"],
     );
     let png = fs::canonicalize(d.join("g.png")).unwrap();
@@ -531,7 +531,7 @@ fn probe_herdr_data() {
     let d = temp("probe-herdr");
     let out = run(
         &["--no-pager", &file(&d, "t.md")],
-        &[("LIRE_PROBE", "::1:1")],
+        &[("ZUP_PROBE", "::1:1")],
     );
     let s = stdout(&out);
     assert!(has_image(&s));
@@ -543,7 +543,7 @@ fn probe_believed() {
     let d = temp("probe-believed");
     let out = run_without(
         &["--no-pager", &file(&d, "t.md")],
-        &[("LIRE_PROBE", "kitty:0.40:0:0"), ("TERM", "xterm-kitty")],
+        &[("ZUP_PROBE", "kitty:0.40:0:0"), ("TERM", "xterm-kitty")],
         &["HERDR_ENV"],
     );
     assert!(!stdout(&out).contains('\u{10EEEE}'));
@@ -555,7 +555,7 @@ fn image_inline_given() {
     let t = file(&d, "t.md");
     let out = run_without(
         &["--no-pager", "--image-inline=data", &t],
-        &[("LIRE_PROBE", "kitty:0.40:1:1")],
+        &[("ZUP_PROBE", "kitty:0.40:1:1")],
         &["HERDR_ENV"],
     );
     let s = stdout(&out);
@@ -563,15 +563,15 @@ fn image_inline_given() {
     assert_eq!(sent_path(&s), None);
 }
 
-/// lire in tmux, which tells of the terminal outside as `outside`, its
+/// zup in tmux, which tells of the terminal outside as `outside`, its
 /// sendings in the file tty
 fn in_tmux(d: &Path, args: &[&str], outside: &str, more: &[(&str, &str)]) -> Output {
     let tty = file(d, "tty");
     let mut env = vec![
         ("TMUX", "/tmp/tmux-test,1,0"),
         ("TMUX_PANE", "%1"),
-        ("LIRE_TMUX", outside),
-        ("LIRE_TTY", tty.as_str()),
+        ("ZUP_TMUX", outside),
+        ("ZUP_TTY", tty.as_str()),
     ];
     env.extend_from_slice(more);
     run_without(args, &env, &["HERDR_ENV"])
@@ -651,7 +651,7 @@ fn tmux_no_tty() {
         &[
             ("TMUX", "/tmp/x,1,0"),
             ("TMUX_PANE", "%1"),
-            ("LIRE_TMUX", "ghostty:1.2:1:0"),
+            ("ZUP_TMUX", "ghostty:1.2:1:0"),
         ],
         &["HERDR_ENV"],
     );
@@ -683,7 +683,7 @@ fn plain_unchanged() {
     let less = fake_less(&d);
     let p = file(&d, "p.txt");
     run(&["--pager", &less, &p], &[]);
-    run(&["--pager", &less, &p], &[("LIRE_PROBE", "kitty:0.40:0:0")]);
+    run(&["--pager", &less, &p], &[("ZUP_PROBE", "kitty:0.40:0:0")]);
     assert_eq!(read(&d, "out.1"), read(&d, "out.2"));
     assert_eq!(read(&d, "env.1"), read(&d, "env.2"));
 }

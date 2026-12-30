@@ -1,6 +1,6 @@
 [package]
 name = "ansi-cli"
-description = "The options of ansicolumn and nup, their rc files, and highlighting, for ac2 and lire"
+description = "The options of ansicolumn and nup, their rc files, and highlighting, for ac2 and zup"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

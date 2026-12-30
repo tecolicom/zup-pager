@@ -145,7 +145,7 @@ pub struct MdOpts {
 
 /// The values of the options
 #[derive(Clone, Debug)]
-pub struct LireOpts {
+pub struct ZupOpts {
     /// Markdown or not, by `--[no-]markdown`; by the name of a file
     /// without them
     pub markdown: Option<bool>,
@@ -199,9 +199,9 @@ pub struct LireOpts {
     pub files: Vec<String>,
 }
 
-impl Default for LireOpts {
-    fn default() -> LireOpts {
-        LireOpts {
+impl Default for ZupOpts {
+    fn default() -> ZupOpts {
+        ZupOpts {
             markdown: None,
             level: None,
             style: Style::Nup,
@@ -244,7 +244,7 @@ impl Default for LireOpts {
 }
 
 pub enum Action {
-    Run(Box<LireOpts>),
+    Run(Box<ZupOpts>),
     Help,
     Version,
 }
@@ -300,7 +300,7 @@ fn column_opts(argv: Vec<String>) -> (Vec<String>, Vec<String>) {
     (rest, column)
 }
 
-/// The arguments divided at the command of `-e`: the options of lire
+/// The arguments divided at the command of `-e`: the options of zup
 /// up to `-e` (or all the arguments), and the command with its
 /// arguments, which are given to it as they are
 pub fn split_exec(mut argv: Vec<String>) -> (Vec<String>, Vec<String>) {
@@ -318,11 +318,11 @@ pub fn split_exec(mut argv: Vec<String>) -> (Vec<String>, Vec<String>) {
 }
 
 /// Read the arguments of nup: the options can follow the files
-pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
+pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
     let (argv, column_args) = column_opts(argv);
-    let mut o = LireOpts {
+    let mut o = ZupOpts {
         column_args,
-        ..LireOpts::default()
+        ..ZupOpts::default()
     };
     // with -e, the options end at the command, whose arguments follow
     let items = match parse(SPECS, &argv, false) {
@@ -402,7 +402,7 @@ pub fn parse_lire(argv: Vec<String>) -> Result<Action, CliError> {
             // the labels of Markdown are in lower case, those of the
             // panes (TEXT, BORDER) in upper case
             "colormap" if v.starts_with(|c: char| c.is_ascii_lowercase()) => o.md.colormap.push(v),
-            // that of the standard error of -e is of lire
+            // that of the standard error of -e is of zup
             "colormap" if v.starts_with("STDERR=") => {
                 o.stderr_color = v["STDERR=".len()..].to_string()
             }

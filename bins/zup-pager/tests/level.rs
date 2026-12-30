@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Temp, clean, executable, fake_less, lire, output, path_with, read};
+use common::{Temp, clean, executable, fake_less, output, path_with, read, zup};
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -16,9 +16,9 @@ fn temp(name: &str) -> Temp {
     Temp::new(&format!("level-{name}"))
 }
 
-/// lire with the input (none, an empty one), and the variables
+/// zup with the input (none, an empty one), and the variables
 fn run(args: &[&str], stdin: Option<&str>, env: &[(&str, &str)]) -> Output {
-    let mut cmd = lire();
+    let mut cmd = zup();
     cmd.envs(env.iter().copied()).args(args);
     output(&mut cmd, Some(stdin.unwrap_or_default().as_bytes()))
 }
@@ -353,7 +353,7 @@ fn level_keys_for_sh() {
     assert!(keys.contains("mv "), "{keys}");
 }
 
-/// lire with the real less in a pseudo terminal: the keys typed, and
+/// zup with the real less in a pseudo terminal: the keys typed, and
 /// the screen and the status
 #[cfg(target_os = "macos")]
 fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
@@ -370,7 +370,7 @@ fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
         .join("; ");
     let script = format!(
         "({feed}; sleep 2) | script -q /dev/null sh -c '{} {}; echo $? > {}/status' > {}/screen 2>&1",
-        env!("CARGO_BIN_EXE_lire"),
+        env!("CARGO_BIN_EXE_zup"),
         file,
         dir.display(),
         dir.display()
@@ -383,7 +383,7 @@ fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
     }
     // the terminal of script, which does not answer, is not asked: the
     // keys would be read meanwhile
-    cmd.env("LIRE_PROBE", "")
+    cmd.env("ZUP_PROBE", "")
         .args(["-c", &script])
         .status()
         .ok()?;
