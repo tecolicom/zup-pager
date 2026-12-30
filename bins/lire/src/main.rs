@@ -124,6 +124,45 @@ fn run() -> Result<u8, CliError> {
     }
     let (size, source) = term::term_size_source(env);
     let skylighting = is_command("skylighting");
+    if o.debug > 0 {
+        for a in &args {
+            eprintln!("args: '{a}'");
+        }
+        eprintln!("debug: mode=file view ({why})");
+        match &o.highlight {
+            Some(h) => eprintln!(
+                "debug: highlight={h} command=skylighting {}",
+                if skylighting {
+                    "found"
+                } else {
+                    "not found: off"
+                }
+            ),
+            None => eprintln!("debug: highlight=off"),
+        }
+    }
+    let names: Vec<String> = if o.exec {
+        o.files[..1].to_vec()
+    } else if o.files.is_empty() {
+        vec!["-".into()]
+    } else {
+        o.files.clone()
+    };
+    let bg = env("TERM_BGCOLOR");
+    let mut config = Config::from_env(env);
+    // the options of Markdown are checked before anything is read or run
+    markdown::settings(&o, 80, o.style, ansi_markdown::Mode::Light, config.clone())?;
+    // the styles but that of nup show the text without ansicolumn
+    if o.style != Style::Nup {
+        let pager = show_pager(&o);
+        if o.debug > 0 {
+            eprintln!("debug: pager={}", pager.as_deref().unwrap_or("-"));
+        }
+        if o.dryrun {
+            return print(&pager.map_or(String::new(), |p| p + "\n"));
+        }
+        return show(&o, &names, size, config, bg.as_deref());
+    }
     let plan_for = |stream: bool| {
         geometry::plan(
             &o,
@@ -142,21 +181,6 @@ fn run() -> Result<u8, CliError> {
         plan = plan_for(false)?;
     }
     if o.debug > 0 {
-        for a in &args {
-            eprintln!("args: '{a}'");
-        }
-        eprintln!("debug: mode=file view ({why})");
-        match &o.highlight {
-            Some(h) => eprintln!(
-                "debug: highlight={h} command=skylighting {}",
-                if skylighting {
-                    "found"
-                } else {
-                    "not found: off"
-                }
-            ),
-            None => eprintln!("debug: highlight=off"),
-        }
         for line in &plan.debug {
             eprintln!("debug: {line}");
         }
@@ -174,21 +198,7 @@ fn run() -> Result<u8, CliError> {
         }
         return print(&out);
     }
-    let names: Vec<String> = if o.exec {
-        o.files[..1].to_vec()
-    } else if o.files.is_empty() {
-        vec!["-".into()]
-    } else {
-        o.files.clone()
-    };
     let any_markdown = names.iter().any(|n| markdown::is_markdown(n, o.markdown));
-    let bg = env("TERM_BGCOLOR");
-    let mut config = Config::from_env(env);
-    // the options of Markdown are checked before anything is read or run
-    markdown::settings(&o, 80, o.style, ansi_markdown::Mode::Light, config.clone())?;
-    if o.style != Style::Nup {
-        return show(&o, &names, size, config, bg.as_deref());
-    }
     // the images, when the output and the pager show them
     let pager_kind = match &plan.pager {
         None => image::Pager::None,
@@ -723,15 +733,9 @@ fn level(o: &LireOpts) -> Level {
 
 /// The styles but nup: the files one after another, to the pager of
 /// `--style=pager`, the file of -o or the output
-fn show(
-    o: &LireOpts,
-    names: &[String],
-    term: (usize, usize),
-    config: Config,
-    bg: Option<&str>,
-) -> Result<u8, CliError> {
-    let width = o.width.unwrap_or(term.0);
-    let pager = (o.style == Style::Pager && !o.no_pager && o.output.is_none())
+/// The pager of the styles but that of nup: only for that of pager
+fn show_pager(o: &LireOpts) -> Option<String> {
+    (o.style == Style::Pager && !o.no_pager && o.output.is_none())
         .then(|| {
             o.pager
                 .clone()
@@ -740,7 +744,18 @@ fn show(
         })
         .flatten()
         // an empty --pager is no pager
-        .filter(|p| !p.is_empty());
+        .filter(|p| !p.is_empty())
+}
+
+fn show(
+    o: &LireOpts,
+    names: &[String],
+    term: (usize, usize),
+    config: Config,
+    bg: Option<&str>,
+) -> Result<u8, CliError> {
+    let width = o.width.unwrap_or(term.0);
+    let pager = show_pager(o);
     // the images, when the output and the pager show them
     let pager_kind = match pager.as_deref() {
         None => image::Pager::None,

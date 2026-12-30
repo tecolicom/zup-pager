@@ -959,3 +959,21 @@ fn stream_going_on_streamed() {
     assert!(!args.contains("--file-size"), "{args}");
     assert!(out.contains('5') && !out.contains("1/"), "{out}");
 }
+
+// -n tells what runs: no ansicolumn but in the style of nup, and the
+// pager of the style
+#[test]
+fn dryrun_of_the_styles() {
+    let dry = |args: &[&str]| {
+        let out = lire_with(args, (170, 40), &[], None);
+        assert_eq!(out.status.code(), Some(0), "{args:?}");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    };
+    assert!(dry(&["-n", "a.txt"]).starts_with("ac2 "));
+    for s in ["cat", "filter", "raw"] {
+        assert_eq!(dry(&["-n", "-s", s, "a.txt"]), "", "{s}");
+    }
+    assert_eq!(dry(&["-n", "-s", "pager", "a.txt"]), "less\n");
+    assert_eq!(dry(&["-n", "-p", "--pager=more", "a.txt"]), "more\n");
+    assert_eq!(dry(&["-n", "-s", "pager", "--no-pager", "a.txt"]), "");
+}
