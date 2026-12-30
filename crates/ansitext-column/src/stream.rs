@@ -60,7 +60,9 @@ pub struct Stream {
 
 impl Stream {
     /// The layout of the file `name` by the settings; a name at the start
-    /// of the text (`ESC]2674;file=NAME ESC\`) takes its place.  The width of the
+    /// of the text (`ESC]2674;file=NAME ESC\`) takes its place.
+    /// One which comes first in a later part is for the pages from there,
+    /// as those before it are already drawn.  The width of the
     /// panes must not be made of the lines (the number of the panes with
     /// --widen, or the width of a pane), and the height neither, but with
     /// one pane: `NotStreamable` otherwise, and with the files side by

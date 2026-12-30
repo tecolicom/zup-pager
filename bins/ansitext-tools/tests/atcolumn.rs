@@ -143,7 +143,8 @@ fn intact_and_pages() {
 
 #[test]
 fn no_osc_of_ansicolumn_in_a_table() {
-    let input = b"\x1b]2674;file=a.md\x1b\\a bb\n\x1b]2674;need=2\x1b\\cc d\n";
+    let input =
+        b"\x1b]2674;file=a.md\x1b\\\x1b]2674;need=2\x1b\\a bb\n\x1b]2674;need=2\x1b\\cc d\n";
     let out = atcolumn(&["-t"], input, &[]);
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "a   bb\ncc  d\n");
 }

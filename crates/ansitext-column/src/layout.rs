@@ -96,10 +96,15 @@ pub(crate) fn line_osc(line: &str) -> Option<(&str, usize)> {
     Some((&rest[..end], 7 + end + st))
 }
 
-/// The line without the OSC of ansicolumn at its start
+/// The line without the OSCs of ansicolumn at its start: the name of the
+/// file may come before another
 #[doc(hidden)]
 pub fn strip_line_osc(line: &str) -> &str {
-    line_osc(line).map_or(line, |(_, n)| &line[n..])
+    let mut line = line;
+    while let Some((_, n)) = line_osc(line) {
+        line = &line[n..];
+    }
+    line
 }
 
 /// need=N of the OSC, or 0: the line needs N lines in the pane, itself
