@@ -118,6 +118,12 @@ fn inline<'a>(
             .iter()
             .map(|(b, _)| doc.line_range(b.lines.start).start..doc.line_range(b.lines.end - 1).end)
             .collect(),
+        headings: doc
+            .spans()
+            .iter()
+            .filter(|s| (1..=6).any(|n| Role::heading(n) == Some(s.role)))
+            .map(|s| s.range.clone())
+            .collect(),
     }
 }
 

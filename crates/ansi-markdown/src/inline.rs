@@ -21,6 +21,9 @@ pub(crate) struct Inline<'a> {
     /// The bytes of the tables formatted: a `<br>` elsewhere is shown as
     /// it is written.
     pub tables: Vec<Range<usize>>,
+    /// The bytes of the headings, in order: the markup in them is as it
+    /// is written, but with `heading_markup`.
+    pub headings: Vec<Range<usize>>,
 }
 
 impl Inline<'_> {
@@ -99,6 +102,10 @@ impl Inline<'_> {
         let s = self.settings;
         let format = self.level >= Level::Format;
         let role = span.role;
+        // md.pm colors the headings before these, and the links after
+        if !s.heading_markup && is_heading_markup(role) && self.in_heading(span) {
+            return inner;
+        }
         match role {
             Role::Escape => {
                 return if format && s.omit.contains(&Omit::Escape) {
@@ -195,6 +202,13 @@ impl Inline<'_> {
 }
 
 impl Inline<'_> {
+    fn in_heading(&self, span: &Span) -> bool {
+        let i = self.headings.partition_point(|h| h.end < span.range.end);
+        self.headings
+            .get(i)
+            .is_some_and(|h| h.start <= span.range.start && span.range.end <= h.end)
+    }
+
     /// The tick is the one before the code.
     fn opens_code(&self, tick: &Span) -> bool {
         let spans = self.doc.spans();
@@ -204,6 +218,24 @@ impl Inline<'_> {
             .take_while(|s| s.range.start == tick.range.end)
             .any(|s| s.role == Role::CodeInline)
     }
+}
+
+/// The markup which `heading_markup` colors in the headings (the
+/// inline steps of md.pm)
+fn is_heading_markup(role: Role) -> bool {
+    matches!(
+        role,
+        Role::CodeInline
+            | Role::CodeTick
+            | Role::HorizontalRule
+            | Role::Bold
+            | Role::Italic
+            | Role::Strike
+            | Role::EmphasisMark
+            | Role::BoldMark
+            | Role::ItalicMark
+            | Role::StrikeMark
+    )
 }
 
 fn heading_level(role: Role) -> Option<u8> {

@@ -202,3 +202,21 @@ fn render_lines_tell_the_source() {
         "{lines:?}"
     );
 }
+
+// the markup in a heading is as it is written, but with heading_markup
+// (md.pm), as the links are
+#[test]
+fn heading_markup() {
+    let text = "# H **b** `c` [l](http://x)\n\n**b**\n";
+    let mut s = Settings::mdee_default(Mode::Light);
+    let out = draw(text, &s, Level::Format);
+    let plain = strip_sequences(&out);
+    assert!(plain.starts_with("# H **b** `c` l"), "{plain:?}");
+    assert!(out.contains("\x1b]8;;http://x\x1b\\"), "{out:?}");
+    // out of the heading, as before
+    assert!(!plain.contains("\n**b**"), "{plain:?}");
+    s.heading_markup = true;
+    let out = draw(text, &s, Level::Format);
+    let plain = strip_sequences(&out);
+    assert!(plain.starts_with("# H b c l"), "{plain:?}");
+}
