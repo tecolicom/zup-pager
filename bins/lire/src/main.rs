@@ -10,7 +10,7 @@ mod position;
 mod stream;
 
 use ansi_cli::CliError;
-use ansi_cli::column_opts::{Action as ColumnAction, parse_column_opts};
+use ansi_cli::column_opts::{Action as ColumnAction, ColumnOpts, parse_column_opts};
 use ansi_cli::output::{Input, column_text, read_inputs};
 use ansi_cli::rc::Rc;
 use ansi_cli::{default_rc, term};
@@ -86,7 +86,17 @@ fn quote_args(args: &[String]) -> String {
         .join(" ")
 }
 
-fn run() -> Result<u8, CliError> {
+/// What `run` does after the options are read
+enum Start {
+    /// Done, with the status: the usage or the version is shown
+    Done(u8),
+    /// The options, and the arguments as they are expanded
+    Run(Box<LireOpts>, Vec<String>),
+}
+
+/// The options of lire: of LIRE_OPTS and the arguments, expanded by the
+/// rc file, and the command of -e
+fn options() -> Result<Start, CliError> {
     let mut args: Vec<String> = env("LIRE_OPTS")
         .unwrap_or_default()
         .split_whitespace()
@@ -101,8 +111,14 @@ fn run() -> Result<u8, CliError> {
     let (args, command) = args::split_exec(args);
     let args = Rc::load("lire", env).expand(args)?;
     let mut o = match parse_lire(args.clone())? {
-        Action::Help => return print(USAGE),
-        Action::Version => return print(concat!("Version: ", env!("CARGO_PKG_VERSION"), "\n")),
+        Action::Help => return Ok(Start::Done(print(USAGE)?)),
+        Action::Version => {
+            return Ok(Start::Done(print(concat!(
+                "Version: ",
+                env!("CARGO_PKG_VERSION"),
+                "\n"
+            ))?));
+        }
         Action::Run(o) => o,
     };
     if o.exec {
@@ -111,35 +127,48 @@ fn run() -> Result<u8, CliError> {
         }
         o.files = command;
     }
+    if o.exec && o.files.is_empty() {
+        return Err(CliError::new("-e: a command expected", 2));
+    }
+    if o.files.is_empty() && io::stdin().is_terminal() {
+        return Ok(Start::Done(print(USAGE)?));
+    }
+    Ok(Start::Run(o, args))
+}
+
+/// The arguments, what is shown, and the highlighter, for -d
+fn debug_head(o: &LireOpts, args: &[String], skylighting: bool) {
+    for a in args {
+        eprintln!("args: '{a}'");
+    }
     let why = match o.files.first() {
         None => "no argument: the standard input".to_string(),
         Some(c) if o.exec => format!("-e: the command {c}"),
         Some(f) => format!("a file: {f}"),
     };
-    if o.exec && o.files.is_empty() {
-        return Err(CliError::new("-e: a command expected", 2));
+    eprintln!("debug: mode=file view ({why})");
+    match &o.highlight {
+        Some(h) => eprintln!(
+            "debug: highlight={h} command=skylighting {}",
+            if skylighting {
+                "found"
+            } else {
+                "not found: off"
+            }
+        ),
+        None => eprintln!("debug: highlight=off"),
     }
-    if o.files.is_empty() && io::stdin().is_terminal() {
-        return print(USAGE);
-    }
+}
+
+fn run() -> Result<u8, CliError> {
+    let (o, args) = match options()? {
+        Start::Done(status) => return Ok(status),
+        Start::Run(o, args) => (*o, args),
+    };
     let (size, source) = term::term_size_source(env);
     let skylighting = is_command("skylighting");
     if o.debug > 0 {
-        for a in &args {
-            eprintln!("args: '{a}'");
-        }
-        eprintln!("debug: mode=file view ({why})");
-        match &o.highlight {
-            Some(h) => eprintln!(
-                "debug: highlight={h} command=skylighting {}",
-                if skylighting {
-                    "found"
-                } else {
-                    "not found: off"
-                }
-            ),
-            None => eprintln!("debug: highlight=off"),
-        }
+        debug_head(&o, &args, skylighting);
     }
     let names: Vec<String> = if o.exec {
         o.files[..1].to_vec()
@@ -149,7 +178,7 @@ fn run() -> Result<u8, CliError> {
         o.files.clone()
     };
     let bg = env("TERM_BGCOLOR");
-    let mut config = Config::from_env(env);
+    let config = Config::from_env(env);
     // the options of Markdown are checked before anything is read or run
     markdown::settings(&o, 80, o.style, ansi_markdown::Mode::Light, config.clone())?;
     // and so is the name of the highlighter
@@ -167,62 +196,70 @@ fn run() -> Result<u8, CliError> {
         }
         return show(&o, &names, size, config, bg.as_deref());
     }
-    let plan_for = |stream: bool| {
+    Nup {
+        o: &o,
+        names,
+        size,
+        source,
+        skylighting,
+        config,
+        bg,
+        rc: Rc::parse(default_rc::ANSICOLUMN),
+    }
+    .run()
+}
+
+/// The files in panes, by ansicolumn, as nup shows them
+struct Nup<'a> {
+    o: &'a LireOpts,
+    /// The names of the files, `-` for the standard input, or the command
+    /// of -e
+    names: Vec<String>,
+    /// The size of the terminal, and where it is from
+    size: (usize, usize),
+    source: term::Source,
+    skylighting: bool,
+    config: Config,
+    bg: Option<String>,
+    /// The definitions built in ansicolumn; its rc file is not read: the
+    /// settings of lire are in that of lire
+    rc: Rc,
+}
+
+/// The options of ansicolumn for the files
+struct Layouts {
+    /// For the files as they are
+    plain: ColumnOpts,
+    /// With the images among the other files, which are laid out as they
+    /// are unless they have the separators of --intact
+    intact: Option<ColumnOpts>,
+    /// The layout of mdee, for the files all of Markdown
+    md: Option<ColumnOpts>,
+}
+
+impl Nup<'_> {
+    /// The plan of the layout and the pager, for the input shown as it
+    /// comes or not
+    fn plan(&self, stream: bool) -> Result<geometry::Plan, CliError> {
         geometry::plan(
-            &o,
-            size,
-            source,
+            self.o,
+            self.size,
+            self.source,
             &env,
-            skylighting,
+            self.skylighting,
             pager::less_features,
             stream,
         )
-    };
-    let mut plan = plan_for(streams(&o))?;
-    // the options of ansicolumn may make a layout which needs all the
-    // text: then the pager and the labels are those of all the text
-    if plan.stream && !layout_streams(&o, &plan, size)? {
-        plan = plan_for(false)?;
     }
-    if o.debug > 0 {
-        for line in &plan.debug {
-            eprintln!("debug: {line}");
-        }
-        for a in &plan.ac_args {
-            eprintln!("ac_opts: '{a}'");
-        }
-    }
-    if o.dryrun {
-        let mut line = vec!["ac2".to_string()];
-        line.extend(plan.ac_args.iter().cloned());
-        line.extend(o.files.iter().cloned());
-        let mut out = quote_args(&line) + "\n";
-        if let Some(p) = &plan.pager {
-            out += &format!("{p}\n");
-        }
-        return print(&out);
-    }
-    let any_markdown = names.iter().any(|n| markdown::is_markdown(n, o.markdown));
-    // the images, when the output and the pager show them
-    let pager_kind = match &plan.pager {
-        None => image::Pager::None,
-        Some(_) if plan.less => image::Pager::Less(plan.less_version),
-        Some(_) => image::Pager::Other,
-    };
-    let images = o.image.as_ref().and_then(|types| {
-        image::images(
-            types,
-            o.image_inline,
-            pager_kind,
-            any_markdown,
-            o.output.is_some(),
-            &env,
-        )
-    });
-    // the definitions built in ansicolumn; its rc file is not read: the
-    // settings of lire are in that of lire
-    let rc = Rc::parse(default_rc::ANSICOLUMN);
-    let column = |ac_args: &[String], markdown: bool, intact: bool| {
+
+    /// The options of ansicolumn of the plan: for Markdown, or with the
+    /// images kept intact
+    fn column(
+        &self,
+        ac_args: &[String],
+        markdown: bool,
+        intact: bool,
+    ) -> Result<ColumnOpts, CliError> {
         let mut ac = vec![];
         if markdown {
             // as mdee gives nup: the text is folded with the run-in width
@@ -235,88 +272,166 @@ fn run() -> Result<u8, CliError> {
         }
         ac.extend(ac_args.iter().cloned());
         ac.push("--".into());
-        ac.extend(names.iter().cloned());
-        match parse_column_opts(rc.expand(ac)?, size)? {
-            (ColumnAction::Run(opts), _) => Ok(opts),
+        ac.extend(self.names.iter().cloned());
+        match parse_column_opts(self.rc.expand(ac)?, self.size)? {
+            (ColumnAction::Run(opts), _) => Ok(*opts),
             _ => Err(CliError::new("unexpected option of ansicolumn", 2)),
         }
-    };
-    // the layout of mdee is for the files all of Markdown, at level 1 or
-    // 2; that of nup for the others, and for level 0
-    let all_markdown = names.iter().all(|n| markdown::is_markdown(n, o.markdown));
-    let mut opts = column(&plan.ac_args, false, false)?;
-    // with the images among the other files, which are laid out as they
-    // are unless they have the separators of --intact
-    let mut opts_intact = match &images {
-        Some(_) if !all_markdown => Some(column(&plan.ac_args, false, true)?),
-        _ => None,
-    };
-    let md_opts = if all_markdown {
-        Some(column(&plan.ac_args, true, true)?)
-    } else {
-        None
-    };
-    // the pager (or the file of -o) keeps the colors to the end of a line
-    if (plan.pager.is_some() || o.output.is_some()) && env("ANSICOLOR_NO_RESET_EL").is_none() {
-        config.no_reset_el = true;
     }
-    // the standard input or the output of -e is read for a while first,
-    // all being checked: when it ends meanwhile, it is shown as a file
-    // (less reads it all, and the labels tell the total)
-    let mut source = None;
-    if o.exec {
-        stderr_painter(&o, &config)?;
+
+    /// The options of ansicolumn of the plan for the files: the layout of
+    /// mdee is for the files all of Markdown, at level 1 or 2; that of nup
+    /// for the others, and for level 0
+    fn layouts(&self, plan: &geometry::Plan, images: bool) -> Result<Layouts, CliError> {
+        let all_markdown = self
+            .names
+            .iter()
+            .all(|n| markdown::is_markdown(n, self.o.markdown));
+        Ok(Layouts {
+            plain: self.column(&plan.ac_args, false, false)?,
+            intact: if images && !all_markdown {
+                Some(self.column(&plan.ac_args, false, true)?)
+            } else {
+                None
+            },
+            md: if all_markdown {
+                Some(self.column(&plan.ac_args, true, true)?)
+            } else {
+                None
+            },
+        })
     }
-    if plan.stream {
-        let (child, src) = start(&o)?;
-        if src.ended {
-            plan = plan_for(false)?;
-            opts = column(&plan.ac_args, false, false)?;
-            if opts_intact.is_some() {
-                opts_intact = Some(column(&plan.ac_args, false, true)?);
+
+    fn run(mut self) -> Result<u8, CliError> {
+        let o = self.o;
+        let mut plan = self.plan(streams(o))?;
+        // the options of ansicolumn may make a layout which needs all the
+        // text: then the pager and the labels are those of all the text
+        if plan.stream && !layout_streams(o, &plan, self.size)? {
+            plan = self.plan(false)?;
+        }
+        if o.debug > 0 {
+            for line in &plan.debug {
+                eprintln!("debug: {line}");
             }
+            for a in &plan.ac_args {
+                eprintln!("ac_opts: '{a}'");
+            }
+        }
+        if o.dryrun {
+            let mut line = vec!["ac2".to_string()];
+            line.extend(plan.ac_args.iter().cloned());
+            line.extend(o.files.iter().cloned());
+            let mut out = quote_args(&line) + "\n";
+            if let Some(p) = &plan.pager {
+                out += &format!("{p}\n");
+            }
+            return print(&out);
+        }
+        let any_markdown = self
+            .names
+            .iter()
+            .any(|n| markdown::is_markdown(n, o.markdown));
+        // the images, when the output and the pager show them
+        let pager_kind = match &plan.pager {
+            None => image::Pager::None,
+            Some(_) if plan.less => image::Pager::Less(plan.less_version),
+            Some(_) => image::Pager::Other,
+        };
+        let images = o.image.as_ref().and_then(|types| {
+            image::images(
+                types,
+                o.image_inline,
+                pager_kind,
+                any_markdown,
+                o.output.is_some(),
+                &env,
+            )
+        });
+        let mut layouts = self.layouts(&plan, images.is_some())?;
+        // the pager (or the file of -o) keeps the colors to the end of a line
+        if (plan.pager.is_some() || o.output.is_some()) && env("ANSICOLOR_NO_RESET_EL").is_none() {
+            self.config.no_reset_el = true;
+        }
+        // the standard input or the output of -e is read for a while first,
+        // all being checked: when it ends meanwhile, it is shown as a file
+        // (less reads it all, and the labels tell the total)
+        let mut source = None;
+        if o.exec {
+            stderr_painter(o, &self.config)?;
+        }
+        if plan.stream {
+            let (child, src) = start(o)?;
+            if !src.ended {
+                return stream_input(
+                    o,
+                    &plan,
+                    &layouts.plain,
+                    &self.config,
+                    self.size,
+                    child,
+                    src,
+                );
+            }
+            plan = self.plan(false)?;
+            layouts = self.layouts(&plan, images.is_some())?;
             if o.debug > 0 {
                 eprintln!("debug: the input ended in the first second: stream=0");
             }
+            source = Some((child, src));
         }
-        source = Some((child, src));
+        let (inputs, status) = inputs(o, &self.config, source)?;
+        let images = images.filter(|_| {
+            layouts.md.is_some()
+                || inputs
+                    .iter()
+                    .filter(|i| !markdown::is_markdown(&i.name, o.markdown))
+                    .all(|i| !i.text.contains(['\x1e', '\x1f', '\x1d']))
+        });
+        let opts = match (&images, layouts.intact) {
+            (Some(_), Some(intact)) => intact,
+            _ => layouts.plain,
+        };
+        let md = if any_markdown {
+            Some(self.md_settings(&plan, &opts, layouts.md.is_some(), images.as_ref())?)
+        } else {
+            None
+        };
+        let shown = Shown {
+            inputs,
+            md,
+            md_opts: layouts.md,
+            opts,
+            images,
+        };
+        self.pages(&plan, shown, any_markdown)?;
+        Ok(status)
     }
-    if plan.stream
-        && let Some((child, src)) = source.take()
-    {
-        match stream_input(&o, &plan, &opts, &config, size, child, src)? {
-            Ok(status) => return Ok(status),
-            Err(back) => source = Some(back),
-        }
-    }
-    let (inputs, status) = inputs(&o, &config, source)?;
-    let mut images = images.filter(|_| {
-        md_opts.is_some()
-            || inputs
-                .iter()
-                .filter(|i| !markdown::is_markdown(&i.name, o.markdown))
-                .all(|i| !i.text.contains(['\x1e', '\x1f', '\x1d']))
-    });
-    let opts = match (&images, opts_intact) {
-        (Some(_), Some(intact)) => intact,
-        _ => opts,
-    };
-    // Markdown: the settings of the width inside a pane, in which the
-    // text is folded
-    let md = if any_markdown {
-        let mut cs = opts.settings(names.len(), &config)?;
+
+    /// The settings of Markdown, of the width inside a pane, in which the
+    /// text is folded, and the highlighter of its code
+    fn md_settings(
+        &self,
+        plan: &geometry::Plan,
+        opts: &ColumnOpts,
+        mdee: bool,
+        images: Option<&image::Images>,
+    ) -> Result<(ansi_markdown::Settings, Option<markdown::Sky>), CliError> {
+        let (o, n) = (self.o, self.names.len());
+        let mut cs = opts.settings(n, &self.config)?;
         if cs.parallel && cs.panes.is_none() {
-            cs.panes = Some(names.len());
+            cs.panes = Some(n);
         }
         let g = ansi_column::geometry(&cs, 0).map_err(|e| CliError::new(e.to_string(), 255))?;
-        let mode = markdown::mode(&o, bg.as_deref());
-        let mut s = markdown::settings(&o, g.span, Style::Nup, mode, config.clone())?;
-        if md_opts.is_none() {
+        let bg = self.bg.as_deref();
+        let mode = markdown::mode(o, bg);
+        let mut s = markdown::settings(o, g.span, Style::Nup, mode, self.config.clone())?;
+        if !mdee {
             // nothing is kept intact in the layout of nup
             s.intact = String::new();
         }
-        if let Some(im) = &images {
-            s.image = image::settings(im, size, &env);
+        if let Some(im) = images {
+            s.image = image::settings(im, self.size, &env);
             // not wider than a pane
             s.image.room.term.0 = s.image.room.term.0.min(g.span);
             // the height of a pane lower than the screen
@@ -331,111 +446,140 @@ fn run() -> Result<u8, CliError> {
                 format!("{}:image", s.intact)
             };
         }
-        let sky = markdown::sky(o.highlight.as_deref(), config.rgb24, bg.as_deref())?;
-        Some((s, sky))
-    } else {
-        None
-    };
-    // the keys of the levels, for less: the lines are marked with their
-    // source, to show the same place at another level
-    // not with -L, whose place sideways is not known
-    let levels = match (&plan.pager, any_markdown && plan.less && !plan.lateral) {
-        (Some(_), true) => {
-            Some(pager::LevelDir::new().map_err(|e| CliError::new(format!("lire: {e}"), 1))?)
-        }
-        _ => None,
-    };
-    let marker = levels.as_ref().map(|_| position::Marker::new());
-    let lesskey = match (&levels, &plan.lesskey) {
-        (None, k) => k.clone(),
-        (Some(_), None) => Some(geometry::LEVEL_KEYS.to_string()),
-        (Some(_), Some(k)) => Some(format!("{k};{}", geometry::LEVEL_KEYS)),
-    };
-    // the lines of the screen of less
-    let screen = size.1.saturating_sub(1).max(1);
-    let mut level = level(&o);
-    let mut back: Option<position::Source> = None;
-    loop {
-        let mut drawn = inputs.clone();
-        for (i, input) in drawn.iter_mut().enumerate() {
-            let marks = marker.as_ref().map(|m| (m, i));
-            match &md {
-                Some((s, sky)) if markdown::is_markdown(&input.name, o.markdown) => {
-                    let s = &with_dir(s, &input.name, o.exec);
-                    input.text = markdown::format(&input.text, s, level, sky.as_ref(), marks);
-                    input.highlight = false;
-                }
-                // a text to highlight is not marked: the marks would go
-                // to the highlighter; one which it does not color is
-                _ => {
-                    let sky = md.as_ref().and_then(|(_, sky)| sky.as_ref());
-                    let highlighted = input.highlight
-                        && input.name != "-"
-                        && sky.is_some_and(|h| h.knows(&input.name, &input.text));
-                    if let Some((m, i)) = marks
-                        && !highlighted
-                    {
-                        input.text = markdown::mark_text(&input.text, m, i);
+        let sky = markdown::sky(o.highlight.as_deref(), self.config.rgb24, bg)?;
+        Ok((s, sky))
+    }
+
+    /// Show the texts in the pager, again at another level of Markdown
+    /// when its key is typed, or write them to the file of -o or the
+    /// output
+    fn pages(
+        &self,
+        plan: &geometry::Plan,
+        shown: Shown,
+        any_markdown: bool,
+    ) -> Result<(), CliError> {
+        let o = self.o;
+        let Shown {
+            inputs,
+            md,
+            md_opts,
+            opts,
+            mut images,
+        } = shown;
+        // the keys of the levels, for less: the lines are marked with
+        // their source, to show the same place at another level
+        // not with -L, whose place sideways is not known
+        let levels = match (&plan.pager, any_markdown && plan.less && !plan.lateral) {
+            (Some(_), true) => {
+                Some(pager::LevelDir::new().map_err(|e| CliError::new(format!("lire: {e}"), 1))?)
+            }
+            _ => None,
+        };
+        let marker = levels.as_ref().map(|_| position::Marker::new());
+        let lesskey = match (&levels, &plan.lesskey) {
+            (None, k) => k.clone(),
+            (Some(_), None) => Some(geometry::LEVEL_KEYS.to_string()),
+            (Some(_), Some(k)) => Some(format!("{k};{}", geometry::LEVEL_KEYS)),
+        };
+        // the lines of the screen of less
+        let screen = self.size.1.saturating_sub(1).max(1);
+        let mut level = level(o);
+        let mut back: Option<position::Source> = None;
+        loop {
+            let mut drawn = inputs.clone();
+            for (i, input) in drawn.iter_mut().enumerate() {
+                let marks = marker.as_ref().map(|m| (m, i));
+                match &md {
+                    Some((s, sky)) if markdown::is_markdown(&input.name, o.markdown) => {
+                        let s = &with_dir(s, &input.name, o.exec);
+                        input.text = markdown::format(&input.text, s, level, sky.as_ref(), marks);
+                        input.highlight = false;
+                    }
+                    // a text to highlight is not marked: the marks would go
+                    // to the highlighter; one which it does not color is
+                    _ => {
+                        let sky = md.as_ref().and_then(|(_, sky)| sky.as_ref());
+                        let highlighted = input.highlight
+                            && input.name != "-"
+                            && sky.is_some_and(|h| h.knows(&input.name, &input.text));
+                        if let Some((m, i)) = marks
+                            && !highlighted
+                        {
+                            input.text = markdown::mark_text(&input.text, m, i);
+                        }
                     }
                 }
             }
-        }
-        let layout = match &md_opts {
-            Some(m) if level != Level::Source => m,
-            _ => &opts,
-        };
-        let text = column_text(layout, drawn, &config, bg.as_deref())?;
-        // those sent once, before they are shown
-        if let (Some(im), Some((s, _))) = (&images, &md) {
-            image::send_queued(im, &s.image.queue, &env);
-        }
-        image::check_signal(&mut images);
-        if let Some(file) = &o.output {
-            std::fs::write(file, &text).map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
-            break;
-        }
-        let Some(p) = &plan.pager else {
-            print(&text)?;
-            break;
-        };
-        let (text, sources) = if let Some(m) = &marker {
-            m.strip(&text)
-        } else {
-            (text, position::Sources::default())
-        };
-        // the place where it was, at the top of its page when the text
-        // is in pages of a screen
-        let command = match back.take() {
-            Some(src) => {
-                let page = (plan.paged && sources.len() % screen == 0).then_some(screen);
-                with_line(p, sources.line_for(src, page) + 1)
+            let layout = match &md_opts {
+                Some(m) if level != Level::Source => m,
+                _ => &opts,
+            };
+            let text = column_text(layout, drawn, &self.config, self.bg.as_deref())?;
+            // those sent once, before they are shown
+            if let (Some(im), Some((s, _))) = (&images, &md) {
+                image::send_queued(im, &s.image.queue, &env);
             }
-            None => p.clone(),
-        };
-        let less_env = images
-            .as_ref()
-            .map(|im| image::less_env(&env, !im.way.once))
-            .unwrap_or_default();
-        let asked = pager::page(
-            &command,
-            &text,
-            lesskey.as_deref(),
-            levels.as_ref(),
-            &less_env,
-        )
-        .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
-        image::check_signal(&mut images);
-        let Some((new, bottom)) = asked else {
-            break;
-        };
-        back = sources.at_screen(bottom.saturating_sub(screen), screen);
-        level = match new {
-            0 => Level::Source,
-            1 => Level::Color,
-            _ => Level::Format,
-        };
+            image::check_signal(&mut images);
+            if let Some(file) = &o.output {
+                std::fs::write(file, &text)
+                    .map_err(|e| CliError::new(format!("{file}: {e}"), 1))?;
+                return Ok(());
+            }
+            let Some(p) = &plan.pager else {
+                print(&text)?;
+                return Ok(());
+            };
+            let (text, sources) = if let Some(m) = &marker {
+                m.strip(&text)
+            } else {
+                (text, position::Sources::default())
+            };
+            // the place where it was, at the top of its page when the text
+            // is in pages of a screen
+            let command = match back.take() {
+                Some(src) => {
+                    let page = (plan.paged && sources.len() % screen == 0).then_some(screen);
+                    with_line(p, sources.line_for(src, page) + 1)
+                }
+                None => p.clone(),
+            };
+            let less_env = images
+                .as_ref()
+                .map(|im| image::less_env(&env, !im.way.once))
+                .unwrap_or_default();
+            let asked = pager::page(
+                &command,
+                &text,
+                lesskey.as_deref(),
+                levels.as_ref(),
+                &less_env,
+            )
+            .map_err(|e| CliError::new(format!("{p}: {e}"), 1))?;
+            image::check_signal(&mut images);
+            let Some((new, bottom)) = asked else {
+                return Ok(());
+            };
+            back = sources.at_screen(bottom.saturating_sub(screen), screen);
+            level = match new {
+                0 => Level::Source,
+                1 => Level::Color,
+                _ => Level::Format,
+            };
+        }
     }
-    Ok(status)
+}
+
+/// What is shown by the layout of nup
+struct Shown {
+    inputs: Vec<Input>,
+    /// The settings of Markdown and its highlighter, made once: the
+    /// highlighter keeps the code it has colored, the images the PNGs
+    md: Option<(ansi_markdown::Settings, Option<markdown::Sky>)>,
+    /// The layout of mdee, and that of the others
+    md_opts: Option<ColumnOpts>,
+    opts: ColumnOpts,
+    images: Option<image::Images>,
 }
 
 /// Whether the input may be shown as it comes, by what is known before
@@ -525,28 +669,20 @@ fn start(o: &LireOpts) -> Result<(Option<Child>, stream::Source), CliError> {
 }
 
 /// Show the standard input or the output of -e as it comes, with the
-/// status; the command and the lines given back when its layout needs
-/// all the text, which is then read before
-#[allow(clippy::type_complexity)]
+/// status; the plan has made sure that its layout is made a few lines at
+/// a time (`layout_streams`)
 fn stream_input(
     o: &LireOpts,
     plan: &geometry::Plan,
-    opts: &ansi_cli::column_opts::ColumnOpts,
+    opts: &ColumnOpts,
     config: &Config,
     size: (usize, usize),
     child: Option<Child>,
     src: stream::Source,
-) -> Result<Result<u8, (Option<Child>, stream::Source)>, CliError> {
-    if opts.pages {
-        return Ok(Err((child, src)));
-    }
+) -> Result<u8, CliError> {
     let s = opts.settings(1, config)?;
     let name = if o.exec { o.files[0].as_str() } else { "-" };
-    let st = match ansi_column::Stream::new(&s, name) {
-        Ok(st) => st,
-        Err(ansi_column::ColumnError::NotStreamable) => return Ok(Err((child, src))),
-        Err(e) => return Err(CliError::new(e.to_string(), 255)),
-    };
+    let st = ansi_column::Stream::new(&s, name).map_err(|e| CliError::new(e.to_string(), 255))?;
     let rx = src;
     let stderr = if o.exec {
         Some(stderr_painter(o, config)?)
@@ -583,7 +719,7 @@ fn stream_input(
         } else {
             let status = child.map_or(0, stop);
             paging.finish().map_err(write_err)?;
-            return Ok(Ok(status));
+            return Ok(status);
         }
         done
     } else {
@@ -597,7 +733,7 @@ fn stream_input(
         Some(c) => stop(c),
         None => 0,
     };
-    Ok(Ok(status))
+    Ok(status)
 }
 
 /// The texts: of the files, or the output of the command of -e, with
