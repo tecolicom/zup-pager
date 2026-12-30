@@ -274,3 +274,13 @@ fn luminance_of_lab() {
         assert_eq!(luminance(color_object(spec).unwrap()), l, "{spec}");
     }
 }
+
+// the reason of an unknown CSI name is said once
+#[test]
+fn unknown_csi_name() {
+    let e = code("{FOO}").unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        r#"color spec error: unknown ANSI name: "FOO": "{FOO}""#
+    );
+}

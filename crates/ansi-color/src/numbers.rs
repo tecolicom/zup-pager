@@ -232,7 +232,8 @@ pub fn ansi_code(spec: &str, cfg: &Config) -> Result<String, SpecError> {
                     sgr.clear();
                 }
                 let p: Vec<&str> = params.iter().map(String::as_str).collect();
-                code += &csi_code(name, &p).map_err(|e| SpecError::new(spec, e.to_string()))?;
+                code += &csi_code(name, &p)
+                    .map_err(|e| SpecError::new(spec, format!("{}: {:?}", e.reason, e.spec)))?;
             }
         }
     }
