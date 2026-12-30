@@ -111,11 +111,12 @@ pub(crate) fn refill(inline: &Inline, block: &Block, mode: RefillMode) -> Vec<(S
     let first = doc.line(lines.start);
     let depth = first[..block.column.min(first.len())].matches('>').count();
     // the ends of the <br> in the paragraph
-    let brs: HashSet<usize> = doc
-        .spans()
+    let spans = doc.spans();
+    let first = spans.partition_point(|s| s.range.start < range.start);
+    let brs: HashSet<usize> = spans[first..]
         .iter()
         .take_while(|s| s.range.start < range.end)
-        .filter(|s| s.role == Role::BrMark && s.range.start >= range.start)
+        .filter(|s| s.role == Role::BrMark)
         .map(|s| s.range.end)
         .collect();
     let br = |n: usize| {
