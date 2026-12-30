@@ -362,10 +362,14 @@ fn run() -> Result<u8, CliError> {
                     input.highlight = false;
                 }
                 // a text to highlight is not marked: the marks would go
-                // to the highlighter
+                // to the highlighter; one which it does not color is
                 _ => {
+                    let sky = md.as_ref().and_then(|(_, sky)| sky.as_ref());
+                    let highlighted = input.highlight
+                        && input.name != "-"
+                        && sky.is_some_and(|h| h.knows(&input.name, &input.text));
                     if let Some((m, i)) = marks
-                        && !(input.highlight && o.highlight.is_some() && input.name != "-")
+                        && !highlighted
                     {
                         input.text = markdown::mark_text(&input.text, m, i);
                     }

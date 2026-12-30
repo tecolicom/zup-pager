@@ -512,3 +512,29 @@ fn level_keys_with_real_less() {
     assert_eq!(status, Some(0));
     assert!(!screen.contains("Escaped: \\**not"));
 }
+
+// the place in a text which is not highlighted is found again: without
+// skylighting, and in a language it does not know
+#[test]
+fn level_position_in_a_text() {
+    for (name, path) in [("a.txt", None), ("a.pl", Some("/usr/bin:/bin"))] {
+        let dir = temp("text");
+        let less = fake_less(&dir);
+        let md = dir.join("a.md");
+        fs::write(&md, "# a\n").unwrap();
+        let f = dir.join(name);
+        let text: String = (1..=300).map(|i| format!("t{i}\n")).collect();
+        fs::write(&f, text).unwrap();
+        fs::write(dir.join("level.1"), "1").unwrap();
+        fs::write(dir.join("bottom.1"), "78").unwrap();
+        let env: Vec<(&str, &str)> = path.iter().map(|p| ("PATH", *p)).collect();
+        let out = run(
+            &["--pager", &less, md.to_str().unwrap(), f.to_str().unwrap()],
+            None,
+            &env,
+        );
+        assert_eq!(out.status.code(), Some(0), "{name}");
+        let args = read(&dir, "args.2");
+        assert_eq!(goto(&args), Some(40), "{name}: {args}");
+    }
+}

@@ -216,6 +216,13 @@ pub fn settings(
 /// The highlighter of ansi-cli for the code blocks
 pub struct Sky(Skylighting);
 
+impl Sky {
+    /// Whether it knows the language of a file, which it colors then
+    pub fn knows(&self, file: &str, content: &str) -> bool {
+        ansi_cli::highlight::file_language(&self.0, file, content).is_some()
+    }
+}
+
 impl Highlight for Sky {
     fn highlight(&self, lang: &str, code: &str) -> Option<String> {
         ansi_cli::highlight::code(&self.0, lang, code)
