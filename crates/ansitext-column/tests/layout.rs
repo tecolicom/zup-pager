@@ -264,3 +264,25 @@ fn many_blank_lines_in_linear_time() {
     assert_eq!(got, ["x", "y"]);
     assert!(start.elapsed().as_secs_f64() < 3.0, "{:?}", start.elapsed());
 }
+
+// a file with nothing to show is not above or below another
+#[test]
+fn neighbors_are_the_files_shown() {
+    let docs = |texts: &[&str]| -> Vec<Document> {
+        texts.iter().map(|t| Document::new("t", t, true)).collect()
+    };
+    let near = |texts: &[&str], parallel: bool| -> Vec<(bool, bool)> {
+        let s = Settings {
+            parallel,
+            ..Settings::default()
+        };
+        let l = layout(docs(texts), &s).unwrap();
+        l.groups.iter().map(|g| (g.above, g.below)).collect()
+    };
+    assert_eq!(
+        near(&["", "a\n", "", "b\n", ""], false),
+        [(false, true), (true, false)]
+    );
+    assert_eq!(near(&["a\n"], false), [(false, false)]);
+    assert_eq!(near(&["a\n", "b\n"], true), [(false, false)]);
+}

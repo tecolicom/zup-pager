@@ -338,6 +338,8 @@ impl Stream {
                 }],
                 spans: vec![self.span],
                 height: Some(h),
+                above: false,
+                below: false,
                 // not known before the end: one more
                 total_pages: if last { page } else { page + 1 },
                 total_panes: (page - 1) * self.panes + panes_here + usize::from(!last),

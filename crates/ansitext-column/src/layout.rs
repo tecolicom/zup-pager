@@ -38,6 +38,12 @@ pub struct Group {
     /// side by side, which are as long as the longest
     #[doc(hidden)]
     pub height: Option<usize>,
+    /// Whether a file is above or below this one, for the marks of the
+    /// labels: files in pages are shown one after another
+    #[doc(hidden)]
+    pub above: bool,
+    #[doc(hidden)]
+    pub below: bool,
     /// The numbers of all the pages and panes, for the labels
     #[doc(hidden)]
     pub total_pages: usize,
@@ -550,6 +556,8 @@ fn pages(doc: Document, span: usize, panes: usize, s: &Settings) -> Result<Group
         }],
         spans: vec![span],
         height: Some(h),
+        above: false,
+        below: false,
         total_pages: total_pages as usize,
         total_panes: total_panes as usize,
     })
@@ -599,6 +607,8 @@ pub fn layout(mut docs: Vec<Document>, s: &Settings) -> Result<Layout, ColumnErr
                 spans: vec![span; columns.len()],
                 columns,
                 height: None,
+                above: false,
+                below: false,
                 total_pages,
                 total_panes,
             });
@@ -617,6 +627,11 @@ pub fn layout(mut docs: Vec<Document>, s: &Settings) -> Result<Layout, ColumnErr
         }
         contents(&mut d, span, s)?;
         groups.push(pages(d, span, panes, s)?);
+    }
+    let last = groups.len().saturating_sub(1);
+    for (i, g) in groups.iter_mut().enumerate() {
+        g.above = i > 0;
+        g.below = i < last;
     }
     Ok(Layout {
         span,

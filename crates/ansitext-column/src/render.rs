@@ -167,6 +167,9 @@ struct Row<'a> {
     names: Vec<&'a str>,
     /// The page, from 1
     page: usize,
+    /// Whether a file is above or below this one
+    above: bool,
+    below: bool,
     total_pages: usize,
     total_panes: usize,
 }
@@ -196,8 +199,12 @@ impl Layout {
                     Some(i) if i + 1 < npanes => &m.right,
                     _ => &m.right_end,
                 },
-                up: if row.page > 1 { &m.up } else { &m.up_end },
-                down: if row.page < row.total_pages {
+                up: if row.page > 1 || row.above {
+                    &m.up
+                } else {
+                    &m.up_end
+                },
+                down: if row.page < row.total_pages || row.below {
                     &m.down
                 } else {
                     &m.down_end
@@ -296,6 +303,8 @@ impl Layout {
             spans: vec![],
             names: vec![],
             page,
+            above: g.above,
+            below: g.below,
             total_pages: g.total_pages,
             total_panes: g.total_panes,
         };
