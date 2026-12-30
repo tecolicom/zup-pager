@@ -102,12 +102,143 @@ fn auto_paginate_by_default() {
     assert!(strip(&zup(&["--no-auto-paginate", "en.txt"], (80, 40))).starts_with('┏'));
 }
 
+/// The first line of the output, without the colors
+fn top(args: &[&str]) -> String {
+    strip(zup(args, (170, 24)).lines().next().unwrap())
+}
+
+/// The lines of the top of the border
+fn tops(out: &str) -> Vec<String> {
+    let out = strip(out);
+    let top = out.lines().filter(|l| l.starts_with('┏'));
+    top.map(str::to_string).collect()
+}
+
 #[test]
-fn parallel() {
-    let out = zup(&["en.txt", "yamanashi.txt"], (170, 40));
-    let first = strip(out.lines().find(|l| l.contains('┏')).unwrap());
-    assert!(first.starts_with("┏ 1 ━"), "{first}");
-    assert_eq!(first.matches('┏').count(), 2);
+fn files_one_after_another() {
+    let t = tops(&zup(&["en.txt", "code.pl"], (170, 24)));
+    assert!(t[0].starts_with("┏ ▵ en.txt ▾ ━"), "{}", t[0]);
+    assert!(t[0].contains(" 1/") && t[0].contains(" 2/"), "{}", t[0]);
+    let second = t.iter().position(|l| l.contains("code.pl")).unwrap();
+    assert!(t[second].starts_with("┏ ▴ code.pl ▾ ━"), "{}", t[second]);
+    assert!(t[second].contains(" 1/"), "a new row: {}", t[second]);
+    assert!(t[second - 1].starts_with("┏ ▴ en.txt ▾ ━"));
+    let last = t.last().unwrap();
+    assert!(last.starts_with("┏ ▴ code.pl ▿ ━"), "{last}");
+}
+
+#[test]
+fn files_side_by_side() {
+    let out = top(&["-V", "en.txt", "yamanashi.txt"]);
+    assert!(out.starts_with("┏ en.txt ━"), "{out}");
+    assert!(out.contains("┏ yamanashi.txt ━"), "{out}");
+    assert!(out.contains(" 1/2 ┓") && out.contains(" 2/2 ┓"), "{out}");
+    // turned off
+    let args = ["-V", "--no-parallel", "en.txt", "yamanashi.txt"];
+    assert!(top(&args).starts_with("┏ ▵ en.txt ▾ "));
+}
+
+#[test]
+fn parallel_of_one_file() {
+    let size = (170, 24);
+    assert_eq!(zup(&["-V", "en.txt"], size), zup(&["en.txt"], size));
+    let text = std::fs::read(input_dir().join("en.txt")).unwrap();
+    let stdin = |args: &[&str]| zup_with(args, size, &[], Some(&text)).stdout;
+    assert_eq!(stdin(&["--no-pager", "-V"]), stdin(&["--no-pager"]));
+    assert_eq!(
+        zup(&["-V", "-e", "cat", "en.txt"], size),
+        zup(&["-e", "cat", "en.txt"], size)
+    );
+    let (_, debug) = dry_stream(&["-V"]);
+    assert!(debug.contains("stream=1"), "{debug}");
+}
+
+#[test]
+fn file_names() {
+    let files = ["./en.txt", "./code.pl"];
+    let with = |o: &[&str]| top(&[o, &files[..]].concat());
+    assert!(with(&["--filename=path"]).starts_with("┏ ▵ ./en.txt ▾ "));
+    assert!(with(&["-V", "--filename=path"]).starts_with("┏ ./en.txt "));
+    for o in [&["-H"][..], &["--filename=name"], &["--no-filename", "-H"]] {
+        assert!(with(o).starts_with("┏ ▵ en.txt ▾ "), "{o:?}");
+    }
+    for o in [&["--no-filename"][..], &["--no-filename", "-V"]] {
+        let t = with(o);
+        assert!(!t.contains("en.txt") && t.contains(" 1/"), "{t}");
+    }
+    // not for one file
+    assert!(!top(&["-H", "en.txt"]).contains("en.txt"));
+    let out = zup_with(&["--filename=foo", "en.txt"], (170, 24), &[], None);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("--filename: name or path expected, not 'foo'"),
+        "{err}"
+    );
+}
+
+#[test]
+fn page_number_place() {
+    let edges = |args: &[&str]| {
+        let out = strip(&zup(args, (170, 24)));
+        let lines: Vec<&str> = out.lines().take(23).collect();
+        (lines[0].to_string(), lines[22].to_string())
+    };
+    let (t, b) = edges(&["en.txt"]);
+    assert!(t.contains("━ 1/") && t.ends_with(" ┓"), "{t}");
+    assert!(!b.contains('/'), "{b}");
+    for style in [&["--bs=frame:bc"][..], &["--ac", "--bs=frame:bc", "--"]] {
+        let (t, b) = edges(&[style, &["en.txt"]].concat());
+        assert!(!t.contains(" 1/"), "{t}");
+        assert!(b.contains("─ 1/") && !b.trim_end().ends_with('/'), "{b}");
+    }
+    let (t, b) = edges(&["--no-page-number", "en.txt"]);
+    assert!(!t.contains('/') && !b.contains('/'), "{t} {b}");
+}
+
+#[test]
+fn names_without_the_top_line() {
+    let t = top(&["-V", "--bs=frame:bc", "en.txt", "code.pl"]);
+    assert!(t.starts_with(": en.txt ") && t.contains(": code.pl"), "{t}");
+    let out = strip(&zup(&["--bs=frame:bc", "en.txt", "code.pl"], (170, 24)));
+    assert!(!out.contains("en.txt"));
+}
+
+#[test]
+fn no_marks_with_output() {
+    let dir = Temp::new("marks");
+    let file = dir.join("out");
+    let args = ["-o", file.to_str().unwrap(), "en.txt", "code.pl"];
+    assert_eq!(zup_with(&args, (170, 24), &[], None).status.code(), Some(0));
+    let t = tops(&read(&dir, "out"));
+    assert!(t[0].starts_with("┏ en.txt ━"), "{}", t[0]);
+    assert!(!t.iter().any(|l| l.contains(['▵', '▴', '▾', '▿'])));
+}
+
+// mdee gives the files by one input, with their names in it
+#[test]
+fn pages_of_one_input() {
+    let text = b"\x1b]2674;file=a.md\x1b\\a\n\x0c\x1b]2674;file=b.md\x1b\\b\n";
+    let run = |o: &[&str]| {
+        let args = [&["--no-pager"], o, &["--ac", "--pages", "--"]].concat();
+        let out = zup_with(&args, (170, 24), &[], Some(text));
+        assert_eq!(out.status.code(), Some(0));
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let t = tops(&run(&[]));
+    assert_eq!(t.len(), 2);
+    assert!(t[0].starts_with("┏ ▵ a.md ▾ ") && t[1].starts_with("┏ ▴ b.md ▿ "));
+    let t = tops(&run(&["-V"]));
+    assert_eq!(t.len(), 1);
+    assert!(t[0].starts_with("┏ a.md ") && t[0].contains("┏ b.md "));
+}
+
+// the default -A does not take away what tells the files
+#[test]
+fn files_in_one_column() {
+    let t = tops(&zup(&["en.txt", "code.pl"], (80, 24)));
+    assert!(t[0].starts_with("┏ ▵ en.txt ▾ "), "{}", t[0]);
+    assert!(t.last().unwrap().starts_with("┏ ▴ code.pl ▿ "));
 }
 
 #[test]
@@ -349,7 +480,7 @@ fn less_keys_and_options() {
         )
     );
     assert_eq!(
-        to(&["-L", "en.txt", "yamanashi.txt"], &[]),
+        to(&["-L", "-V", "en.txt", "yamanashi.txt"], &[]),
         (
             "--file-size -S --shift=85 --rscroll=- --align-shift".into(),
             SIDE_KEYS.into()
@@ -372,7 +503,7 @@ fn less_keys_and_options() {
         ("--file-size".into(), String::new())
     );
     assert_eq!(
-        to(&["en.txt", "yamanashi.txt"], &[]),
+        to(&["-V", "en.txt", "yamanashi.txt"], &[]),
         ("--file-size".into(), String::new())
     );
     // the keys of the user come first

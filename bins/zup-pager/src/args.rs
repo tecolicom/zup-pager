@@ -30,7 +30,8 @@ const SPECS: &[Spec] = &[
     spec("F", &[], Kind::Flag),
     spec("auto_paginate", &["A"], Kind::Negatable),
     spec("lateral", &["L"], Kind::Negatable),
-    spec("filename", &["H"], Kind::Negatable),
+    spec("filename", &["H"], Kind::Attached),
+    spec("no_filename", &[], Kind::Flag),
     spec("grid", &["G"], Kind::Required),
     spec("pane", &["C"], Kind::Required),
     spec("row", &["R"], Kind::Required),
@@ -117,6 +118,15 @@ pub enum Style {
     Raw,
 }
 
+/// The name of a file on the border (--filename)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileName {
+    /// Without the directories
+    Base,
+    /// As it is given
+    Path,
+}
+
 /// The options of mdee, as they are given
 #[derive(Clone, Debug, Default)]
 pub struct MdOpts {
@@ -169,6 +179,7 @@ pub struct ZupOpts {
     pub pager: Option<String>,
     pub no_pager: bool,
     pub output: Option<String>,
+    /// -V: more than one file side by side
     pub parallel: bool,
     pub paginate: bool,
     /// The page not full shown when the input stops (with the input
@@ -184,6 +195,8 @@ pub struct ZupOpts {
     pub width: Option<usize>,
     pub border_style: Option<String>,
     pub page_number: bool,
+    /// The names of the files, when there are more than one
+    pub filename: Option<FileName>,
     /// --image: the types of the images shown below the lines which are
     /// images, or none
     pub image: Option<Vec<ansitext_image::Kind>>,
@@ -227,6 +240,7 @@ impl Default for ZupOpts {
             width: None,
             border_style: None,
             page_number: true,
+            filename: Some(FileName::Base),
             // all the images are shown by default, as mdee does
             image: Some(vec![
                 ansitext_image::Kind::Png,
@@ -235,8 +249,7 @@ impl Default for ZupOpts {
             ]),
             image_inline: None,
             page: false,
-            // the file names are shown by default
-            pass: vec!["--filename".into()],
+            pass: vec![],
             column_args: vec![],
             files: vec![],
         }
@@ -371,7 +384,18 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "auto_paginate" => o.auto_paginate = on,
             "lateral" => o.lateral = on,
             "document" => pass(vec![if on { "-D" } else { "--no-document" }.into()]),
-            "filename" => pass(vec![if on { "--filename" } else { "--no-filename" }.into()]),
+            "filename" => {
+                o.filename = Some(match v.as_str() {
+                    "" | "name" => FileName::Base,
+                    "path" => FileName::Path,
+                    _ => {
+                        return Err(invalid(format!(
+                            "--filename: name or path expected, not '{v}'"
+                        )));
+                    }
+                })
+            }
+            "no_filename" => o.filename = None,
             "grid" => o.grid = Some(v),
             "pane" => o.pane = Some(v),
             "row" => o.row = Some(v),
@@ -491,12 +515,6 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "geometry" => return Err(not_supported("--geometry")),
             _ => unreachable!("{name}"),
         }
-    }
-    if o.parallel {
-        o.pass.push("-V".into());
-    }
-    if o.page_number {
-        o.pass.extend(["--label".into(), "S= %n/%N ".into()]);
     }
     Ok(Action::Run(Box::new(o)))
 }

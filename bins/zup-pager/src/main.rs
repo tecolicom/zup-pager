@@ -590,7 +590,7 @@ struct Shown {
 
 /// Whether the input may be shown as it comes, by what is known before
 /// the layout (the plan knows the rest): the standard input or the
-/// output of -e, not of Markdown, not side by side, without a label of
+/// output of -e, not of Markdown, without a label of
 /// the user which tells the total of the panes or the pages
 fn streams(o: &ZupOpts) -> bool {
     let (input, name) = if o.exec {
@@ -600,7 +600,6 @@ fn streams(o: &ZupOpts) -> bool {
     };
     input
         && o.style == Style::Nup
-        && !o.parallel
         && !markdown::is_markdown(name, o.markdown)
         && !o
             .column_args

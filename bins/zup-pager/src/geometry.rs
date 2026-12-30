@@ -1,9 +1,13 @@
 //! The layout of the panes and the pager, as script/nup and the
 //! finalize of App::optex::up decide them for a terminal.
 
-use crate::args::ZupOpts;
-use ansitext_tools::CliError;
+use crate::args::{FileName, ZupOpts};
+use ansitext_color::Config;
+use ansitext_column::Place;
+use ansitext_tools::column_opts::{Action, parse_column_opts};
 use ansitext_tools::term::Source;
+use ansitext_tools::{CliError, default_rc};
+use getopt_ex::rc::Rc;
 
 /// The panes of the width of a page in one row, with `-L`
 const LATERAL_PANES: usize = 10000;
@@ -69,6 +73,35 @@ pub struct Plan {
     pub stream: bool,
 }
 
+/// The parts of the border: whether there is the line of the top, and
+/// the columns of the lines, without the margin
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BorderSize {
+    pub top: bool,
+    pub left: usize,
+    pub center: usize,
+    pub right: usize,
+}
+
+/// The border by the options of ansicolumn, or none when they are wrong
+/// (which is told later, when they are used)
+pub fn ask_border(ac_args: &[String], size: (usize, usize)) -> Option<BorderSize> {
+    let args = Rc::parse(default_rc::ANSICOLUMN)
+        .expand(ac_args.to_vec())
+        .ok()?;
+    let (Action::Run(opts), _) = parse_column_opts(args, size).ok()? else {
+        return None;
+    };
+    let s = opts.settings(1, &Config::default()).ok()?;
+    let width = |p| s.border.as_ref().map_or(0, |b| b.line_width(p));
+    Some(BorderSize {
+        top: s.border.as_ref().is_some_and(|b| b.has_line(Place::Top)),
+        left: width(Place::Left),
+        center: width(Place::Center),
+        right: width(Place::Right),
+    })
+}
+
 fn invalid(message: String) -> CliError {
     CliError::new(message, 2)
 }
@@ -78,6 +111,77 @@ fn numbers(s: &str, seps: &[char]) -> Option<(usize, Option<usize>)> {
         Some((c, r)) => Some((c.parse().ok()?, Some(r.parse().ok()?))),
         None => Some((s.parse().ok()?, None)),
     }
+}
+
+/// The options of ansicolumn for the files and the labels.  The name of
+/// the file is at the left of the top line of the border, and the number
+/// of the pane at the right.  For a style without the top line, the
+/// number is in the middle of the bottom line, and the names of files
+/// side by side are in the header of ansicolumn.
+fn labels(
+    o: &ZupOpts,
+    several: bool,
+    side_by_side: bool,
+    lateral: bool,
+    marked: bool,
+    stream: bool,
+    top: bool,
+) -> Vec<String> {
+    let mut args: Vec<String> = vec![];
+    if several {
+        // ansicolumn puts more than one file side by side by itself
+        args.push(if side_by_side { "-V" } else { "--no-parallel" }.into());
+    }
+    if side_by_side {
+        // the header, which ansicolumn shows by default
+        let header = o.filename.is_some() && !top;
+        args.push(
+            if header {
+                "--filename"
+            } else {
+                "--no-filename"
+            }
+            .into(),
+        );
+    }
+    if let Some(name) = o.filename.filter(|_| several && top) {
+        let mut name = match name {
+            FileName::Base => "%f",
+            FileName::Path => "%F",
+        }
+        .to_string();
+        // files one after another: whether there is a page or a file
+        // above and below, but not in a file, which is not scrolled
+        if !side_by_side && o.output.is_none() {
+            name = format!("%U{name}%D");
+            for m in ["UP=▴ ", "UP_END=▵ ", "DOWN= ▾", "DOWN_END= ▿"] {
+                args.extend(["--mark".into(), m.into()]);
+            }
+        }
+        // each pane has a file of its own, or goes out of the screen
+        let label = if side_by_side || lateral {
+            "--label"
+        } else {
+            "--page-label"
+        };
+        args.extend([label.into(), format!("NW= {name} @1")]);
+    }
+    let mut number = match (o.page_number, stream) {
+        (false, _) => "",
+        // the total is not known
+        (true, true) => "%n",
+        (true, false) => "%n/%N",
+    }
+    .to_string();
+    if marked {
+        number = format!("%L{number}%R");
+    }
+    if !number.is_empty() {
+        let place = if top { "NE" } else { "S" };
+        let end = if top { "@1" } else { "" };
+        args.extend(["--label".into(), format!("{place}= {number} {end}")]);
+    }
+    args
 }
 
 /// The plan for the options, the terminal and the environment.
@@ -98,12 +202,17 @@ pub fn plan(
 ) -> Result<Plan, CliError> {
     let mut debug = vec![];
     let mut pass = o.pass.clone();
-    // the output of the command of -e is one document
-    let side_by_side = o.parallel || (o.files.len() > 1 && !o.exec);
+    // More than one file are shown one after another, each in pages of
+    // its own, or side by side with -V.  The output of the command of -e
+    // is one document; one input is several files with --pages of
+    // ansicolumn, as mdee gives.
+    let several = (o.files.len() > 1 && !o.exec) || o.column_args.iter().any(|a| a == "--pages");
+    let side_by_side = several && o.parallel;
+    let one_by_one = several && !o.parallel;
     let paginate = o.paginate && !side_by_side;
-    if side_by_side && o.page_number {
-        pass.extend(["--label".into(), "NW= %n @1".into()]);
-    }
+    // -A is not for files one after another: the border has their names,
+    // and without it and the pages nothing would tell where a file ends
+    let auto_paginate = o.auto_paginate && !one_by_one;
     // up.pm
     let (mut pane, mut row) = (None, None);
     if let Some(p) = &o.pane {
@@ -126,6 +235,7 @@ pub fn plan(
         pane = pane.or(Some(c));
         row = row.or(Some(r));
     }
+    let marked = o.lateral && o.output.is_none() && (paginate || side_by_side);
     let mut lateral = o.lateral && o.output.is_none() && (paginate || side_by_side);
     if lateral && row.is_some() {
         return Err(invalid(
@@ -133,13 +243,6 @@ pub fn plan(
         ));
     }
     if lateral {
-        if side_by_side {
-            let n = if o.page_number { "%n" } else { "" };
-            pass.extend(["--label".into(), format!("NW= %L{n}%R @1")]);
-        } else if paginate {
-            let n = if o.page_number { "%n/%N" } else { "" };
-            pass.extend(["--label".into(), format!("S= %L{n}%R ")]);
-        }
         for m in ["LEFT=◂ ", "LEFT_END=◃ ", "RIGHT= ▸", "RIGHT_END= ▹"] {
             pass.extend(["--mark".into(), m.into()]);
         }
@@ -161,7 +264,7 @@ pub fn plan(
         show(row),
         show(height)
     ));
-    if lateral && o.auto_paginate && cols <= 1 {
+    if lateral && auto_paginate && cols <= 1 {
         lateral = false;
         pass.extend([
             "--mark".into(),
@@ -170,7 +273,7 @@ pub fn plan(
             "RIGHT_END=".into(),
         ]);
     }
-    let single = o.auto_paginate && cols <= 1 && !lateral;
+    let single = auto_paginate && cols <= 1 && !lateral;
     let no_page = !paginate || single;
     let border: Vec<String> = match (&o.border_style, single) {
         (Some(bs), _) => vec![format!("--bs={bs}")],
@@ -179,14 +282,6 @@ pub fn plan(
     };
     let env = |k: &str| get_env(k).filter(|v| !v.is_empty());
     let stream = stream && !lateral && (!no_page || single);
-    if stream {
-        // the total of the pages is not known
-        for p in &mut pass {
-            if p.contains("%n/%N") {
-                *p = p.replace("%n/%N", "%n");
-            }
-        }
-    }
     let mut pager = o.pager.clone().unwrap_or_else(|| {
         (!no_page)
             .then(|| env("ZUP_PAGE_PAGER"))
@@ -309,6 +404,19 @@ pub fn plan(
     if no_page {
         ac_args.push("--no-page".into());
     }
+    let ask = [&ac_args, &pass, &o.column_args]
+        .map(|a| a.as_slice())
+        .concat();
+    let top = ask_border(&ask, term).is_none_or(|b| b.top);
+    ac_args.extend(labels(
+        o,
+        several,
+        side_by_side,
+        lateral,
+        marked,
+        stream,
+        top,
+    ));
     ac_args.extend(pass);
     ac_args.extend(o.column_args.iter().cloned());
     let pager = (!o.no_pager && !pager.is_empty() && o.output.is_none()).then_some(pager);
@@ -325,7 +433,7 @@ pub fn plan(
         paged: !no_page && !lateral,
         lateral,
         less_version: version,
-        image_pane: (row.is_some() || o.page) && !single && !o.parallel,
+        image_pane: (row.is_some() || o.page) && !single && !side_by_side,
         lesskey,
         ac_args,
         pager,

@@ -10,12 +10,13 @@ as mdee does (the files named .md, .markdown, .mkd and .mdown).
      -n  --dryrun           print the options of ansicolumn and the pager
      -e  --exec             run the command, and show its output: the
                             options end at the command
-     -V  --parallel         parallel view mode
+     -V  --[no-]parallel    show files side by side
      -D  --document         document mode (default: on)
      -F  --no-paginate      disable page mode
-     -A  --auto-paginate    no pages in a single column (default: on)
+     -A  --auto-paginate    no pages in a single column, but for files one
+                            after another (default: on)
      -L  --lateral          pages or files in one row, scrolled sideways
-     -H  --filename         show filename headers (default: on)
+     -H  --filename[=path]  file name, or path, on border (default: on)
      -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
      -G  --grid=#x#         number of columns and rows (e.g., 2x2)
      -R  --row=#            number of rows
