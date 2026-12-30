@@ -1,67 +1,33 @@
 //! Tests of lire.
 
-use std::io::Write;
+mod common;
+
+use common::{Temp, fake_less, less_args_of, lire as lire_cmd, output, path_with, read};
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 fn input_dir() -> PathBuf {
-    std::env::var_os("ANSI_CONFORMANCE_DIR")
-        .map_or_else(
-            || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../conformance"),
-            PathBuf::from,
-        )
-        .join("data/column-input")
+    common::conformance().join("data/column-input")
 }
 
-/// lire in the input directory of the conformance data, without the
-/// settings of the user, the terminal and the pager
+/// lire in the input directory of the conformance data, in a terminal
+/// of the size, with the variables and the input
 fn lire_with(
     args: &[&str],
     size: (usize, usize),
     env: &[(&str, &str)],
     input: Option<&[u8]>,
 ) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
+    let mut cmd = lire_cmd();
     cmd.args(args)
         .current_dir(input_dir())
-        .env("ANSI_RS_NO_TTY", "1")
-        .env("GETOPTEX_NO_USER_SETTINGS", "1")
         .env("COLUMNS", size.0.to_string())
         .env("LINES", size.1.to_string())
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (k, _) in std::env::vars() {
-        if [
-            "LIRE",
-            "NUP",
-            "LESS",
-            "ANSICOLOR",
-            "TMUX",
-            "STY",
-            "INSIDE_EMACS",
-        ]
-        .iter()
-        .any(|p| k.starts_with(p))
-            || ["COLORTERM", "TERM_BGCOLOR", "NO_COLOR"].contains(&k.as_str())
-        {
-            cmd.env_remove(k);
-        }
-    }
-    for (k, v) in env {
-        cmd.env(k, v);
-    }
-    let mut child = cmd.spawn().unwrap();
-    if let Some(input) = input {
-        let _ = child.stdin.take().unwrap().write_all(input);
-    }
-    child.wait_with_output().unwrap()
+        .envs(env.iter().copied());
+    output(&mut cmd, input)
 }
 
+/// The output of lire without the pager, which ends well
 fn lire(args: &[&str], size: (usize, usize)) -> String {
     let mut a = vec!["--no-pager"];
     a.extend(args);
@@ -164,7 +130,7 @@ fn ac_passthrough() {
 #[test]
 fn no_ansicolumn_rc() {
     // the rc file of ansicolumn is not read: that of lire is
-    let dir = std::env::temp_dir().join(format!("lire-acrc-{}", std::process::id()));
+    let dir = Temp::new("acrc");
     std::fs::create_dir_all(dir.join("ansicolumn")).unwrap();
     std::fs::write(
         dir.join("ansicolumn/ansicolumnrc"),
@@ -178,7 +144,6 @@ fn no_ansicolumn_rc() {
     let args = ["--no-pager", "--no-auto-paginate", "-C2"];
     let file = lire_with(&[&args[..], &["en.txt"]].concat(), (80, 40), &env, None);
     let stdin = lire_with(&args, (80, 40), &env, Some(b"a\nb\n"));
-    std::fs::remove_dir_all(&dir).unwrap();
     for out in [file, stdin] {
         assert!(out.status.success());
         let text = String::from_utf8(out.stdout).unwrap();
@@ -205,7 +170,7 @@ fn lire_opts_and_rc() {
         &["-A", "en.txt"],
         &[("LIRE_OPTS", "--no-auto-paginate")]
     )));
-    let dir = std::env::temp_dir().join(format!("lire-rc-{}", std::process::id()));
+    let dir = Temp::new("rc");
     std::fs::create_dir_all(dir.join("lire")).unwrap();
     std::fs::write(
         dir.join("lire/lirerc"),
@@ -223,7 +188,6 @@ fn lire_opts_and_rc() {
         &["en.txt"],
         &[("NUP_OPTS", "--no-auto-paginate")]
     )));
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -269,8 +233,7 @@ fn stdin() {
 
 #[test]
 fn pager_env() {
-    let dir = std::env::temp_dir().join(format!("lire-pager-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = Temp::new("pager");
     let out = dir.join("out");
     let pager = format!("--pager=cat >{}", out.display());
     let o = lire_with(&[&pager, "en.txt"], (170, 40), &[], None);
@@ -307,17 +270,15 @@ fn pager_env() {
         std::fs::read_to_string(&file).unwrap(),
         lire(&["en.txt"], (170, 40))
     );
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn interrupt_while_paging() {
     // ^C goes to the pager (less stops a search by it): lire waits for it
-    let dir = std::env::temp_dir().join(format!("lire-int-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = Temp::new("int");
     let out = dir.join("out");
     let started = dir.join("started");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lire"))
+    let mut child = lire_cmd()
         .arg(format!(
             "--pager=touch {}; sleep 1; cat >{}",
             started.display(),
@@ -325,9 +286,8 @@ fn interrupt_while_paging() {
         ))
         .arg("en.txt")
         .current_dir(input_dir())
-        .env("ANSI_RS_NO_TTY", "1")
-        .env("GETOPTEX_NO_USER_SETTINGS", "1")
-        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
         .spawn()
         .unwrap();
     // after the pager starts, however busy the machine is
@@ -339,7 +299,7 @@ fn interrupt_while_paging() {
     }
     assert!(started.exists());
     std::thread::sleep(std::time::Duration::from_millis(100));
-    let kill = Command::new("kill")
+    let kill = std::process::Command::new("kill")
         .args(["-INT", &child.id().to_string()])
         .status()
         .unwrap();
@@ -351,46 +311,16 @@ fn interrupt_while_paging() {
             .unwrap()
             .contains("DESCRIPTION")
     );
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// What lire gives to less: a less in PATH which writes its arguments
-/// and LESSKEY_CONTENT, and answers --version as less 716 (or an old
-/// one without --align-shift and --align-record, with FAKE_LESS_OLD)
+/// What lire gives to less: the arguments and LESSKEY_CONTENT which the
+/// fake less in PATH gets (less 716, or an old one without
+/// --align-shift and --align-record with FAKE_LESS_OLD)
 fn to_less(args: &[&str], env: &[(&str, &str)]) -> (String, String) {
-    let dir = std::env::temp_dir().join(format!(
-        "lire-less-{}-{}",
-        std::process::id(),
-        args.join("_").replace('/', "")
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let less = dir.join("less");
-    std::fs::write(
-        &less,
-        r#"#!/bin/sh
-case "$*" in
-*--version*)
-    echo "less 716 (POSIX regular expressions)"
-    if [ -n "${FAKE_LESS_OLD:-}" ]; then
-        echo "There is no --align-shift option"
-        echo "There is no --align-record option"
-    fi
-    exit 0 ;;
-esac
-printf '%s\n' "$*" > "$FAKE_LESS_OUT.args"
-printf '%s' "${LESSKEY_CONTENT:-}" > "$FAKE_LESS_OUT.keys"
-cat > /dev/null
-"#,
-    )
-    .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&less, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let out = dir.join("out");
-    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
-    let mut e = vec![
-        ("PATH", path.as_str()),
-        ("FAKE_LESS_OUT", out.to_str().unwrap()),
-    ];
+    let dir = Temp::new(&format!("less-{}", args.join("_").replace('/', "")));
+    fake_less(&dir);
+    let path = path_with(&dir);
+    let mut e = vec![("PATH", path.as_str())];
     e.extend(env);
     let o = lire_with(args, (170, 24), &e, None);
     assert_eq!(
@@ -399,11 +329,7 @@ cat > /dev/null
         "{}",
         String::from_utf8_lossy(&o.stderr)
     );
-    let read =
-        |ext: &str| std::fs::read_to_string(format!("{}.{ext}", out.display())).unwrap_or_default();
-    let got = (read("args").trim_end().to_string(), read("keys"));
-    std::fs::remove_dir_all(&dir).unwrap();
-    got
+    (less_args_of(&dir, 1), read(&dir, "keys.1"))
 }
 
 // the keys and the options of less, as nup (App::optex::up) gives them
@@ -552,18 +478,15 @@ fn exec_arguments_as_they_are() {
         None,
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "--ac --invalid\n");
-    let home = std::env::temp_dir().join(format!("lire-exec-rc-{}", std::process::id()));
+    let home = Temp::new("exec-rc");
     std::fs::create_dir_all(home.join(".config/lire")).unwrap();
     std::fs::write(home.join(".config/lire/lirerc"), "option --xx --yy\n").unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_lire"))
+    let out = lire_cmd()
         .args(["-s", "cat", "-e", "echo", "--xx"])
-        .env("HOME", &home)
+        .env("HOME", &*home)
         .env_remove("GETOPTEX_NO_USER_SETTINGS")
-        .env_remove("LIRE_OPTS")
-        .stdin(Stdio::null())
         .output()
         .unwrap();
-    let _ = std::fs::remove_dir_all(&home);
     assert_eq!(String::from_utf8_lossy(&out.stdout), "--xx\n");
 }
 
@@ -712,7 +635,8 @@ fn dry_stream(args: &[&str]) -> (String, String) {
 #[test]
 fn stream_same_as_file() {
     let text: String = (1..=1000).map(|i| format!("{i}\n")).collect();
-    let file = std::env::temp_dir().join(format!("lire-stream-{}.txt", std::process::id()));
+    let dir = Temp::new("stream");
+    let file = dir.join("in.txt");
     std::fs::write(&file, &text).unwrap();
     let from_file = lire(&["--no-page-number", file.to_str().unwrap()], (170, 40));
     // the input goes on after the first second: it is streamed
@@ -723,7 +647,6 @@ fn stream_same_as_file() {
         &[],
         None,
     );
-    std::fs::remove_file(&file).unwrap();
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(String::from_utf8(out.stdout).unwrap(), from_file);
 }
@@ -740,14 +663,14 @@ fn exec_not_run_on_error() {
         (&["--highlight=nosuch", "--markdown", "-s", "cat"], "nosuch"),
     ];
     for (n, (opts, want)) in cases.iter().enumerate() {
-        let mark = std::env::temp_dir().join(format!("lire-ran-{}-{n}", std::process::id()));
+        let dir = Temp::new(&format!("ran-{n}"));
+        let mark = dir.join("ran");
         let start = std::time::Instant::now();
         let cmd = format!("touch {}; sleep 60", mark.display());
         let mut args = opts.to_vec();
         args.extend(["-e", "sh", "-c", &cmd]);
         let out = lire_with(&args, (170, 40), &[], None);
         let ran = mark.exists();
-        let _ = std::fs::remove_file(&mark);
         assert_eq!(out.status.code(), Some(2), "{opts:?}");
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(err.contains(want), "{opts:?} {err}");
@@ -848,27 +771,10 @@ fn exec_pager_gone_kills() {
 /// The lines a less in PATH gets from lire -e with a pause in the
 /// output, with the pager given
 fn to_less_stream(pager: &str) -> usize {
-    let dir = std::env::temp_dir().join(format!(
-        "lire-less-stream-{}-{}",
-        std::process::id(),
-        pager.replace(' ', "_")
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let less = dir.join("less");
-    std::fs::write(
-        &less,
-        "#!/bin/sh\ncase \"$*\" in *--version*) echo 'less 716'; exit 0 ;; esac\ncat > \"$FAKE_LESS_OUT\"\n",
-    )
-    .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&less, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let out = dir.join("out");
-    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
-    let env = [
-        ("PATH", path.as_str()),
-        ("FAKE_LESS_OUT", out.to_str().unwrap()),
-        ("LIRE_PAGER", pager),
-    ];
+    let dir = Temp::new(&format!("less-stream-{}", pager.replace(' ', "_")));
+    fake_less(&dir);
+    let path = path_with(&dir);
+    let env = [("PATH", path.as_str()), ("LIRE_PAGER", pager)];
     let o = lire_with(
         &["-C2", "-P8", "-e", "sh", "-c", "seq 3; sleep 2; seq 4 5"],
         (80, 24),
@@ -876,9 +782,7 @@ fn to_less_stream(pager: &str) -> usize {
         None,
     );
     assert_eq!(o.status.code(), Some(0));
-    let n = std::fs::read_to_string(&out).unwrap().lines().count();
-    std::fs::remove_dir_all(&dir).unwrap();
-    n
+    read(&dir, "out.1").lines().count()
 }
 
 #[test]
@@ -908,35 +812,18 @@ fn no_stream_with_layout_of_all() {
 /// The arguments a less in PATH gets from lire, and the lines given to
 /// it, with the standard input
 fn less_args(args: &[&str], stdin: Option<&[u8]>) -> (String, String) {
-    let dir = std::env::temp_dir().join(format!(
-        "lire-less-args-{}-{}",
-        std::process::id(),
+    let dir = Temp::new(&format!(
+        "less-args-{}",
         args.join("_").replace(['/', ' ', ';'], "_")
     ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let less = dir.join("less");
-    std::fs::write(
-        &less,
-        "#!/bin/sh\ncase \"$*\" in *--version*) echo 'less 716'; exit 0 ;; esac\necho \"$*\" > \"$FAKE_LESS_ARGS\"\ncat > \"$FAKE_LESS_OUT\"\n",
-    )
-    .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&less, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let (a, out) = (dir.join("args"), dir.join("out"));
-    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
-    let env = [
-        ("PATH", path.as_str()),
-        ("FAKE_LESS_ARGS", a.to_str().unwrap()),
-        ("FAKE_LESS_OUT", out.to_str().unwrap()),
-    ];
-    let o = lire_with(args, (170, 40), &env, stdin);
+    fake_less(&dir);
+    let path = path_with(&dir);
+    let o = lire_with(args, (170, 40), &[("PATH", path.as_str())], stdin);
     assert_eq!(o.status.code(), Some(0));
-    let got = (
-        std::fs::read_to_string(&a).unwrap().trim().to_string(),
-        std::fs::read_to_string(&out).unwrap(),
-    );
-    std::fs::remove_dir_all(&dir).unwrap();
-    got
+    (
+        less_args_of(&dir, 1).trim().to_string(),
+        read(&dir, "out.1"),
+    )
 }
 
 #[test]

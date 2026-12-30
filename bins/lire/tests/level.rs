@@ -1,114 +1,26 @@
 //! The stage of formatting changed by the keys of less: a fake less
 //! which does what the keys do.
 
+mod common;
+
+use common::{Temp, clean, executable, fake_less, lire, output, path_with, read};
 use std::fs;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::path::Path;
+use std::process::{Command, Output};
 
 fn data(name: &str) -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../conformance/data/mdee-input")
-        .join(name)
-        .to_str()
-        .unwrap()
-        .to_string()
-}
-
-/// A directory of its own for a test, removed at the end
-struct Temp(PathBuf);
-
-impl std::ops::Deref for Temp {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
+    common::data("mdee-input", name)
 }
 
 fn temp(name: &str) -> Temp {
-    let dir = std::env::temp_dir().join(format!("lire-level-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    Temp(dir)
+    Temp::new(&format!("level-{name}"))
 }
 
-/// A fake less in the directory: it answers --version, keeps what it is
-/// given in out.N, args.N and keys.N, and, when level.N says a level,
-/// does what the key of the level does: it writes the lines to the
-/// bottom of the screen (bottom.N, or 39) in $LIRE_LEVEL_DIR/LEVEL, and
-/// ends by SIGTERM
-const FAKE_LESS: &str = r#"#!/bin/sh
-for a; do case $a in --version) echo "less 716"; exit 0;; esac; done
-T=$(dirname "$0")
-n=$(cat "$T/count" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$T/count"
-cat > "$T/out.$n"
-printf '%s\n' "$@" > "$T/args.$n"
-printf '%s' "$LESSKEY_CONTENT" > "$T/keys.$n"
-if [ -f "$T/level.$n" ]; then
-    [ -n "$LIRE_LEVEL_DIR" ] || exit 7
-    b=$(cat "$T/bottom.$n" 2>/dev/null || echo 39)
-    echo "    $b" > "$LIRE_LEVEL_DIR/$(cat "$T/level.$n")"
-    [ -f "$T/nokill.$n" ] && exit 0
-    kill -TERM $$
-fi
-exit 0
-"#;
-
-fn fake_less(dir: &Path) -> String {
-    use std::os::unix::fs::PermissionsExt;
-    let less = dir.join("less");
-    fs::write(&less, FAKE_LESS).unwrap();
-    fs::set_permissions(&less, fs::Permissions::from_mode(0o755)).unwrap();
-    less.to_str().unwrap().to_string()
-}
-
+/// lire with the input (none, an empty one), and the variables
 fn run(args: &[&str], stdin: Option<&str>, env: &[(&str, &str)]) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
-    for (k, _) in std::env::vars() {
-        if [
-            "LIRE",
-            "NUP",
-            "LESS",
-            "ANSICOLOR",
-            "TMUX",
-            "STY",
-            "INSIDE_EMACS",
-        ]
-        .iter()
-        .any(|p| k.starts_with(p))
-            || k == "GETOPTEX_NO_USER_SETTINGS"
-            || k == "TERM_BGCOLOR"
-        {
-            cmd.env_remove(&k);
-        }
-    }
-    cmd.env("ANSI_RS_NO_TTY", "1")
-        .env("GETOPTEX_NO_USER_SETTINGS", "1")
-        .env("HOME", std::env::temp_dir())
-        .env("COLUMNS", "170")
-        .env("LINES", "40")
-        .envs(env.iter().copied())
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn().unwrap();
-    let mut input = child.stdin.take().unwrap();
-    if let Some(s) = stdin {
-        input.write_all(s.as_bytes()).unwrap();
-    }
-    drop(input);
-    child.wait_with_output().unwrap()
-}
-
-fn read(dir: &Path, name: &str) -> String {
-    fs::read_to_string(dir.join(name)).unwrap_or_default()
+    let mut cmd = lire();
+    cmd.envs(env.iter().copied()).args(args);
+    output(&mut cmd, Some(stdin.unwrap_or_default().as_bytes()))
 }
 
 fn uncolor(s: &str) -> String {
@@ -464,29 +376,14 @@ fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
         dir.display()
     );
     let mut cmd = Command::new("sh");
-    for (k, _) in std::env::vars() {
-        if [
-            "LIRE",
-            "NUP",
-            "LESS",
-            "ANSICOLOR",
-            "TMUX",
-            "STY",
-            "INSIDE_EMACS",
-        ]
-        .iter()
-        .any(|p| k.starts_with(p))
-        {
-            cmd.env_remove(&k);
-        }
+    // the terminal of script: its size, and TERM for less
+    clean(&mut cmd).env_remove("ANSI_RS_NO_TTY");
+    if let Ok(term) = std::env::var("TERM") {
+        cmd.env("TERM", term);
     }
     // the terminal of script, which does not answer, is not asked: the
     // keys would be read meanwhile
-    cmd.env("GETOPTEX_NO_USER_SETTINGS", "1")
-        .env("HOME", std::env::temp_dir())
-        .env("COLUMNS", "170")
-        .env("LINES", "40")
-        .env("LIRE_PROBE", "")
+    cmd.env("LIRE_PROBE", "")
         .args(["-c", &script])
         .status()
         .ok()?;
@@ -552,12 +449,9 @@ while IFS= read -r l; do printf '\033[33m%s\033[0m\n' "$l"; done
 // level, nor for a block of the same code
 #[test]
 fn code_colored_once() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = temp("colored-once");
     let less = fake_less(&dir);
-    let sky = dir.join("skylighting");
-    fs::write(&sky, COUNTING_SKYLIGHTING).unwrap();
-    fs::set_permissions(&sky, fs::Permissions::from_mode(0o755)).unwrap();
+    executable(&dir, "skylighting", COUNTING_SKYLIGHTING);
     let md = dir.join("a.md");
     fs::write(
         &md,
@@ -565,7 +459,7 @@ fn code_colored_once() {
     )
     .unwrap();
     fs::write(dir.join("level.1"), "1").unwrap();
-    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let path = path_with(&dir);
     let out = run(
         &["--pager", &less, md.to_str().unwrap()],
         None,
@@ -590,17 +484,14 @@ while IFS= read -r l; do printf '\033[33m%s\033[0m\n' "$l"; done
 // the blocks are colored at the same time, not one after another
 #[test]
 fn code_colored_together() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = temp("colored-together");
-    let sky = dir.join("skylighting");
-    fs::write(&sky, SLOW_SKYLIGHTING).unwrap();
-    fs::set_permissions(&sky, fs::Permissions::from_mode(0o755)).unwrap();
+    executable(&dir, "skylighting", SLOW_SKYLIGHTING);
     let md = dir.join("a.md");
     let text: String = (1..=4)
         .map(|i| format!("```bash\necho {i}\n```\n\n"))
         .collect();
     fs::write(&md, text).unwrap();
-    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let path = path_with(&dir);
     let start = std::time::Instant::now();
     let out = run(
         &["--no-pager", md.to_str().unwrap()],

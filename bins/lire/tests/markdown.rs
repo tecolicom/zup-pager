@@ -1,23 +1,10 @@
 //! Markdown in lire: the files told by their names, formatted as mdee
 //! does, and laid out in the panes.
 
-use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+mod common;
 
-fn data(dir: &str, name: &str) -> String {
-    std::env::var_os("ANSI_CONFORMANCE_DIR")
-        .map_or_else(
-            || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../conformance"),
-            PathBuf::from,
-        )
-        .join("data")
-        .join(dir)
-        .join(name)
-        .to_str()
-        .unwrap()
-        .to_string()
-}
+use common::{Temp, data, executable, lire, output, path_with};
+use std::process::Output;
 
 fn md(name: &str) -> String {
     data("mdee-input", name)
@@ -33,42 +20,9 @@ fn run(args: &[&str], input: Option<&[u8]>) -> Output {
 }
 
 fn run_with(args: &[&str], input: Option<&[u8]>, env: &[(&str, &str)]) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
-    cmd.args(args)
-        .env("ANSI_RS_NO_TTY", "1")
-        .env("GETOPTEX_NO_USER_SETTINGS", "1")
-        .env("COLUMNS", "170")
-        .env("LINES", "40")
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (k, _) in std::env::vars() {
-        if [
-            "LIRE",
-            "NUP",
-            "LESS",
-            "ANSICOLOR",
-            "TMUX",
-            "STY",
-            "INSIDE_EMACS",
-        ]
-        .iter()
-        .any(|p| k.starts_with(p))
-            || ["COLORTERM", "TERM_BGCOLOR", "NO_COLOR"].contains(&k.as_str())
-        {
-            cmd.env_remove(k);
-        }
-    }
-    cmd.envs(env.iter().copied());
-    let mut child = cmd.spawn().unwrap();
-    if let Some(input) = input {
-        let _ = child.stdin.take().unwrap().write_all(input);
-    }
-    child.wait_with_output().unwrap()
+    let mut cmd = lire();
+    cmd.args(args).envs(env.iter().copied());
+    output(&mut cmd, input)
 }
 
 /// The text without the ANSI sequences (CSI and OSC)
@@ -339,25 +293,25 @@ fn style_pager_without_pager() {
     }
 }
 
-/// A file of its own, removed at the end
-struct TempFile(PathBuf);
+/// A file of its own, in a directory removed at the end
+struct TempFile {
+    /// kept to be removed at the end
+    _dir: Temp,
+    path: String,
+}
 
 impl TempFile {
     fn new(name: &str, text: &str) -> TempFile {
-        let dir = std::env::temp_dir().join(format!("lire-md-{}-{name}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = Temp::new(&format!("md-{name}"));
         let path = dir.join(name);
         std::fs::write(&path, text).unwrap();
-        TempFile(path)
+        TempFile {
+            path: path.to_str().unwrap().to_string(),
+            _dir: dir,
+        }
     }
     fn path(&self) -> &str {
-        self.0.to_str().unwrap()
-    }
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(self.0.parent().unwrap());
+        &self.path
     }
 }
 
@@ -398,15 +352,11 @@ while IFS= read -r l; do printf '\033[33m%s\033[0m\n' "$l"; done
 // style of --highlight=NAME:STYLE
 #[test]
 fn fence_by_other_name_and_style() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("lire-sky-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let sky = dir.join("skylighting");
-    std::fs::write(&sky, FAKE_SKYLIGHTING).unwrap();
-    std::fs::set_permissions(&sky, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = Temp::new("sky");
+    executable(&dir, "skylighting", FAKE_SKYLIGHTING);
     let f = dir.join("a.md");
     std::fs::write(&f, "```sh\necho hi\n```\n").unwrap();
-    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let path = path_with(&dir);
     let out = run_with(
         &[
             "--highlight=pandoc:breezedark",
@@ -419,7 +369,6 @@ fn fence_by_other_name_and_style() {
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     let args = std::fs::read_to_string(dir.join("args")).unwrap_or_default();
-    std::fs::remove_dir_all(&dir).unwrap();
     assert!(text.contains("\x1b[33mecho hi"), "{text:?}");
     assert!(args.contains("-S\nbreezedark\n"), "{args}");
 }

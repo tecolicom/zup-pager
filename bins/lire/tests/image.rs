@@ -1,105 +1,35 @@
 //! The images of Markdown in lire (--image): shown below a line which is
 //! an image, in a terminal of the kitty protocol, to a new less.
 
+mod common;
+
+use common::{Temp, fake_less, file, lire, read};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
-
-/// A directory of its own for a test, removed at the end
-struct Temp(PathBuf);
-
-impl std::ops::Deref for Temp {
-    type Target = Path;
-    fn deref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 /// A directory with t.md, which has an image of 640x400, and g.png
 fn temp(name: &str) -> Temp {
-    let dir = std::env::temp_dir().join(format!("lire-image-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
+    let dir = Temp::new(&format!("image-{name}"));
     image::RgbImage::from_fn(640, 400, |x, y| image::Rgb([x as u8, y as u8, 3]))
         .save(dir.join("g.png"))
         .unwrap();
     fs::write(dir.join("t.md"), "# T\n\ntext\n\n![a](g.png)\n\nend\n").unwrap();
-    Temp(dir)
+    dir
 }
 
-/// A fake less: it answers --version with $FAKE_VERSION, keeps the text
-/// in out.N, its arguments in args.N and the environment of the images
-/// in env.N, and does what the key of a level does when level.N says
-/// one, with the lines to the bottom of the screen in bottom.N (or 39)
-const FAKE_LESS: &str = r#"#!/bin/sh
-for a; do case $a in --version) echo "less ${FAKE_VERSION:-716}"; exit 0;; esac; done
-T=$(dirname "$0")
-n=$(cat "$T/count" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$T/count"
-cat > "$T/out.$n"
-printf '%s\n' "$@" > "$T/args.$n"
-printf 'LESSUTFCHARDEF=%s\nLESSANSIOSCCHARS=%s\nLESSANSIOSCALLOW=%s\n' \
-    "$LESSUTFCHARDEF" "$LESSANSIOSCCHARS" "$LESSANSIOSCALLOW" > "$T/env.$n"
-if [ -f "$T/level.$n" ]; then
-    echo "    $(cat "$T/bottom.$n" 2>/dev/null || echo 39)" > "$LIRE_LEVEL_DIR/n" && mv "$LIRE_LEVEL_DIR/n" "$LIRE_LEVEL_DIR/$(cat "$T/level.$n")"
-    kill -TERM $$
-fi
-exit 0
-"#;
-
-fn fake_less(dir: &Path) -> String {
-    use std::os::unix::fs::PermissionsExt;
-    let less = dir.join("less");
-    fs::write(&less, FAKE_LESS).unwrap();
-    fs::set_permissions(&less, fs::Permissions::from_mode(0o755)).unwrap();
-    less.to_str().unwrap().to_string()
-}
-
-/// lire in herdr (HERDR_ENV), without the settings of the user and the
-/// terminal, its output to a pipe
 fn run(args: &[&str], env: &[(&str, &str)]) -> Output {
     run_without(args, env, &[])
 }
 
-/// lire as run(), without the variables `remove`
+/// lire in a terminal of 256 colors, which herdr runs (so that the
+/// images are sent as data), with the variables, without those `remove`
 fn run_without(args: &[&str], env: &[(&str, &str)], remove: &[&str]) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
-    for (k, _) in std::env::vars() {
-        if [
-            "LIRE",
-            "NUP",
-            "LESS",
-            "ANSICOLOR",
-            "TERM",
-            "HERDR",
-            "TMUX",
-            "STY",
-            "INSIDE_EMACS",
-        ]
-        .iter()
-        .any(|p| k.starts_with(p))
-            || k == "GETOPTEX_NO_USER_SETTINGS"
-        {
-            cmd.env_remove(&k);
-        }
-    }
-    cmd.env("GETOPTEX_NO_USER_SETTINGS", "1")
-        .env("ANSI_RS_NO_TTY", "1")
-        .env("HOME", std::env::temp_dir())
-        .env("COLUMNS", "170")
-        .env("LINES", "40")
-        .env("TERM", "xterm-256color")
+    let mut cmd = lire();
+    cmd.env("TERM", "xterm-256color")
         .env("HERDR_ENV", "1")
         .envs(env.iter().copied())
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .args(args);
     for r in remove {
         cmd.env_remove(r);
     }
@@ -112,14 +42,6 @@ fn stdout(o: &Output) -> String {
 
 fn has_image(s: &str) -> bool {
     s.contains("\x1b_Ga=T,U=1,") && s.contains('\u{10EEEE}')
-}
-
-fn file(d: &Path, name: &str) -> String {
-    d.join(name).to_str().unwrap().to_string()
-}
-
-fn read(d: &Path, name: &str) -> String {
-    fs::read_to_string(d.join(name)).unwrap_or_default()
 }
 
 #[test]
