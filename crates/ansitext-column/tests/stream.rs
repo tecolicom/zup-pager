@@ -281,3 +281,27 @@ fn flush_blank_after_flush_is_empty() {
     assert!(st.flush().is_empty());
     assert!(!st.pending());
 }
+
+// the name in the text is taken as the lines come, and not shown
+#[test]
+fn the_name_of_the_file_in_the_text() {
+    let mut s = doc_settings(60, 2, 6);
+    s.labels = Labels::parse(&[("NW".to_string(), "<%F>".to_string())]);
+    let osc = |name: &str| format!("\x1b]2674;file={name}\x1b\\");
+    for text in [
+        format!("{}a\nb\n\x0c{}c\n", osc("dir/a.md"), osc("b.md")),
+        format!("{}\x1b]2674;need=2\x1b\\a\nb\n", osc("a.md")),
+        format!("{}\n\ntext\n", osc("a.md")),
+        format!("{}\n\x0c{}\n\x0cc\n", osc("a.md"), osc("b.md")),
+        format!("{}\n", osc("a.md")),
+        "a\nb\n".to_string(),
+    ] {
+        same(&text, &s);
+        let out = a_line_at_a_time(&text, &s).join("\n");
+        assert!(!out.contains("2674"), "{text:?}: {out}");
+        if text.contains("dir/a.md") {
+            assert!(out.contains("<dir/a.md>"), "{out}");
+            assert!(!out.contains("<b.md>"), "{out}");
+        }
+    }
+}

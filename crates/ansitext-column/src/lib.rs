@@ -30,6 +30,6 @@ pub use border::{Border, Place, border_styles};
 pub use document::Document;
 pub use error::ColumnError;
 pub use label::{Label, Labels, Marks};
-pub use layout::{Column, Geometry, Group, Layout, geometry, layout};
+pub use layout::{Column, Geometry, Group, Layout, geometry, layout, strip_line_osc};
 pub use settings::{Colors, Fillup, LineStyle, Settings};
 pub use stream::Stream;

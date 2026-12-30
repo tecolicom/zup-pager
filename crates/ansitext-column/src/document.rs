@@ -1,5 +1,7 @@
 //! The text of a file, as parts of lines.
 
+use crate::layout::line_osc;
+
 /// The text of a file, as a list of parts, each of them a list of lines.
 /// The parts are what form feeds divide: there is one part when the text
 /// is not divided.
@@ -137,6 +139,25 @@ impl Document {
         self.parts.iter().all(Vec::is_empty)
     }
 
+    /// Take the name of the file out of the first line of each part, in
+    /// place of the name given.  The first one is that of the document.
+    pub(crate) fn take_name(&mut self) {
+        let mut name = None;
+        for part in &mut self.parts {
+            let Some(file) = part.first_mut().and_then(take_file) else {
+                continue;
+            };
+            name.get_or_insert(file);
+            // nothing but the name
+            if part.len() == 1 && part[0].is_empty() {
+                part.clear();
+            }
+        }
+        if let Some(name) = name {
+            self.name = name;
+        }
+    }
+
     /// A document of each part (--pages)
     pub fn pages(self) -> Vec<Document> {
         let name = self.name;
@@ -152,5 +173,67 @@ impl Document {
     /// All the lines
     pub fn lines(&self) -> impl Iterator<Item = &String> {
         self.parts.iter().flatten()
+    }
+}
+
+/// Take the name of the file (`ESC]2674;file=NAME ESC\`) out of the start
+/// of a line, the first of the text or of a part.  The name is
+/// percent-encoded UTF-8; the control characters in it are not taken, as
+/// it goes to the terminal.
+pub(crate) fn take_file(line: &mut String) -> Option<String> {
+    let (params, len) = line_osc(line)?;
+    let value = params.strip_prefix("file=")?.split(';').next()?;
+    let mut bytes = vec![];
+    let mut rest = value.as_bytes();
+    while let Some((&c, after)) = rest.split_first() {
+        let hex = |i: usize| after.get(i).and_then(|&c| (c as char).to_digit(16));
+        if let (b'%', Some(h), Some(l)) = (c, hex(0), hex(1)) {
+            bytes.push((h * 16 + l) as u8);
+            rest = &after[2..];
+        } else {
+            bytes.push(c);
+            rest = after;
+        }
+    }
+    let name = String::from_utf8_lossy(&bytes)
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    line.drain(..len);
+    Some(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::take_file;
+
+    #[test]
+    fn names() {
+        for (value, name) in [
+            ("a.md", "a.md"),
+            ("%E6%97%A5%3B%25.md", "日;%.md"),
+            ("a%1B%5B2J%0Ab%C2%9B", "a[2Jb"),
+            ("%FF", "\u{fffd}"),
+            ("a;x=1", "a"),
+            ("100%", "100%"),
+            ("%é%4", "%é%4"),
+            ("", ""),
+        ] {
+            for st in ["\x1b\\", "\x07"] {
+                let mut line = format!("\x1b]2674;file={value}{st}text");
+                assert_eq!(take_file(&mut line).as_deref(), Some(name), "{value}");
+                assert_eq!(line, "text", "{value}");
+            }
+        }
+        for text in [
+            "a",
+            "\x1b]2674;need=2\x1b\\a",
+            "x\x1b]2674;file=a\x1b\\",
+            "\x1b]2674;file=a",
+        ] {
+            let mut line = text.to_string();
+            assert_eq!(take_file(&mut line), None, "{text:?}");
+            assert_eq!(line, text);
+        }
     }
 }

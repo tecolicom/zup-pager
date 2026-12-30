@@ -76,7 +76,7 @@ fn group_mark(line: &str) -> Option<char> {
 
 /// The OSC of ansicolumn at the start of a line (`ESC]2674;...ST`):
 /// its parameters and its length
-fn line_osc(line: &str) -> Option<(&str, usize)> {
+pub(crate) fn line_osc(line: &str) -> Option<(&str, usize)> {
     let rest = line.strip_prefix("\x1b]2674;")?;
     let end = rest.find(['\x07', '\x1b']).unwrap_or(rest.len());
     let after = &rest[end..];
@@ -90,7 +90,9 @@ fn line_osc(line: &str) -> Option<(&str, usize)> {
     Some((&rest[..end], 7 + end + st))
 }
 
-fn strip_line_osc(line: &str) -> &str {
+/// The line without the OSC of ansicolumn at its start
+#[doc(hidden)]
+pub fn strip_line_osc(line: &str) -> &str {
     line_osc(line).map_or(line, |(_, n)| &line[n..])
 }
 
@@ -553,8 +555,12 @@ fn pages(doc: Document, span: usize, panes: usize, s: &Settings) -> Result<Group
     })
 }
 
-/// Lay out the files: each in pages, or side by side with `parallel`
+/// Lay out the files: each in pages, or side by side with `parallel`.
+/// `ESC]2674;file=NAME ESC\` at the start of a document gives its name.
 pub fn layout(mut docs: Vec<Document>, s: &Settings) -> Result<Layout, ColumnError> {
+    for d in &mut docs {
+        d.take_name();
+    }
     if s.ignore_empty {
         docs.retain(|d| !d.is_empty());
     }

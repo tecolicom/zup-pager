@@ -2,7 +2,7 @@
 //! as the lines come, as `layout` and `render_all` draw them from all
 //! the text.
 
-use crate::document::{formfeed_parts, split_eol};
+use crate::document::{formfeed_parts, split_eol, take_file};
 use crate::error::ColumnError;
 use crate::layout::{
     Column, Contents, Group, Layout, Prepare, fill, horizontal, is_blank, next_pane, strip_marks,
@@ -23,6 +23,10 @@ enum Item {
 pub struct Stream {
     s: Settings,
     name: String,
+    /// The name is taken from the text
+    named: bool,
+    /// The next line is the first of the text or of a part
+    head: bool,
     span: usize,
     panes: usize,
     /// The lines of a pane; 0 for one pane of all the lines
@@ -55,7 +59,8 @@ pub struct Stream {
 }
 
 impl Stream {
-    /// The layout of the file `name` by the settings.  The width of the
+    /// The layout of the file `name` by the settings; a name at the start
+    /// of the text (`ESC]2674;file=NAME ESC\`) takes its place.  The width of the
     /// panes must not be made of the lines (the number of the panes with
     /// --widen, or the width of a pane), and the height neither, but with
     /// one pane: `NotStreamable` otherwise, and with the files side by
@@ -80,6 +85,8 @@ impl Stream {
         Ok(Stream {
             s: s.clone(),
             name: name.to_string(),
+            named: false,
+            head: true,
             span,
             panes,
             h,
@@ -110,8 +117,15 @@ impl Stream {
         for (i, seg) in segments.iter().enumerate() {
             if i > 0 {
                 self.item(Item::Break, &mut out)?;
+                self.head = true;
             }
-            for l in split_eol(seg) {
+            for mut l in split_eol(seg) {
+                if std::mem::take(&mut self.head)
+                    && let Some(name) = take_file(&mut l)
+                    && !std::mem::replace(&mut self.named, true)
+                {
+                    self.name = name;
+                }
                 self.item(Item::Line(l), &mut out)?;
             }
         }

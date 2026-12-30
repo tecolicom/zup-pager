@@ -211,7 +211,7 @@ pub fn table_output(
     };
     let mut rows: Vec<Vec<String>> = lines
         .iter()
-        .map(|l| split_line(l, o, regex.as_ref()))
+        .map(|l| split_line(ansitext_column::strip_line_osc(l), o, regex.as_ref()))
         .collect();
     let max = rows.iter().map(Vec::len).max().unwrap_or(0);
     if !o.table_remove.is_empty() {
