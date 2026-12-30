@@ -88,7 +88,8 @@ fn run(args: &[&str], stdin: Option<&str>, env: &[(&str, &str)]) -> Output {
             cmd.env_remove(&k);
         }
     }
-    cmd.env("GETOPTEX_NO_USER_SETTINGS", "1")
+    cmd.env("ANSI_RS_NO_TTY", "1")
+        .env("GETOPTEX_NO_USER_SETTINGS", "1")
         .env("HOME", std::env::temp_dir())
         .env("COLUMNS", "170")
         .env("LINES", "40")
