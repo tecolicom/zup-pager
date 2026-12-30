@@ -3,9 +3,11 @@
 //! ([`Queue`], [`send`]).
 
 use crate::Info;
+use std::collections::HashMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
 
 /// What the terminal is given of an image: its data, or the path of
 /// its file
@@ -26,6 +28,61 @@ pub struct Way {
     pub tmux: bool,
     /// Where the PNG of another type is made, to be sent by its path
     pub cache: Option<PathBuf>,
+    /// The PNGs made of the images, to be sent again
+    pub pngs: Pngs,
+}
+
+/// The file of an image, its time, and the most pixels wide
+type PngKey = (PathBuf, Option<SystemTime>, u32);
+
+/// The PNGs by their keys: none for an image which is not read
+type PngMap = HashMap<PngKey, Option<Arc<Vec<u8>>>>;
+
+/// The PNG made of each image, by the file, its time and the most
+/// pixels wide, kept to be sent again: an image is read and reduced
+/// once.  The copies are of the same.
+#[derive(Clone, Default)]
+pub struct Pngs(Arc<Mutex<PngMap>>);
+
+impl std::fmt::Debug for Pngs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Pngs({})", self.lock().len())
+    }
+}
+
+impl PartialEq for Pngs {
+    fn eq(&self, other: &Pngs) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || {
+            let (a, b) = (self.lock(), other.lock());
+            a.len() == b.len() && a.keys().all(|k| b.contains_key(k))
+        }
+    }
+}
+
+impl Eq for Pngs {}
+
+impl Pngs {
+    fn lock(&self) -> std::sync::MutexGuard<'_, PngMap> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The PNG of the file not wider than `max`: the one kept, or the one
+    /// `make` makes, kept then
+    pub fn get(
+        &self,
+        path: &Path,
+        max: u32,
+        make: impl FnOnce() -> Option<Vec<u8>>,
+    ) -> Option<Arc<Vec<u8>>> {
+        let time = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        let key = (path.to_path_buf(), time, max);
+        if let Some(png) = self.lock().get(&key) {
+            return png.clone();
+        }
+        let png = make().map(Arc::new);
+        self.lock().insert(key, png.clone());
+        png
+    }
 }
 
 /// The images to be sent once, kept by those who make the rows: the

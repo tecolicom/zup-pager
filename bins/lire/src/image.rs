@@ -135,6 +135,7 @@ pub fn images(
             once: true,
             tmux: true,
             cache: outside.file.then(|| cache(get_env)).flatten(),
+            ..Way::default()
         };
         return shown(way, passthrough);
     }

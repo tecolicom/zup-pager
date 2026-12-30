@@ -318,3 +318,39 @@ fn queue_shared() {
     assert_eq!(q.take(), ["x"]);
     assert!(q.take().is_empty());
 }
+
+// the PNG made of an image is kept by the way and its copies, and made
+// again only of a file changed: the file cut short, but of the same
+// time, is not read again (it would be drawn in part)
+#[test]
+fn rows_png_kept() {
+    let d = Temp::new("kept");
+    let f = make(&d, "big.jpg", 1600, 1200);
+    let r = room(80, 40, 0, 0);
+    let way = Way::default();
+    let first = rows(&f, &[], None, &r, None, &way).unwrap();
+    // the data of the first chunk, without the id
+    let data = |i: &Image| {
+        let after = i.rows[0].split_once(';').unwrap().1;
+        after.split("\x1b\\").next().unwrap().to_string()
+    };
+    let time = std::fs::metadata(&f).unwrap().modified().unwrap();
+    let bytes = std::fs::read(&f).unwrap();
+    std::fs::write(&f, &bytes[..bytes.len() / 2]).unwrap();
+    let set = |t| {
+        std::fs::File::options()
+            .write(true)
+            .open(&f)
+            .unwrap()
+            .set_modified(t)
+            .unwrap()
+    };
+    set(time);
+    let made = |way: &Way| rows(&f, &[], None, &r, None, way).map(|i| data(&i));
+    let kept = Some(data(&first));
+    assert_eq!(made(&way.clone()), kept);
+    // not by another way, nor when the file is changed
+    assert_ne!(made(&Way::default()), kept);
+    set(time + std::time::Duration::from_secs(1));
+    assert_ne!(made(&way), kept);
+}

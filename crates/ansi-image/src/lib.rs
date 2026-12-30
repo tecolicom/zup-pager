@@ -24,7 +24,7 @@ include!("diacritics.rs");
 
 pub mod probe;
 mod send;
-pub use send::{Form, Queue, Way, cache_dir, cached_png, send};
+pub use send::{Form, Pngs, Queue, Way, cache_dir, cached_png, send};
 pub mod terminal;
 pub mod tmux;
 
@@ -323,7 +323,7 @@ pub fn rows(
                 base64(file.as_os_str().as_bytes())
             )
         }
-        None => apc(&keys, &png(path, &info, max)?),
+        None => apc(&keys, &way.pngs.get(path, max, || png(path, &info, max))?),
     };
     let mut lines: Vec<String> = (0..rows).map(|r| placeholders(id, r, cols)).collect();
     if way.once {
