@@ -317,7 +317,7 @@ fn run() -> Result<u8, CliError> {
                 format!("{}:image", s.intact)
             };
         }
-        let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg.as_deref())?;
+        let sky = markdown::sky(o.highlight.as_deref(), config.rgb24, bg.as_deref())?;
         Some((s, sky))
     } else {
         None
@@ -774,7 +774,7 @@ fn show(
             s.image = image::settings(im, term, &env);
             queue = Some(s.image.queue.clone());
         }
-        let sky = markdown::sky(o.highlight.is_some(), config.rgb24, bg)?;
+        let sky = markdown::sky(o.highlight.as_deref(), config.rgb24, bg)?;
         for input in &inputs {
             if markdown::is_markdown(&input.name, o.markdown) {
                 let s = with_dir(&s, &input.name, o.exec);

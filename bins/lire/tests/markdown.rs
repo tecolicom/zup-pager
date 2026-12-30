@@ -29,6 +29,10 @@ fn txt(name: &str) -> String {
 
 /// lire without the settings of the user, the terminal and the pager
 fn run(args: &[&str], input: Option<&[u8]>) -> Output {
+    run_with(args, input, &[])
+}
+
+fn run_with(args: &[&str], input: Option<&[u8]>, env: &[(&str, &str)]) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_lire"));
     cmd.args(args)
         .env("ANSI_RS_NO_TTY", "1")
@@ -59,6 +63,7 @@ fn run(args: &[&str], input: Option<&[u8]>) -> Output {
             cmd.env_remove(k);
         }
     }
+    cmd.envs(env.iter().copied());
     let mut child = cmd.spawn().unwrap();
     if let Some(input) = input {
         let _ = child.stdin.take().unwrap().write_all(input);
@@ -379,4 +384,42 @@ fn level0_and_text_as_nup() {
     // the text beside Markdown: its line with US is not divided
     let mixed = out(&[&md("test.md"), txt_file.path()]);
     assert!(mixed.contains("123\x1f456"), "{mixed:?}");
+}
+
+/// A skylighting which colors bash in 33, and keeps its arguments
+const FAKE_SKYLIGHTING: &str = r#"#!/bin/sh
+printf '%s\n' "$@" >> "$(dirname "$0")/args"
+for a; do last=$a; done
+[ "$last" = bash ] || exit 1
+while IFS= read -r l; do printf '\033[33m%s\033[0m\n' "$l"; done
+"#;
+
+// the code of a fence by the other names of its language, and in the
+// style of --highlight=NAME:STYLE
+#[test]
+fn fence_by_other_name_and_style() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("lire-sky-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sky = dir.join("skylighting");
+    std::fs::write(&sky, FAKE_SKYLIGHTING).unwrap();
+    std::fs::set_permissions(&sky, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let f = dir.join("a.md");
+    std::fs::write(&f, "```sh\necho hi\n```\n").unwrap();
+    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+    let out = run_with(
+        &[
+            "--highlight=pandoc:breezedark",
+            "--no-pager",
+            f.to_str().unwrap(),
+        ],
+        None,
+        &[("PATH", &path)],
+    );
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let args = std::fs::read_to_string(dir.join("args")).unwrap_or_default();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(text.contains("\x1b[33mecho hi"), "{text:?}");
+    assert!(args.contains("-S\nbreezedark\n"), "{args}");
 }

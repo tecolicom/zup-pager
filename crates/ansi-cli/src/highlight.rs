@@ -507,6 +507,13 @@ pub fn highlighter(
     }
 }
 
+/// The code of a block in colors by the name of its language, as the
+/// code in a fence is: by the other names of the languages too, and
+/// without the colors of the background; none when it is not colored
+pub fn code(h: &dyn Highlighter, name: &str, text: &str) -> Option<String> {
+    color(h, &language(h, name)?, text)
+}
+
 /// A text in colors of a language, without the colors of the
 /// background; none when it is not colored
 fn color(h: &dyn Highlighter, lang: &str, text: &str) -> Option<String> {

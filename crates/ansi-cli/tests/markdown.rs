@@ -2,7 +2,7 @@
 //! the code in the fences by its language, and the text around them
 //! as Markdown.
 
-use ansi_cli::highlight::{Highlighter, highlight_file, markdown};
+use ansi_cli::highlight::{Highlighter, code, highlight_file, markdown};
 use std::sync::Mutex;
 
 /// A highlighter which colors every line which is not empty: 31 for
@@ -312,4 +312,18 @@ fn embedz_in_markdown() {
     assert_eq!(line(&out, "{{ a }}"), "\x1b[36m{{ a }}\x1b[0m\n");
     assert_eq!(line(&out, "x,y"), "x,y\n");
     assert_eq!(line(&out, "---"), "---\n");
+}
+
+// the code of a block by the name of its language, as in the fences:
+// by the other names, and not with the colors of the background
+#[test]
+fn code_by_its_name() {
+    let h = Fake::default();
+    assert_eq!(
+        code(&h, "sh", "echo\n").as_deref(),
+        Some("\x1b[33mecho\x1b[0m\n")
+    );
+    assert_eq!(code(&h, "PL", "1\n").as_deref(), Some("\x1b[32m1\x1b[0m\n"));
+    assert_eq!(code(&h, "nosuch", "x\n"), None);
+    assert_eq!(code(&h, "sh", "\x1b[1mx\n"), None);
 }

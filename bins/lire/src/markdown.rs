@@ -4,7 +4,7 @@
 use crate::args::{LireOpts, Style};
 use crate::position::Marker;
 use ansi_cli::CliError;
-use ansi_cli::highlight::{Highlighter, Skylighting, highlighter};
+use ansi_cli::highlight::{Skylighting, highlighter};
 use ansi_markdown::{
     Document, Highlight, KeepTable, Level, Mode, NoHighlight, ParseOptions, RefillMode, Settings,
     TableStyle, render, render_lines,
@@ -218,18 +218,21 @@ pub struct Sky(Skylighting);
 
 impl Highlight for Sky {
     fn highlight(&self, lang: &str, code: &str) -> Option<String> {
-        let lang = self.0.language(lang)?;
-        self.0.highlight(&lang, code)
+        ansi_cli::highlight::code(&self.0, lang, code)
     }
 }
 
-/// The highlighter of the code blocks, when it is wanted and
-/// skylighting is there
-pub fn sky(want: bool, rgb24: bool, term_bgcolor: Option<&str>) -> Result<Option<Sky>, CliError> {
-    if !want || !crate::is_command("skylighting") {
+/// The highlighter of the code blocks, of `--highlight=NAME[:STYLE]`,
+/// when it is wanted and skylighting is there
+pub fn sky(
+    name: Option<&str>,
+    rgb24: bool,
+    term_bgcolor: Option<&str>,
+) -> Result<Option<Sky>, CliError> {
+    let Some(name) = name.filter(|_| crate::is_command("skylighting")) else {
         return Ok(None);
-    }
-    Ok(Some(Sky(highlighter("", rgb24, term_bgcolor)?)))
+    };
+    Ok(Some(Sky(highlighter(name, rgb24, term_bgcolor)?)))
 }
 
 /// The text of a file of Markdown, formatted in the stage
