@@ -378,7 +378,12 @@ impl Folder {
                 room as usize * 2 + 8
             };
             let run = &s[..run_length(s, limit, opt.expand)];
-            let (len, w) = simple_fold(run, room as usize, ambiguous);
+            // without a limit the whole run is taken: only its width is needed
+            let (len, w) = if unlimited {
+                (run.len(), vwidth(run, ambiguous))
+            } else {
+                simple_fold(run, room as usize, ambiguous)
+            };
             let w = w as i64;
             if len == run.len() && w <= room {
                 folded.push_str(run);
