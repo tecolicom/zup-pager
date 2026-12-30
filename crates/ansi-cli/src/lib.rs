@@ -1,6 +1,6 @@
 //! The options of ansicolumn and nup, their rc files, and highlighting,
 //! for ac2 and zup.  This crate reads the environment and the terminal;
-//! ansi-column does not.
+//! ansitext-column does not.
 
 #![forbid(unsafe_code)]
 

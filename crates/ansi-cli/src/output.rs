@@ -3,8 +3,8 @@
 use crate::CliError;
 use crate::column_opts::ColumnOpts;
 use crate::highlight;
-use ansi_color::Config;
-use ansi_column::{Document, layout};
+use ansitext_color::Config;
+use ansitext_column::{Document, layout};
 use std::io::Read;
 
 /// A text to lay out: the name of its file, the text, and whether the

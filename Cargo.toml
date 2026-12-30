@@ -15,8 +15,8 @@ comrak = { version = "=1.4.0", default-features = false }
 unicode-segmentation = "=1.13.3"
 serde_json = "1"
 proptest = "1"
-ansi-text = { path = "crates/ansi-text" }
-ansi-color = { path = "crates/ansi-color" }
+ansitext = { path = "crates/ansitext" }
+ansitext-color = { path = "crates/ansitext-color" }
 fancy-regex = "0.21"
 terminal_size = "0.4"
 anstyle = "1.0.15"

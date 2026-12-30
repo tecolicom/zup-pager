@@ -2,8 +2,8 @@
 //! the pages are given to the pager as they are laid out.
 
 use ansi_cli::CliError;
-use ansi_color::Painter;
-use ansi_column::{ColumnError, Stream};
+use ansitext_color::Painter;
+use ansitext_column::{ColumnError, Stream};
 use std::io::{self, BufRead, BufReader, Read};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::thread::JoinHandle;
@@ -222,8 +222,8 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ansi_color::Config;
-    use ansi_column::{Border, Settings};
+    use ansitext_color::Config;
+    use ansitext_column::{Border, Settings};
     use std::io::Cursor;
     use std::sync::mpsc::channel;
     use std::time::{Duration, Instant};
@@ -246,7 +246,7 @@ mod tests {
     }
 
     /// 3 panes of 10 lines with the border (8 inside)
-    fn stream() -> ansi_column::Stream {
+    fn stream() -> ansitext_column::Stream {
         let s = Settings {
             width: 80,
             panes: Some(3),
@@ -255,7 +255,7 @@ mod tests {
             border: Some(Border::parse("box").unwrap()),
             ..Settings::default()
         };
-        ansi_column::Stream::new(&s, "-").unwrap()
+        ansitext_column::Stream::new(&s, "-").unwrap()
     }
 
     fn options(wait: Option<u64>) -> Options {
@@ -389,7 +389,7 @@ mod tests {
         drop(tx);
         let mut sink = Chunks::default();
         let o = Options {
-            stderr: Some(ansi_color::Painter::new("R", &Config::default()).unwrap()),
+            stderr: Some(ansitext_color::Painter::new("R", &Config::default()).unwrap()),
             ..options(None)
         };
         assert!(run(rx.into(), stream(), &mut sink, &o).unwrap());

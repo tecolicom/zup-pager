@@ -1,8 +1,8 @@
 //! The width inside a pane, as nup --geometry tells it
 
 use ansi_cli::column_opts::{Action, parse_column_opts};
-use ansi_color::Config;
-use ansi_column::geometry;
+use ansitext_color::Config;
+use ansitext_column::geometry;
 
 /// The panes and the span for the options nup gives ansicolumn
 fn geo(width: usize, pane: Option<usize>, bs: &str) -> (usize, usize) {

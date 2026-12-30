@@ -1,11 +1,11 @@
 //! Markdown: the files told by their names, and formatted by
-//! ansi-markdown as mdee does.
+//! ansitext-markdown as mdee does.
 
 use crate::args::{Style, ZupOpts};
 use crate::position::Marker;
 use ansi_cli::CliError;
 use ansi_cli::highlight::{Skylighting, highlighter};
-use ansi_markdown::{
+use ansitext_markdown::{
     Document, Highlight, KeepTable, Level, Mode, NoHighlight, ParseOptions, RefillMode, Settings,
     TableStyle, render, render_lines,
 };
@@ -16,7 +16,7 @@ use std::collections::HashMap;
 const EXTENSIONS: &[&str] = &["md", "markdown", "mkd", "mdown"];
 
 /// What joins the lines kept together into one, a part of a source each
-const SEPS: [char; 2] = [ansi_column::intact::SEP, ansi_column::intact::GROUP];
+const SEPS: [char; 2] = [ansitext_column::intact::SEP, ansitext_column::intact::GROUP];
 
 /// Whether the file is Markdown: by `--[no-]markdown`, or else by its
 /// name (the standard input is not)
@@ -77,7 +77,7 @@ pub fn settings(
     width: usize,
     style: Style,
     mode: Mode,
-    color: ansi_color::Config,
+    color: ansitext_color::Config,
 ) -> Result<Settings, CliError> {
     let m = &o.md;
     let mut s = Settings::mdee(mode, m.base_color.as_deref());

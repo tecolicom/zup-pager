@@ -8,8 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ansi-text.workspace = true
-ansi-color.workspace = true
-ansi-column = { path = "../ansi-column" }
+ansitext.workspace = true
+ansitext-color.workspace = true
+ansitext-column = { path = "../ansitext-column" }
 terminal_size.workspace = true
 fancy-regex.workspace = true

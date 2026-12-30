@@ -2,8 +2,8 @@
 
 use crate::CliError;
 use crate::column_opts::ColumnOpts;
-use ansi_column::table::{Align, TableOptions, format};
-use ansi_text::{Ambiguous, Boundary, Linebreak};
+use ansitext::{Ambiguous, Boundary, Linebreak};
+use ansitext_column::table::{Align, TableOptions, format};
 use std::io::Read;
 
 fn err(message: impl Into<String>) -> CliError {

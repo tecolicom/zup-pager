@@ -14,8 +14,8 @@ use ansi_cli::column_opts::{Action as ColumnAction, ColumnOpts, parse_column_opt
 use ansi_cli::output::{Input, column_text, read_inputs};
 use ansi_cli::rc::Rc;
 use ansi_cli::{default_rc, term};
-use ansi_color::Config;
-use ansi_markdown::Level;
+use ansitext_color::Config;
+use ansitext_markdown::Level;
 use args::{Action, Style, ZupOpts, parse_zup};
 use std::io::{self, IsTerminal, Write};
 use std::os::unix::process::ExitStatusExt;
@@ -180,7 +180,13 @@ fn run() -> Result<u8, CliError> {
     let bg = env("TERM_BGCOLOR");
     let config = Config::from_env(env);
     // the options of Markdown are checked before anything is read or run
-    markdown::settings(&o, 80, o.style, ansi_markdown::Mode::Light, config.clone())?;
+    markdown::settings(
+        &o,
+        80,
+        o.style,
+        ansitext_markdown::Mode::Light,
+        config.clone(),
+    )?;
     // and so is the name of the highlighter
     if let Some(h) = &o.highlight {
         ansi_cli::highlight::highlighter(h, false, None)?;
@@ -386,7 +392,7 @@ impl Nup<'_> {
                 || inputs
                     .iter()
                     .filter(|i| !markdown::is_markdown(&i.name, o.markdown))
-                    .all(|i| !i.text.contains(ansi_column::intact::ALL))
+                    .all(|i| !i.text.contains(ansitext_column::intact::ALL))
         });
         let opts = match (&images, layouts.intact) {
             (Some(_), Some(intact)) => intact,
@@ -416,13 +422,13 @@ impl Nup<'_> {
         opts: &ColumnOpts,
         mdee: bool,
         images: Option<&image::Images>,
-    ) -> Result<(ansi_markdown::Settings, Option<markdown::Sky>), CliError> {
+    ) -> Result<(ansitext_markdown::Settings, Option<markdown::Sky>), CliError> {
         let (o, n) = (self.o, self.names.len());
         let mut cs = opts.settings(n, &self.config)?;
         if cs.parallel && cs.panes.is_none() {
             cs.panes = Some(n);
         }
-        let g = ansi_column::geometry(&cs, 0).map_err(|e| CliError::new(e.to_string(), 255))?;
+        let g = ansitext_column::geometry(&cs, 0).map_err(|e| CliError::new(e.to_string(), 255))?;
         let bg = self.bg.as_deref();
         let mode = markdown::mode(o, bg);
         let mut s = markdown::settings(o, g.span, Style::Nup, mode, self.config.clone())?;
@@ -575,7 +581,7 @@ struct Shown {
     inputs: Vec<Input>,
     /// The settings of Markdown and its highlighter, made once: the
     /// highlighter keeps the code it has colored, the images the PNGs
-    md: Option<(ansi_markdown::Settings, Option<markdown::Sky>)>,
+    md: Option<(ansitext_markdown::Settings, Option<markdown::Sky>)>,
     /// The layout of mdee, and that of the others
     md_opts: Option<ColumnOpts>,
     opts: ColumnOpts,
@@ -625,7 +631,7 @@ fn layout_streams(
         return Ok(false);
     }
     let s = opts.settings(1, &Config::from_env(env))?;
-    Ok(ansi_column::Stream::new(&s, &name).is_ok())
+    Ok(ansitext_column::Stream::new(&s, &name).is_ok())
 }
 
 /// The lines written to a file or to the standard output
@@ -682,7 +688,8 @@ fn stream_input(
 ) -> Result<u8, CliError> {
     let s = opts.settings(1, config)?;
     let name = if o.exec { o.files[0].as_str() } else { "-" };
-    let st = ansi_column::Stream::new(&s, name).map_err(|e| CliError::new(e.to_string(), 255))?;
+    let st =
+        ansitext_column::Stream::new(&s, name).map_err(|e| CliError::new(e.to_string(), 255))?;
     let rx = src;
     let stderr = if o.exec {
         Some(stderr_painter(o, config)?)
@@ -785,8 +792,8 @@ fn inputs(
 }
 
 /// The color of the lines of the standard error of -e
-fn stderr_painter(o: &ZupOpts, config: &Config) -> Result<ansi_color::Painter, CliError> {
-    ansi_color::Painter::new(&o.stderr_color, config)
+fn stderr_painter(o: &ZupOpts, config: &Config) -> Result<ansitext_color::Painter, CliError> {
+    ansitext_color::Painter::new(&o.stderr_color, config)
         .map_err(|e| CliError::new(format!("{}: {e}", o.stderr_color), 2))
 }
 
@@ -858,7 +865,11 @@ fn with_line(pager: &str, line: usize) -> String {
 
 /// The settings of Markdown for a file: the paths of its images start
 /// at its directory; the standard input and the output of -e have none
-fn with_dir(s: &ansi_markdown::Settings, name: &str, exec: bool) -> ansi_markdown::Settings {
+fn with_dir(
+    s: &ansitext_markdown::Settings,
+    name: &str,
+    exec: bool,
+) -> ansitext_markdown::Settings {
     let mut s = s.clone();
     s.image.dir = (!exec && name != "-").then(|| {
         Path::new(name)

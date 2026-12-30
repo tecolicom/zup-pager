@@ -253,12 +253,12 @@ fn image_kept_in_a_pane() {
     // the rows are all in the second pane: right of the middle
     for line in s.lines().filter(|l| l.contains('\u{10EEEE}')) {
         let left = &line[..line.find('\u{10EEEE}').unwrap()];
-        let w = ansi_text::display_width(
-            &ansi_text::strip_sequences(left),
-            ansi_text::Ambiguous::Narrow,
+        let w = ansitext::display_width(
+            &ansitext::strip_sequences(left),
+            ansitext::Ambiguous::Narrow,
             None,
         );
-        assert!(w >= 50, "{w}: {:?}", ansi_text::strip_sequences(line));
+        assert!(w >= 50, "{w}: {:?}", ansitext::strip_sequences(line));
     }
 }
 

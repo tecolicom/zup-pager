@@ -31,7 +31,7 @@ impl Marker {
     /// looked for at the start of a line.  A blank line has no mark,
     /// which would make it not blank for the layout.
     pub fn mark(&self, line: &str, source: Source) -> String {
-        if ansi_text::strip_sequences(line).trim().is_empty() {
+        if ansitext::strip_sequences(line).trim().is_empty() {
             return line.to_string();
         }
         let at = line
@@ -157,7 +157,7 @@ mod tests {
     // blank when the mark was taken away
     #[test]
     fn mark_stays_with_the_text() {
-        use ansi_text::{FoldOptions, Folder, Width};
+        use ansitext::{FoldOptions, Folder, Width};
         let m = Marker::new();
         let mut o = FoldOptions::new(Width::Columns(10));
         o.linebreak.runin = true;

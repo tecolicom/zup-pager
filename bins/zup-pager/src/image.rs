@@ -3,10 +3,10 @@
 //! does: in the text by their data or the paths of their files, or in
 //! tmux, sent once through it before the pager starts.
 
-use ansi_image::probe::Probe;
-use ansi_image::tmux::Passthrough;
-use ansi_image::{Form, Kind, Queue, Way};
-use ansi_markdown::ImageSettings;
+use ansitext_image::probe::Probe;
+use ansitext_image::tmux::Passthrough;
+use ansitext_image::{Form, Kind, Queue, Way};
+use ansitext_markdown::ImageSettings;
 use std::io::IsTerminal;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::Duration;
@@ -81,7 +81,7 @@ fn tty() -> Option<std::fs::File> {
 /// path: zup-UID in TMPDIR
 fn cache(get_env: &impl Fn(&str) -> Option<String>) -> Option<std::path::PathBuf> {
     let base = set(get_env, "TMPDIR").unwrap_or_else(|| "/tmp".into());
-    ansi_image::cache_dir(std::path::Path::new(&base), "zup")
+    ansitext_image::cache_dir(std::path::Path::new(&base), "zup")
 }
 
 /// Whether the images of `types` are shown, and how: not to a file
@@ -117,14 +117,14 @@ pub fn images(
         })
     };
     if !markdown {
-        if !(pager.shows(LESS_VERSION) && ansi_image::terminal::by_env(get_env)) {
+        if !(pager.shows(LESS_VERSION) && ansitext_image::terminal::by_env(get_env)) {
             return None;
         }
         return shown(Way::default(), None);
     }
     if set(get_env, "TMUX").is_some() {
         let (outside, passthrough) = in_tmux(get_env)?;
-        if !ansi_image::terminal::draws_in_tmux(&outside) {
+        if !ansitext_image::terminal::draws_in_tmux(&outside) {
             return None;
         }
         if !pager.shows(LESS_PLACEHOLDER) {
@@ -142,11 +142,11 @@ pub fn images(
     let probe = match get_env("ZUP_PROBE") {
         Some(f) => Probe::from_fields(&f),
         None if may_ask(get_env) && std::io::stdout().is_terminal() => {
-            tty().and_then(|t| ansi_image::probe::probe(&t, PROBE_TIMEOUT))
+            tty().and_then(|t| ansitext_image::probe::probe(&t, PROBE_TIMEOUT))
         }
         None => None,
     };
-    if !ansi_image::terminal::draws(probe.as_ref(), get_env) {
+    if !ansitext_image::terminal::draws(probe.as_ref(), get_env) {
         return None;
     }
     if !pager.shows(LESS_VERSION) {
@@ -172,7 +172,7 @@ fn in_tmux(get_env: &impl Fn(&str) -> Option<String>) -> Option<(Probe, Option<P
         return None;
     }
     let pane = set(get_env, "TMUX_PANE")?;
-    let client = ansi_image::tmux::display(&pane)?;
+    let client = ansitext_image::tmux::display(&pane)?;
     let passthrough = Passthrough::enable("tmux", &pane, &client.passthrough);
     if passthrough.changed() {
         catch_signals();
@@ -186,7 +186,7 @@ fn in_tmux(get_env: &impl Fn(&str) -> Option<String>) -> Option<(Probe, Option<P
     };
     if std::io::stdout().is_terminal()
         && let Some((graphics, file)) =
-            tty().and_then(|t| ansi_image::tmux::probe_through(&t, PROBE_TIMEOUT))
+            tty().and_then(|t| ansitext_image::tmux::probe_through(&t, PROBE_TIMEOUT))
     {
         outside.graphics = graphics;
         outside.file = file;
@@ -244,7 +244,7 @@ pub fn send_queued(images: &Images, queue: &Queue, get_env: &impl Fn(&str) -> Op
         None => None,
     };
     if let Some(mut out) = out {
-        let _ = ansi_image::send(&mut out, &sends, images.way.tmux);
+        let _ = ansitext_image::send(&mut out, &sends, images.way.tmux);
     }
 }
 
@@ -303,7 +303,7 @@ pub fn settings(
     ImageSettings {
         types: images.types.clone(),
         way: images.way.clone(),
-        room: ansi_image::Room {
+        room: ansitext_image::Room {
             term,
             cell: cell_size(get_env),
             ..Default::default()

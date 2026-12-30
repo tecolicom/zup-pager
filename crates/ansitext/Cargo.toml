@@ -1,0 +1,19 @@
+[package]
+name = "ansitext"
+description = "Fold, measure and cut text with ANSI sequences and East Asian characters"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+unicode-segmentation.workspace = true
+fancy-regex.workspace = true
+
+[dev-dependencies]
+# for the examples of the other crates in README.md
+ansitext-color.workspace = true
+ansitext-column = { path = "../ansitext-column" }
+serde_json.workspace = true
+proptest.workspace = true

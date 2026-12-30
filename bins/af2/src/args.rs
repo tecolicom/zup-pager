@@ -2,11 +2,11 @@
 
 use crate::widths::{Widths, colrm, cut, parse_widths};
 use ansi_cli::column_opts::character;
-use ansi_text::{Ambiguous, Boundary, FoldOptions, Folder, Linebreak, Width};
+use ansitext::{Ambiguous, Boundary, FoldOptions, Folder, Linebreak, Width};
 
 /// What is repeated at the head of the later lines, of the string matched
 /// by --autoindent.  The rest becomes spaces.
-pub use ansi_text::KeepIndent as Keep;
+pub use ansitext::KeepIndent as Keep;
 
 #[derive(Clone, Debug)]
 pub struct Config {

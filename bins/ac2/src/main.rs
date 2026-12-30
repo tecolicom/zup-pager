@@ -5,7 +5,7 @@ use ansi_cli::column_opts::{Action, parse_column_opts, tabstyle_list};
 use ansi_cli::output::column_output;
 use ansi_cli::rc::Rc;
 use ansi_cli::{default_rc, term};
-use ansi_color::Config;
+use ansitext_color::Config;
 use std::io::{self, Write};
 use std::process::ExitCode;
 

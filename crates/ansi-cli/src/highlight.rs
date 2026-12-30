@@ -474,8 +474,8 @@ pub fn highlight_file(h: &dyn Highlighter, file: &str, content: &str) -> Option<
 /// under 50
 pub fn background_is_dark(term_bgcolor: Option<&str>) -> bool {
     term_bgcolor
-        .and_then(|bg| ansi_color::color_object(bg).ok())
-        .is_some_and(|rgb| ansi_color::luminance(rgb) < 50.0)
+        .and_then(|bg| ansitext_color::color_object(bg).ok())
+        .is_some_and(|rgb| ansitext_color::luminance(rgb) < 50.0)
 }
 
 /// The highlighter of `--highlight[=NAME[:STYLE]]`: pandoc, skylighting

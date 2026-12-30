@@ -4,12 +4,12 @@ ANSI 制御列と東アジアの文字を含むテキストを、端末での表
 
 | | 内容 |
 |---|---|
-| `crates/ansi-text` | 折り返し、表示幅、切り出し、行の連結 |
-| `crates/ansi-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
-| `crates/ansi-column` | ansicolumn 2.01 の段組、枠、ページ、ラベル |
-| `crates/ansi-markdown` | mdee 2.00 の Markdown の整形（段階 0〜2） |
+| `crates/ansitext` | 折り返し、表示幅、切り出し、行の連結 |
+| `crates/ansitext-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
+| `crates/ansitext-column` | ansicolumn 2.01 の段組、枠、ページ、ラベル |
+| `crates/ansitext-markdown` | mdee 2.00 の Markdown の整形（段階 0〜2） |
 | `crates/ansi-cli` | ac2 と zup のオプション、設定ファイル、ハイライト |
-| `crates/ansi-image` | 端末の画像（kitty の画像のプロトコルの Unicode placeholder）、端末への問い合わせ、tmux |
+| `crates/ansitext-image` | 端末の画像（kitty の画像のプロトコルの Unicode placeholder）、端末への問い合わせ、tmux |
 | `bins/af2` | ansifold 1.43 の折り返しのコマンド |
 | `bins/ac2` | ansicolumn 2.01 の段組のコマンド（表の形式などを除く） |
 | `bins/zup-pager` | nup 2.04 のファイル表示と、mdee 2.00 の Markdown の表示を一つにしたコマンド |
@@ -34,18 +34,18 @@ make clean            # 作ったものを消す
 ### 依存の関係
 
 ```text
-ansi-text   ← 文字の幅、折り返し（ほかのすべての土台）
-ansi-color  ← 色の指定
+ansitext   ← 文字の幅、折り返し（ほかのすべての土台）
+ansitext-color  ← 色の指定
     ↑
-ansi-column ← 段組、枠、ページ、ラベル、表（ansi-text、ansi-color）
+ansitext-column ← 段組、枠、ページ、ラベル、表（ansitext、ansitext-color）
     ↑
-ansi-cli      ← オプション、rc ファイル、ハイライト（ansi-text、ansi-color、ansi-column）
-ansi-markdown ← Markdown の整形（ansi-text、ansi-color、ansi-column、ansi-image）
-ansi-image    ← 画像（ほかの crate に依存しない）
+ansi-cli      ← オプション、rc ファイル、ハイライト（ansitext、ansitext-color、ansitext-column）
+ansitext-markdown ← Markdown の整形（ansitext、ansitext-color、ansitext-column、ansitext-image）
+ansitext-image    ← 画像（ほかの crate に依存しない）
 
-af2  ← ansi-text
-ac2  ← ansi-cli、ansi-column、ansi-color
-zup ← ansi-cli、ansi-column、ansi-color、ansi-markdown、ansi-image、ansi-text
+af2  ← ansitext
+ac2  ← ansi-cli、ansitext-column、ansitext-color
+zup ← ansi-cli、ansitext-column、ansitext-color、ansitext-markdown、ansitext-image、ansitext
 ```
 
 外の crate は、comrak（Markdown の解析）、image（画像の読み書き）、
@@ -57,14 +57,14 @@ unicode-segmentation、fancy-regex、terminal_size、libc。
 
 | 部分 | 行数 | 中身 |
 |---|---|---|
-| ansi-text | 1,500 ＋表 2,900 | `fold`（折り返し）、`kinsoku`（禁則と単語）、`indent`、`unfold`（行の連結）、`substr`（切り出し）、`width`、`seq`（制御列）。`tables.rs` は文字の幅と性質の表で、`conformance/bin/gen-tables.pl` が作る（手で直さない） |
-| ansi-color | 1,900 | `spec`（記法の字句解析）、`numbers`、`paint`、`rgb`、`space`（色空間と変換）、`names`（色の名前の表）、`anstyle`（feature） |
-| ansi-column | 3,100 | `layout`（段への割り付け）、`render`（枠とラベルを付けて描く）、`stream`（数行ずつ組む）、`styles` と `border`（枠の定義）、`label`、`table`（`-t`）、`document`、`settings` |
-| ansi-cli | 2,300 | `getopt`（Getopt::Long の読み方）、`rc`（Getopt::EX の rc ファイル）、`rpn`、`column_opts`（ansicolumn のオプション → ansi-column の設定）、`highlight`（skylighting による色付け）、`table`、`output`、`term` |
-| ansi-markdown | 2,600 | `parse`（comrak の解析を元の位置に）、`role`、`inline`（色を元の文に付ける）、`render`（段階ごとの描画）、`table`、`refill`、`fold`、`keep`（段に一緒に入れるもの）、`image`（画像の行）、`colormap`、`settings` |
-| ansi-image | 800 | `lib`（画像を placeholder の行にする）、`probe`（端末への問い合わせ）、`terminal`（描ける端末か）、`tmux`（passthrough）、`send`（送り方とキャッシュ）、`diacritics` |
+| ansitext | 1,500 ＋表 2,900 | `fold`（折り返し）、`kinsoku`（禁則と単語）、`indent`、`unfold`（行の連結）、`substr`（切り出し）、`width`、`seq`（制御列）。`tables.rs` は文字の幅と性質の表で、`conformance/bin/gen-tables.pl` が作る（手で直さない） |
+| ansitext-color | 1,900 | `spec`（記法の字句解析）、`numbers`、`paint`、`rgb`、`space`（色空間と変換）、`names`（色の名前の表）、`anstyle`（feature） |
+| ansitext-column | 3,100 | `layout`（段への割り付け）、`render`（枠とラベルを付けて描く）、`stream`（数行ずつ組む）、`styles` と `border`（枠の定義）、`label`、`table`（`-t`）、`document`、`settings` |
+| ansi-cli | 2,300 | `getopt`（Getopt::Long の読み方）、`rc`（Getopt::EX の rc ファイル）、`rpn`、`column_opts`（ansicolumn のオプション → ansitext-column の設定）、`highlight`（skylighting による色付け）、`table`、`output`、`term` |
+| ansitext-markdown | 2,600 | `parse`（comrak の解析を元の位置に）、`role`、`inline`（色を元の文に付ける）、`render`（段階ごとの描画）、`table`、`refill`、`fold`、`keep`（段に一緒に入れるもの）、`image`（画像の行）、`colormap`、`settings` |
+| ansitext-image | 800 | `lib`（画像を placeholder の行にする）、`probe`（端末への問い合わせ）、`terminal`（描ける端末か）、`tmux`（passthrough）、`send`（送り方とキャッシュ）、`diacritics` |
 | af2 | 800 | `args`、`widths`（幅の並びと RPN）、`run` |
-| ac2 | 100 | ansi-cli と ansi-column をつなぐだけ |
+| ac2 | 100 | ansi-cli と ansitext-column をつなぐだけ |
 | zup | 2,400 | 下を見よ |
 
 ### zup の流れ
@@ -73,9 +73,9 @@ unicode-segmentation、fancy-regex、terminal_size、libc。
 
 1. 引数を読む（`args`）。`-e` のコマンドは読まずに分け、残りを zuprc で展開する（ansi-cli の `rc`）。
 2. 配置とページャを決める（`geometry`）。段の数、ページの高さ、ansicolumn に渡すオプション、ページャのコマンド。less の版は `pager` が調べる。
-3. 標準入力と `-e` は、流せる配置なら始めの 1 秒を読み、終わらなければ流す（`stream`、ansi-column の `stream`）。
-4. ファイルを読み、Markdown なら整形する（`markdown`、ansi-markdown）。画像を出すかは `image` が決め、端末と tmux に問い合わせる（ansi-image）。
-5. 段に組んで（ansi-column）、ページャに渡す（`pager`）。nup の段階の切り替えでは、ページャを起こし直す。`position` は、切り替えの前後で同じ場所を見せるための印。
+3. 標準入力と `-e` は、流せる配置なら始めの 1 秒を読み、終わらなければ流す（`stream`、ansitext-column の `stream`）。
+4. ファイルを読み、Markdown なら整形する（`markdown`、ansitext-markdown）。画像を出すかは `image` が決め、端末と tmux に問い合わせる（ansitext-image）。
+5. 段に組んで（ansitext-column）、ページャに渡す（`pager`）。nup の段階の切り替えでは、ページャを起こし直す。`position` は、切り替えの前後で同じ場所を見せるための印。
 
 nup の形でない表示（`--style`）は `show()` が受け持つ。
 
@@ -85,7 +85,7 @@ nup の形でない表示（`--style`）は `show()` が受け持つ。
 ## ライブラリ
 
 ```rust
-use ansi_text::{Boundary, FoldOptions, Folder, Linebreak, Width};
+use ansitext::{Boundary, FoldOptions, Folder, Linebreak, Width};
 
 let folder = Folder::new(FoldOptions {
     boundary: Boundary::Word,
@@ -98,7 +98,7 @@ let lines: Vec<String> = folder
     .map(|line| line.map(|l| l.text))
     .collect::<Result<_, _>>()?;
 assert_eq!(lines, ["\x1b[31mThe quick\x1b[m 茶", "色の「狐」"]);
-# Ok::<(), ansi_text::FoldError>(())
+# Ok::<(), ansitext::FoldError>(())
 ```
 
 - 設定は値として渡す。大域の設定はなく、端末、環境変数、標準入出力には触らない。
@@ -106,19 +106,19 @@ assert_eq!(lines, ["\x1b[31mThe quick\x1b[m 茶", "色の「狐」"]);
 - 入力の内容で panic しない。幅に `prefix` しか入らないときは `FoldError::NoProgress` を返す。
 - 文字幅は Unicode 17.0。Perl 版に合わせ、`❤️`（U+2764 U+FE0F）などは 1 と数える。
 
-## ansi-color
+## ansitext-color
 
 [Term::ANSIColor::Concise](https://metacpan.org/pod/Term::ANSIColor::Concise) 3.09 の色指定を読み、端末の制御列を作る。
 
 ```rust
-use ansi_color::{Config, Painter, ansi_code};
+use ansitext_color::{Config, Painter, ansi_code};
 
 let cfg = Config::default();
 assert_eq!(ansi_code("R/W", &cfg)?, "\x1b[31;47m");
 assert_eq!(ansi_code("<gray>", &cfg)?, "\x1b[38;5;250m");
 let painter = Painter::new("DR", &cfg)?;
 assert_eq!(painter.paint("a\nb"), "\x1b[1;31ma\x1b[m\n\x1b[1;31mb\x1b[m");
-# Ok::<(), ansi_color::SpecError>(())
+# Ok::<(), ansitext_color::SpecError>(())
 ```
 
 - 読める指定: 16 色、`000`〜`555`、`L00`〜`L25`、`RRGGBB`、`#RGB` など、`(r,g,b)`、`hsl()` `lch()` `lab()`、`<色名>`（X11 の色名）、修飾子（`<red>+l10`、`=y50` など）、効果、`E`、`{CUP(1,2)}` などの制御列、`V:`。
@@ -128,12 +128,12 @@ assert_eq!(painter.paint("a\nb"), "\x1b[1;31ma\x1b[m\n\x1b[1;31mb\x1b[m");
 - feature `anstyle` で `to_anstyle` が使える。anstyle の型で表せない指定（`E`、制御列、`~` の効果など）は `None` になる。
 - Perl 版との違いは、親リポジトリの `.superpowers/specs/2026-12-23-stage2-nup-design.md` の §9 にある。
 
-## ansi-column
+## ansitext-column
 
 ansicolumn の段組（文書モード、枠、ページ、ラベル、並列表示）を描く。割り付け（`layout`）と描画（`render_all`、`render_page`）の 2 段に分かれる。
 
 ```rust
-use ansi_column::{Border, Document, Fillup, LineStyle, Settings, layout};
+use ansitext_column::{Border, Document, Fillup, LineStyle, Settings, layout};
 
 let s = Settings {
     width: 30,
@@ -148,7 +148,7 @@ let s = Settings {
 let doc = Document::new("a.txt", "one\ntwo\nthree\n", true);
 let out = layout(vec![doc], &s)?.render_all(&s);
 assert_eq!(out.lines().nth(1), Some("│ one         ││ three       │"));
-# Ok::<(), ansi_column::ColumnError>(())
+# Ok::<(), ansitext_column::ColumnError>(())
 ```
 
 - 設定は `Settings` の値で渡す。ansicolumn の `-D` や `-P` は、それが決める値（`height`、`linestyle` など）にして渡す。端末、環境変数、標準入出力には触らない。
@@ -210,8 +210,8 @@ ac2 と zup の、Perl 版との違いは設計書（`../.superpowers/specs/2026
 
 ```sh
 cargo test --workspace                          # 単体テストと適合テスト
-cargo test -p ansi-color --features anstyle     # anstyle への変換も
-cargo test --release -p ansi-text -- --ignored  # 長い行の速さ
+cargo test -p ansitext-color --features anstyle     # anstyle への変換も
+cargo test --release -p ansitext -- --ignored  # 長い行の速さ
 ./bench.sh file                                 # Perl 版と、速さと出力を比べる
 ./compare.sh                                    # nup と zup、ansicolumn と ac2 の出力を並べる
 ```

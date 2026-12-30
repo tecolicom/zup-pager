@@ -1,11 +1,11 @@
-//! The options of ansicolumn, and the settings of ansi-column they make.
+//! The options of ansicolumn, and the settings of ansitext-column they make.
 
 use crate::CliError;
 use crate::getopt::{Item, Kind, Spec, parse};
 use crate::rpn::rpn_calc;
-use ansi_color::{Config, Painter};
-use ansi_column::{Border, ColumnError, Fillup, Labels, LineStyle, Marks, Settings};
-use ansi_text::{Ambiguous, Boundary, Linebreak};
+use ansitext::{Ambiguous, Boundary, Linebreak};
+use ansitext_color::{Config, Painter};
+use ansitext_column::{Border, ColumnError, Fillup, Labels, LineStyle, Marks, Settings};
 
 const fn spec(name: &'static str, aliases: &'static [&'static str], kind: Kind) -> Spec {
     Spec {
@@ -713,7 +713,7 @@ pub fn tabstyle_list() -> String {
     let max = TABSTYLES.iter().map(|s| s.len()).max().unwrap_or(0);
     let mut out = String::new();
     for name in TABSTYLES {
-        if let Ok(o) = ansi_text::FoldOptions::new(ansi_text::Width::Unlimited).tabstyle(name) {
+        if let Ok(o) = ansitext::FoldOptions::new(ansitext::Width::Unlimited).tabstyle(name) {
             let space: String = std::iter::repeat_n(o.tabspace, 7).collect();
             out.push_str(&format!("{name:>max$} {}{space}\n", o.tabhead));
         }

@@ -1,6 +1,6 @@
 //! The list of widths: numbers, ranges, RPN, and those of colrm and cut.
 
-use ansi_text::Width;
+use ansitext::Width;
 
 const DEFAULT_WIDTH: i64 = 72;
 /// More fields than this must be a mistake.

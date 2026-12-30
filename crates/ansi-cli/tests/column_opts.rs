@@ -1,7 +1,7 @@
 //! Tests of the options of ansicolumn.
 
 use ansi_cli::column_opts::{Action, ColumnOpts, parse_column_opts};
-use ansi_column::{Fillup, LineStyle};
+use ansitext_column::{Fillup, LineStyle};
 
 fn v(s: &[&str]) -> Vec<String> {
     s.iter().map(|s| s.to_string()).collect()
@@ -14,7 +14,7 @@ fn opts(args: &[&str]) -> (ColumnOpts, Vec<String>) {
     }
 }
 
-fn settings(args: &[&str]) -> ansi_column::Settings {
+fn settings(args: &[&str]) -> ansitext_column::Settings {
     let (o, files) = opts(args);
     o.settings(files.len(), &Default::default()).unwrap()
 }
@@ -70,13 +70,14 @@ fn setup() {
     assert_eq!(s.linestyle, LineStyle::Wrap);
     assert_eq!(s.fillup, Fillup::Pane);
     assert!(s.widen && !s.white_space && !s.isolation);
-    let l = ansi_column::layout(vec![ansi_column::Document::new("a", "x\n", true)], &s).unwrap();
+    let l = ansitext_column::layout(vec![ansitext_column::Document::new("a", "x\n", true)], &s)
+        .unwrap();
     assert_eq!((l.span, l.panes), (76, 2));
     // two files are side by side, with the border
     let s = settings(&["a", "b"]);
     assert!(s.parallel && s.border.is_some() && s.widen);
     let s = settings(&["--linestyle=wordwrap"]);
-    assert_eq!(s.fold.boundary, ansi_text::Boundary::Word);
+    assert_eq!(s.fold.boundary, ansitext::Boundary::Word);
     let s = settings(&["-F", "--fillup-str=~"]);
     assert_eq!((s.fillup, s.fillup_str.as_str()), (Fillup::Pane, "~"));
     let s = settings(&["-D", "--white-space", "--runlen=0"]);

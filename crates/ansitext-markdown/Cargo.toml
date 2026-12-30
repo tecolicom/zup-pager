@@ -1,0 +1,19 @@
+[package]
+name = "ansitext-markdown"
+description = "Color and format Markdown for the terminal, from the positions of its parse"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+comrak.workspace = true
+ansitext-color.workspace = true
+ansitext-column = { path = "../ansitext-column" }
+ansitext.workspace = true
+ansitext-image = { path = "../ansitext-image" }
+
+[dev-dependencies]
+image.workspace = true
+fancy-regex.workspace = true

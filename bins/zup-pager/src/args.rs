@@ -2,7 +2,7 @@
 
 use ansi_cli::CliError;
 use ansi_cli::getopt::{Item, Kind, Spec, parse};
-use ansi_markdown::{Level, Mode};
+use ansitext_markdown::{Level, Mode};
 
 const fn spec(name: &'static str, aliases: &'static [&'static str], kind: Kind) -> Spec {
     Spec {
@@ -186,10 +186,10 @@ pub struct ZupOpts {
     pub page_number: bool,
     /// --image: the types of the images shown below the lines which are
     /// images, or none
-    pub image: Option<Vec<ansi_image::Kind>>,
+    pub image: Option<Vec<ansitext_image::Kind>>,
     /// --image-inline: how the images are put in the text, or as the
     /// terminal tells
-    pub image_inline: Option<ansi_image::Form>,
+    pub image_inline: Option<ansitext_image::Form>,
     /// --page (-P) given, which makes the panes lower than the screen
     pub page: bool,
     /// The options for ansicolumn, in the order they are given
@@ -229,9 +229,9 @@ impl Default for ZupOpts {
             page_number: true,
             // all the images are shown by default, as mdee does
             image: Some(vec![
-                ansi_image::Kind::Png,
-                ansi_image::Kind::Jpeg,
-                ansi_image::Kind::Gif,
+                ansitext_image::Kind::Png,
+                ansitext_image::Kind::Jpeg,
+                ansitext_image::Kind::Gif,
             ]),
             image_inline: None,
             page: false,
@@ -255,8 +255,8 @@ fn invalid(message: String) -> CliError {
 
 /// The types of --image: those given, separated by commas, or all with
 /// no value
-fn image_types(v: &str) -> Result<Vec<ansi_image::Kind>, CliError> {
-    use ansi_image::Kind;
+fn image_types(v: &str) -> Result<Vec<ansitext_image::Kind>, CliError> {
+    use ansitext_image::Kind;
     if v.is_empty() {
         return Ok(vec![Kind::Png, Kind::Jpeg, Kind::Gif]);
     }
@@ -428,8 +428,8 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             // the images are put in the text by their data or the paths
             // of their files
             "image_inline" => match v.as_str() {
-                "data" => o.image_inline = Some(ansi_image::Form::Data),
-                "file" => o.image_inline = Some(ansi_image::Form::File),
+                "data" => o.image_inline = Some(ansitext_image::Form::Data),
+                "file" => o.image_inline = Some(ansitext_image::Form::File),
                 "rows" | "none" => {
                     return Err(not_supported(&format!("--image-inline={v}")));
                 }

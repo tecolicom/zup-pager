@@ -61,7 +61,7 @@ fn ok(out: &Output) -> String {
 }
 
 fn width(s: &str) -> usize {
-    ansi_text::display_width(s, ansi_text::Ambiguous::Narrow, None)
+    ansitext::display_width(s, ansitext::Ambiguous::Narrow, None)
 }
 
 const BOLD: &str = "**bold**";
