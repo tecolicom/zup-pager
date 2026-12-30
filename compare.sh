@@ -4,8 +4,8 @@
 # usage: compare.sh [-q] [case ...]
 #
 # The settings of the user (NUP_OPTS, also given to zup as ZUP_OPTS,
-# nuprc, ansicolumnrc) are read, to
-# see whether the usual output is the same.  The commands run without a
+# nuprc) are read, to see whether the usual output is the same, but for
+# those of ansicolumn (ansicolumnrc), which nup reads and zup does not.  The commands run without a
 # terminal in 170x24 (80x24 for ansicolumn) and without a pager: without a terminal, the
 # ansicolumn of Perl takes 24 lines whatever LINES is.  -q shows only
 # whether the outputs are the same.
@@ -30,7 +30,18 @@ auto         nup - -A -C1 en.txt
 parallel     nup - -V en.txt yamanashi.txt
 two-files    nup - en.txt yamanashi.txt
 lateral      nup - -L en.txt
+lateral-files nup - --no-hi -L en.txt code.pl
+lateral-side nup - --no-hi -L -V en.txt code.pl
+lateral-gap  nup - -L --bs=box:1 en.txt
 grid         nup - -G2x2 en.txt
+rows         nup - --no-hi -C2,3 en.txt code.pl
+path         nup - --no-hi --filename=path ./en.txt ./code.pl
+no-name      nup - --no-hi --no-filename en.txt code.pl
+no-top       nup - --no-hi --bs=frame:bc en.txt code.pl
+no-top-side  nup - --no-hi -V --bs=frame:bc en.txt code.pl
+no-number    nup - --no-hi --no-page-number en.txt code.pl
+empty-file   nup - --no-hi en.txt empty.txt code.pl
+auto-files   nup - --no-hi -A -C1 en.txt code.pl
 box          nup - --bs=box en.txt
 board        nup - --white-board en.txt
 color        nup - color.txt
@@ -59,7 +70,7 @@ while read -r name command stdin args; do
         case " $* " in *" $name "*) ;; *) continue ;; esac
     fi
     case $command in
-        nup) perl_cmd="nup --no-pager"; rust_cmd="$here/target/release/zup --no-pager"; size="COLUMNS=170 LINES=24" ;;
+        nup) perl_cmd="env GETOPTEX_NO_USER_SETTINGS=ansicolumn nup --no-pager"; rust_cmd="$here/target/release/zup --no-pager"; size="COLUMNS=170 LINES=24" ;;
         ac)  perl_cmd="ansicolumn";     rust_cmd="$here/target/release/atcolumn"; size="-u COLUMNS -u LINES" ;;
     esac
     in=/dev/null
