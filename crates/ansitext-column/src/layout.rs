@@ -38,6 +38,11 @@ pub struct Group {
     /// side by side, which are as long as the longest
     #[doc(hidden)]
     pub height: Option<usize>,
+    /// The number of the pages of each column, for files side by side in
+    /// pages: the page `p` has the `height` lines of each from
+    /// `p * height`
+    #[doc(hidden)]
+    pub pages: Option<Vec<usize>>,
     /// Whether a file is above or below this one, for the marks of the
     /// labels: files in pages are shown one after another
     #[doc(hidden)]
@@ -512,10 +517,10 @@ pub(crate) fn fill(dp: &mut Vec<String>, len: usize, s: &str) {
     }
 }
 
-/// A file in pages (Perl's set_vertical, set_layout and page_out)
-fn pages(doc: Document, span: usize, panes: usize, s: &Settings) -> Result<Group, ColumnError> {
+/// The lines of a pane in pages, without the border, for `n` lines in
+/// the panes (Perl's set_vertical)
+fn pane_height(n: usize, panes: usize, s: &Settings) -> Result<usize, ColumnError> {
     let bh = s.border_height();
-    let n = doc.lines().count();
     let height = if s.height > 0 {
         s.height
     } else {
@@ -524,10 +529,15 @@ fn pages(doc: Document, span: usize, panes: usize, s: &Settings) -> Result<Group
     if height <= bh {
         return Err(ColumnError::NotEnoughHeight);
     }
-    let h = height - bh;
-    let mut dp = Vec::with_capacity(n);
-    let last = doc.parts.len().saturating_sub(1);
-    for (i, mut part) in doc.parts.into_iter().enumerate() {
+    Ok(height - bh)
+}
+
+/// The lines of the parts of a file laid out in panes of `h` lines, of
+/// which a page has `panes` (Perl's set_layout)
+fn paned(parts: Vec<Vec<String>>, h: usize, panes: usize, s: &Settings) -> Vec<String> {
+    let mut dp = Vec::with_capacity(parts.iter().map(Vec::len).sum());
+    let last = parts.len().saturating_sub(1);
+    for (i, mut part) in parts.into_iter().enumerate() {
         space_layout(&mut part, h, s);
         let empty = part.is_empty();
         dp.extend(part);
@@ -546,6 +556,13 @@ fn pages(doc: Document, span: usize, panes: usize, s: &Settings) -> Result<Group
         Fillup::Page => fill(&mut dp, h * panes, &s.fillup_str),
     }
     strip_marks(&mut dp, s);
+    dp
+}
+
+/// A file in pages (Perl's page_out)
+fn pages(doc: Document, span: usize, panes: usize, s: &Settings) -> Result<Group, ColumnError> {
+    let h = pane_height(doc.lines().count(), panes, s)?;
+    let dp = paned(doc.parts, h, panes, s);
     let (lines, page) = (dp.len() as isize, (panes * h) as isize);
     let total_pages = roundup(lines, page) / page;
     let rest = lines - (total_pages - 1) * page;
@@ -561,11 +578,60 @@ fn pages(doc: Document, span: usize, panes: usize, s: &Settings) -> Result<Group
         }],
         spans: vec![span],
         height: Some(h),
+        pages: None,
         above: false,
         below: false,
         total_pages: total_pages as usize,
         total_panes: total_panes as usize,
     })
+}
+
+/// The files side by side, each a column of pages which go on below
+/// (Perl's parallel_pages).  The files which do not fit the width are
+/// below, after the last page of those before.
+fn columns_of_pages(
+    docs: Vec<Document>,
+    span: usize,
+    panes: usize,
+    s: &Settings,
+) -> Result<Vec<Group>, ColumnError> {
+    let h = pane_height(0, panes, s)?;
+    let files = docs.len();
+    let mut groups = vec![];
+    let mut docs = docs.into_iter().peekable();
+    while docs.peek().is_some() {
+        // a column is filled up to the end of its last page
+        let mut columns: Vec<Column> = docs
+            .by_ref()
+            .take(panes)
+            .map(|d| Column {
+                lines: paned(d.parts, h, 1, s),
+                name: d.name,
+            })
+            .collect();
+        // an empty file has its place
+        let pages: Vec<usize> = columns
+            .iter()
+            .map(|c| c.lines.len().div_ceil(h).max(1))
+            .collect();
+        let longest = columns.iter().map(|c| c.lines.len()).max().unwrap_or(0);
+        for c in &mut columns {
+            c.lines.resize(longest, s.fillup_str.clone());
+        }
+        let total = pages.iter().copied().max().unwrap_or(0);
+        let shown = groups.len() * panes;
+        groups.push(Group {
+            spans: vec![span; columns.len()],
+            above: shown > 0,
+            below: shown + columns.len() < files,
+            columns,
+            height: Some(h),
+            pages: Some(pages),
+            total_pages: total,
+            total_panes: total,
+        });
+    }
+    Ok(groups)
 }
 
 /// Lay out the files: each in pages, or side by side with `parallel`.
@@ -586,10 +652,21 @@ pub fn layout(mut docs: Vec<Document>, s: &Settings) -> Result<Layout, ColumnErr
         let (span, panes) = horizontal(max_len, Some(n), s)?;
         for d in &mut docs {
             contents(d, span, s)?;
+            if s.parallel_pages {
+                continue;
+            }
             // the files are not laid out in panes: no group is kept in one
             for part in &mut d.parts {
                 strip_marks(part, s);
             }
+        }
+        if s.parallel_pages {
+            let groups = columns_of_pages(docs, span, panes, s)?;
+            return Ok(Layout {
+                span,
+                panes,
+                groups,
+            });
         }
         let total_panes = docs.len();
         let total_pages = div(total_panes as isize, panes as isize) as usize;
@@ -612,6 +689,7 @@ pub fn layout(mut docs: Vec<Document>, s: &Settings) -> Result<Layout, ColumnErr
                 spans: vec![span; columns.len()],
                 columns,
                 height: None,
+                pages: None,
                 above: false,
                 below: false,
                 total_pages,

@@ -695,6 +695,7 @@ impl ColumnOpts {
         s.isolation = isolation != 0;
         s.intact = self.intact;
         s.parallel = parallel;
+        s.parallel_pages = parallel && self.page.is_some();
         s.filename = self.filename;
         s.filename_format = self.filename_format.clone();
         s.labels = Labels::parse(&self.label);

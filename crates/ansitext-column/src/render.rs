@@ -199,8 +199,10 @@ impl Settings {
         (ml, mr): (usize, usize),
         mut v: Values,
         labels: [&Option<Label>; 3],
+        // the columns a label with a name can take, when it is less
+        room: Option<usize>,
     ) -> String {
-        self.shorten(&mut v, &labels, fe.saturating_sub(fs));
+        self.shorten(&mut v, &labels, room.unwrap_or(fe.saturating_sub(fs)));
         let v = &v;
         let (fs, fe, ml, mr) = (fs as isize, fe as isize, ml as isize, mr as isize);
         let pos = |spot: Spot, offset: Option<usize>, lw: isize| match spot {
@@ -258,6 +260,8 @@ struct Row<'a> {
     panes: Vec<&'a [String]>,
     spans: Vec<usize>,
     names: Vec<&'a str>,
+    /// The pages of each pane, for columns of pages
+    pages: Option<&'a [usize]>,
     /// The page, from 1
     page: usize,
     /// Whether a file is above or below this one
@@ -273,15 +277,21 @@ impl Layout {
         let top = s.border_get(Place::Top, 0);
         let bottom = s.border_get(Place::Bottom, 0);
         let border = |place, pos| paint(&s.colors.border, &s.border_get(place, pos));
-        let n0 = (row.page - 1) * self.panes;
+        // the panes of a column of pages are numbered in it
+        let n0 = match row.pages {
+            Some(_) => row.page - 1,
+            None => (row.page - 1) * self.panes,
+        };
         let npanes = row.panes.len();
         let bw = |place| s.width_of(&s.border_get(place, 0));
         let (bw_l, bw_c, bw_r) = (bw(Place::Left), bw(Place::Center), bw(Place::Right));
-        let more = |i: Option<usize>| {
+        // `own`: the pages of the column, for a pane of a column of pages
+        let more = |i: Option<usize>, own: Option<usize>| {
             let m = &s.marks;
+            let total_pages = own.unwrap_or(row.total_pages);
             More {
-                panes: row.total_panes,
-                pages: row.total_pages,
+                panes: own.unwrap_or(row.total_panes),
+                pages: total_pages,
                 left: match i {
                     None => "",
                     Some(i) if i > 0 => &m.left,
@@ -297,7 +307,7 @@ impl Layout {
                 } else {
                     &m.up_end
                 },
-                down: if row.page < row.total_pages || row.below {
+                down: if row.page < total_pages || row.below {
                     &m.down
                 } else {
                     &m.down_end
@@ -319,27 +329,44 @@ impl Layout {
                 let mut fp = bw_l;
                 for i in 0..npanes {
                     let name = row.names.get(i).copied().unwrap_or("");
-                    let v = Values::new(n0 + i + 1, row.page, name, more(Some(i)));
-                    line = s.overlay(
-                        line,
-                        (fp, fp + self.span),
-                        (bw_l, bw_r),
-                        v,
-                        labels_at(&s.labels, is_top),
-                    );
+                    let more = more(Some(i), row.pages.and_then(|p| p.get(i).copied()));
+                    // no label below the last page of a column
+                    if row.pages.is_none() || row.page <= more.pages {
+                        let n = if row.pages.is_some() { n0 } else { n0 + i };
+                        line = s.overlay(
+                            line,
+                            (fp, fp + self.span),
+                            (bw_l, bw_r),
+                            Values::new(n + 1, row.page, name, more),
+                            labels_at(&s.labels, is_top),
+                            None,
+                        );
+                    }
                     fp += self.span + bw_c;
                 }
             }
             if has_labels(&s.page_labels, is_top) {
                 let w = s.width_of(&line);
                 let name = row.names.first().copied().unwrap_or("");
-                let v = Values::new(n0 + 1, row.page, name, more(None));
+                // with labels on the panes, a name is in the first pane,
+                // and not over its other labels
+                let [_, center, right] = labels_at(&s.labels, is_top);
+                let others: Vec<&Label> = [center, right].into_iter().flatten().collect();
+                let room = (!others.is_empty()).then(|| {
+                    let v = Values::new(n0 + 1, row.page, name, more(Some(0), None));
+                    let taken = others
+                        .iter()
+                        .map(|l| s.width_of(&expand(&l.format, &v, v.n, v.p)));
+                    self.span.saturating_sub(taken.sum())
+                });
+                let v = Values::new(n0 + 1, row.page, name, more(None, None));
                 line = s.overlay(
                     line,
                     (1, w.saturating_sub(1)),
                     (1, 1),
                     v,
                     labels_at(&s.page_labels, is_top),
+                    room,
                 );
             }
             line
@@ -387,6 +414,7 @@ impl Layout {
             panes: vec![],
             spans: vec![],
             names: vec![],
+            pages: g.pages.as_deref(),
             page,
             above: g.above,
             below: g.below,
@@ -403,7 +431,7 @@ impl Layout {
             let lines = c.lines.get(w.start..end).unwrap_or(&[]);
             // no pane after the end of a file in pages; a file side by side
             // has its pane, empty or not
-            if lines.is_empty() && g.height.is_some() {
+            if lines.is_empty() && g.height.is_some() && g.pages.is_none() {
                 continue;
             }
             row.panes.push(lines);
@@ -441,9 +469,22 @@ impl Layout {
                 out.push('\n');
             }
         };
-        let bw_c = s.border_width(Place::Center);
         for (gi, g) in self.groups.iter().enumerate() {
             match g.height {
+                Some(h) if g.pages.is_some() => {
+                    if s.filename {
+                        push(vec![names_above(g, s)]);
+                    }
+                    for p in 0..g.total_pages {
+                        let windows: Vec<Window> = (0..g.columns.len())
+                            .map(|i| Window {
+                                column: i,
+                                start: p * h,
+                            })
+                            .collect();
+                        push(self.render_page(s, gi, &windows, p + 1));
+                    }
+                }
                 Some(h) => {
                     let len = g.columns.first().map_or(0, |c| c.lines.len());
                     let pages = len.div_ceil(self.panes * h.max(1));
@@ -459,17 +500,7 @@ impl Layout {
                 }
                 None => {
                     if s.filename {
-                        let mut header = String::new();
-                        let last = g.columns.len().saturating_sub(1);
-                        for (i, c) in g.columns.iter().enumerate() {
-                            let name = s.filename_format.replace("%s", &c.name).replace("%%", "%");
-                            if i < last {
-                                header.push_str(&fit(&name, g.spans[i] + bw_c, s));
-                            } else {
-                                header.push_str(&name);
-                            }
-                        }
-                        push(vec![header]);
+                        push(vec![names_above(g, s)]);
                     }
                     let windows: Vec<Window> = (0..g.columns.len())
                         .map(|i| Window {
@@ -483,6 +514,22 @@ impl Layout {
         }
         out
     }
+}
+
+/// The names of files side by side, above them
+fn names_above(g: &Group, s: &Settings) -> String {
+    let bw_c = s.border_width(Place::Center);
+    let mut header = String::new();
+    let last = g.columns.len().saturating_sub(1);
+    for (i, c) in g.columns.iter().enumerate() {
+        let name = s.filename_format.replace("%s", &c.name).replace("%%", "%");
+        if i < last {
+            header.push_str(&fit(&name, g.spans[i] + bw_c, s));
+        } else {
+            header.push_str(&name);
+        }
+    }
+    header
 }
 
 /// The text cut or padded to the width (`%-W.Ws`)

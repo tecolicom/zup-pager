@@ -74,6 +74,9 @@ pub struct Settings {
     pub isolation: bool,
     /// The files side by side (-V)
     pub parallel: bool,
+    /// Divide the files side by side into pages of the height (-P), which
+    /// go on below in their columns; the others always are
+    pub parallel_pages: bool,
     /// The names of the files above them in the parallel view
     pub filename: bool,
     pub filename_format: String,
@@ -107,6 +110,7 @@ impl Default for Settings {
             intact: false,
             isolation: true,
             parallel: false,
+            parallel_pages: false,
             filename: false,
             filename_format: ": %s".into(),
             labels: Labels::default(),

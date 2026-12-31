@@ -62,7 +62,8 @@ pub fn column_text(
     };
     // --pages divides the text at form feeds in any case, and makes a
     // file of every part
-    let formfeed = opts.pages || (settings.pagebreak && !settings.parallel);
+    let formfeed =
+        opts.pages || (settings.pagebreak && (!settings.parallel || settings.parallel_pages));
     let mut docs = vec![];
     for input in inputs {
         let mut text = input.text;

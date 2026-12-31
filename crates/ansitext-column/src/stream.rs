@@ -334,6 +334,7 @@ impl Stream {
             span: self.span,
             panes: self.panes,
             groups: vec![Group {
+                pages: None,
                 columns: vec![Column {
                     name: self.name.clone(),
                     lines,
