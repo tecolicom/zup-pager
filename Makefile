@@ -7,13 +7,14 @@
 #   make uninstall    remove them
 #   make bench FILE=x compare the speed with the Perl version
 #   make compare      compare the outputs with the Perl version
+#   make man          make docs/zup.1 of docs/zup.1.md (by pandoc)
 #   make clean        remove the build
 
 CARGO  ?= cargo
 PREFIX ?= $(HOME)/.cargo
 BINS    = ansitext-tools zup-pager
 
-.PHONY: all build test check install uninstall bench compare clean
+.PHONY: all build test check install uninstall bench compare man clean
 
 all: build
 
@@ -39,6 +40,9 @@ bench:
 
 compare:
 	./compare.sh
+
+man:
+	pandoc -f markdown-smart -s -t man docs/zup.1.md -o docs/zup.1
 
 clean:
 	$(CARGO) clean
