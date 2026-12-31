@@ -2,6 +2,8 @@
 
 **zup** shows files in the terminal in as many columns as it has room for, page by page, and Markdown formatted, with its tables and images. It lays the text out and gives it to `less`, so you search and move as you always do.
 
+![The README of zup in two columns](docs/images/markdown.png)
+
 ## Features
 
 - **Columns and pages.** A wide terminal is used to its right end. The number of columns follows its width.
@@ -10,6 +12,10 @@
 - **Any language.** Wide characters and ANSI colors are measured as they are seen, and Japanese text is broken by its rules.
 - **Shown as it comes.** The output of a slow command is shown a page at a time, before it ends.
 - **Your options.** The defaults and options of your own are written in `~/.config/zup/zuprc`.
+
+Two files, one above the other, each in a row of pages (`zup -L -C2,2`):
+
+![Two source files in rows of pages](docs/images/lateral.png)
 
 ## Install
 
