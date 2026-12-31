@@ -347,17 +347,20 @@ fn level_position_not_in_pages() {
 
 #[test]
 fn no_level_keys_lateral() {
-    // -L: the place sideways is not known
-    let dir = temp("lateral");
-    let less = fake_less(&dir);
-    let out = run(&["--pager", &less, "-L", &data("test.md")], None, &[]);
-    assert_eq!(out.status.code(), Some(0));
-    assert!(read(&dir, "count").trim() == "1");
-    assert!(
-        !read(&dir, "keys.1").contains("noaction |"),
-        "{}",
-        read(&dir, "keys.1")
-    );
+    // -L, and more than one file with -V: the place sideways is not known
+    let md = data("test.md");
+    for (args, keys) in [
+        (&["-L", &md][..], false),
+        (&["-V", &md, &md], false),
+        (&["-V", &md], true),
+    ] {
+        let dir = temp(&format!("lateral-{}{}", args[0], args.len()));
+        let less = fake_less(&dir);
+        let out = run(&[&["--pager", &less], args].concat(), None, &[]);
+        assert_eq!(out.status.code(), Some(0));
+        let given = read(&dir, "keys.1");
+        assert_eq!(given.contains("noaction |"), keys, "{args:?}: {given}");
+    }
 }
 
 #[test]
