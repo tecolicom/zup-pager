@@ -666,6 +666,6 @@ Kazumasa Utashiro
 
 # COPYRIGHT
 
-Copyright © 2026 Office TECOLI, LLC and Kazumasa Utashiro.
+Copyright © 2026-2027 Office TECOLI, LLC and Kazumasa Utashiro.
 
 **zup** is free software under the MIT License, <https://opensource.org/licenses/MIT>. The licenses of the libraries in it are in the file `THIRD-PARTY-LICENSES`.

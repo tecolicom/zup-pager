@@ -98,6 +98,6 @@ The [document for the developers](https://github.com/tecolicom/zup-pager/blob/ma
 
 ## License
 
-Copyright © 2026 Office TECOLI, LLC and Kazumasa Utashiro.
+Copyright © 2026-2027 Office TECOLI, LLC and Kazumasa Utashiro.
 
 zup is under the [MIT License](LICENSE). The licenses of the libraries in its binary are in [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES).
