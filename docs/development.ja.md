@@ -281,7 +281,7 @@ cargo test --release -p ansitext -- --ignored  # 長い行の速さ
    - `Cargo.toml` の版（`[workspace.package]` の `version`）と `Cargo.lock`
    - `CHANGELOG.md` の「Unreleased」を日付（`YYYY-MM-DD`）に
    - 依存を変えたときは `make licenses`。`licenses/runtime.txt` は、Rust の標準ライブラリと musl の表示で、手で書いたもの。リリースに使う Rust の版で、標準ライブラリの部品（ツールチェーンの `lib/rustlib/TARGET/lib/`）や musl の版が変わっていたら直す
-   - `docs/zup.1.md` を変えたときは `make man`
+   - `docs/zup.1.md` の `# VERSION` の版（`Cargo.toml` と違うと試験が失敗する）と、`make man`
 2. push して、CI が通るのを待つ。
 3. タグ `zup-vVERSION` を push する。版とタグが違うとき、`CHANGELOG.md` に日付のないときは、何も作らずに止まる。
 4. 4 種類の配布物と `SHA256SUMS` の付いた、下書きのリリースができる。展開して動かしてから、手で公開する。

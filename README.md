@@ -4,6 +4,8 @@
 
 ![The README of zup in two columns](docs/images/markdown.png)
 
+The versions 0.x are trial releases: the options and the behavior may change from one to the next. The [changelog](CHANGELOG.md) tells the changes.
+
 ## Features
 
 - **Columns and pages.** zup makes full use of a wide terminal: the number of columns follows its width.

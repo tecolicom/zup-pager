@@ -170,3 +170,9 @@ fn lists_of_the_manual() {
         assert!(divisions.iter().any(|d| d.1.contains(&l)), "{l}");
     }
 }
+
+#[test]
+fn version_of_the_manual() {
+    let line = format!("\n# VERSION\n\nVersion {}\n", env!("CARGO_PKG_VERSION"));
+    assert!(read("docs/zup.1.md").contains(&line), "no {line:?}");
+}

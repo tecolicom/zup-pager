@@ -8,6 +8,12 @@ header: zup manual
 
 zup - display files in columns and pages, and render Markdown
 
+# VERSION
+
+Version 0.1.0
+
+The versions 0.*x* are trial releases. The options and the behavior may change from one to the next.
+
 # SYNOPSIS
 
 **zup** [*options*] *file* ...
