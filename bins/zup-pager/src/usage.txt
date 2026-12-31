@@ -1,16 +1,16 @@
 zup [ options ] file ...
 zup [ options ] -e command [ argument ... ]
 
-Files in panes, paged, as nup shows them, and Markdown formatted,
-as mdee does (the files named .md, .markdown, .mkd and .mdown).
+Display files in columns and pages, and render Markdown in the
+terminal (the files named .md, .markdown, .mkd and .mdown).
 
 General Options:
      -h  --help             show help
          --version          show version
      -e  --exec             run the command, and show its output: the
                             options end at the command
-     -n  --dryrun           print the options of ansicolumn, and the
-                            pager
+     -n  --dryrun           print the options of the layout, and
+                            the pager
      -d  --debug            show what is decided
          --geometry         print the size of the terminal and panes
 
@@ -68,7 +68,7 @@ Markdown Options:
      -f  --filter           same as --style=filter
      -p  --plain            same as --style=pager
      -m  --mode=#           light or dark (default: by TERM_BGCOLOR)
-     -B  --base-color=#     base color of the colors
+     -B  --base-color=#     base color of the headings
          --show=LABEL[=#]   color the label or not (e.g., bold=0)
     --hm --heading-markup[=#] inline markup in headings (=0 off)
          --[no-]fold        fold the lines (default: on)

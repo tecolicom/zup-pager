@@ -6,7 +6,7 @@ header: zup manual
 
 # NAME
 
-zup - show files in columns and pages, and Markdown formatted
+zup - display files in columns and pages, and render Markdown
 
 # SYNOPSIS
 
@@ -16,7 +16,7 @@ zup - show files in columns and pages, and Markdown formatted
 
 *command* | **zup** [*options*]
 
-The options used most; the lists of all are in [OPTIONS]:
+The most common options are these. See [OPTIONS] for all of them.
 
      -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
      -L  --lateral          each file in a row, the next one below
@@ -45,8 +45,8 @@ The options may be given after the names of the files too. `--` ends the options
          --version          show version
      -e  --exec             run the command, and show its output: the
                             options end at the command
-     -n  --dryrun           print the options of ansicolumn, and the
-                            pager
+     -n  --dryrun           print the options of the layout, and
+                            the pager
      -d  --debug            show what is decided
          --geometry         print the size of the terminal and panes
 
@@ -60,7 +60,7 @@ The options may be given after the names of the files too. `--` ends the options
 :   Run a command and show its output. The options end here: what follows is the command and its arguments. The lines of the standard error are shown in color, among the others (see **--colormap**).
 
 **-n**, **--dryrun**
-:   Print the layout, as the options of `ansicolumn`(1), and the pager, and show nothing.
+:   Print the layout, as a command line of `atcolumn`, and the pager, and show nothing. `atcolumn` takes the options of `ansicolumn`(1), and does not come with **zup**. With a **--style** other than `nup` there is no layout to print, and with **--geometry** nothing is printed.
 
 **-d**, **--debug**
 :   Show what is decided, on the standard error: the arguments after the settings are read, the size of the terminal, the columns, the pager and its keys.
@@ -116,9 +116,11 @@ The options may be given after the names of the files too. `--` ends the options
 :   The height of a page in lines. It has no effect where there are no pages: in a single column, and with **-V** but not **--paginate**.
 
 **-L**, **--lateral**
-:   Show each file in a row of its own, and the next one below. See [LAYOUT]. **--no-lateral** turns it off. A program which gives several files in one text gives **--ac --pages --** with it, and then **-V** is not scrolled sideways either.
+:   Show each file in a row of its own, and the next one below. See [LAYOUT]. **--no-lateral** turns it off.
 
-    It is ignored with **--output** and with **--no-paginate**.
+    It is ignored with **--output** and with **--no-paginate**. One file in a single column has no pages (see **--auto-paginate**), and is not scrolled sideways either: with the default **--pane-width** of 85, this is so in a terminal narrower than 170 columns. To have a row of pages there, add **--no-auto-paginate**.
+
+    A program which gives several files in one text gives **--ac --pages --** with it. With **-V** in place of **-L**, such a text is scrolled sideways too, unless **--no-lateral** is given.
 
 **-V**, **--[no-]parallel**
 :   Show each file in a column of its own, and the next one on the right. See [LAYOUT].
@@ -133,7 +135,7 @@ The options may be given after the names of the files too. `--` ends the options
 :   Do not divide the text into pages when there is room for a single column only, and draw no border then, unless **--border-style** is given. This is the default, and **--no-auto-paginate** turns it off. It does nothing for more than one file, whose names are on the border, nor when the number of rows is given.
 
 **-H**, **--filename**, **--filename=path**
-:   Show the name of each file on the border when there is more than one. This is the default, and **--no-filename** turns it off. The directories are left out, but with **--filename=path**.
+:   Show the name of each file on the border when there is more than one. This is the default, and **--no-filename** turns it off. Only the last part of the path is shown; **--filename=path** shows all of it.
 
 **--[no-]page-number**
 :   Show the number of the page on the border. This is the default.
@@ -178,9 +180,9 @@ The options may be given after the names of the files too. `--` ends the options
 :   Colors which look like a board.
 
 **--hi**[=*name*], **--highlight**[=*name*], **--no-highlight**
-:   Color the source files and the code in Markdown by their syntax. This is the default, and is done by the `skylighting` command; nothing is colored without it. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
+:   Color the source files and the code in Markdown by their syntax. This is the default. It needs the `skylighting` command; Markdown has its other colors without it. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
 
-    *name* is `skylighting`, or `sky` for short, and may be left out. A style may be given after a colon, as `--highlight=sky:kate`: the name of a style of `skylighting`, or a file of a theme. Without it, the style is `ajisai` on a light background and `hydrangea` on a dark one.
+    *name* is `skylighting`, `sky` or `pandoc`, which are all the same, and may be left out. A style may be given after a colon, as `--highlight=sky:kate`: the name of a style of `skylighting`, or a file of a theme. Without it, the style is `ajisai` on a light background and `hydrangea` on a dark one.
 
 **--ls**=*style*, **--line-style**=*style*
 :   What is done to a line longer than a column: `none`, `truncate`, `wrap` or `wordwrap`.
@@ -223,7 +225,7 @@ The options may be given after the names of the files too. `--` ends the options
      -f  --filter           same as --style=filter
      -p  --plain            same as --style=pager
      -m  --mode=#           light or dark (default: by TERM_BGCOLOR)
-     -B  --base-color=#     base color of the colors
+     -B  --base-color=#     base color of the headings
          --show=LABEL[=#]   color the label or not (e.g., bold=0)
     --hm --heading-markup[=#] inline markup in headings (=0 off)
          --[no-]fold        fold the lines (default: on)
@@ -245,7 +247,7 @@ The options may be given after the names of the files too. `--` ends the options
          --image-inline=#   give an image by its file or data
 
 **--[no-]markdown**
-:   Take the text as Markdown, or not, whatever the names of the files are. The standard input and the output of **-e** are Markdown only with this option.
+:   Take the text as Markdown, or not, whatever the names of the files are. The standard input is Markdown only with this option, and so is the output of **-e**, unless the name of the command itself ends as that of a Markdown file.
 
 **--level**=*N*
 :   How much is formatted. 0 is the source as it is, 1 is the source in color, and 2 is all formatted (default). See [MARKDOWN].
@@ -396,8 +398,8 @@ The name is in UTF-8, and `%`*XX* is a byte of it.
 | `k` `u` `^U` | prev page | prev file | as usual | prev page |
 | `h` `,` | as usual | prev page | prev file | prev file |
 | `l` `.` | as usual | next page | next file | next file |
-| Space `f` | as usual | right by | as usual | as usual |
-| `b` | as usual | left by | as usual | as usual |
+| Space `f` | as usual | screen right | as usual | as usual |
+| `b` | as usual | screen left | as usual | as usual |
 | `H` `<` | as usual | left end | left end | left end |
 | `L` `>` | as usual | right end | right end | right end |
 | `g` | as usual | left end | as usual | as usual |
@@ -405,11 +407,11 @@ The name is in UTF-8, and `%`*XX* is a byte of it.
 | `J` | last page | last file | as usual | last page |
 | `K` | first page | first file | as usual | first page |
 
-*page* is a screen, or the height of a pane when there are rows. With **-L**, Space and `b` move by all the pages on the screen. In a single column without pages, all the keys are those of `less`.
+*page* is a screen, or the height of a pane when there are rows. With **-L**, Space and `b` move by all the pages on the screen. In a single column without pages, all the keys are those of `less`, but for those of Markdown below.
 
 For Markdown, ESC 0, ESC 1 and ESC 2 show the text again at that level (see **--level**), at the same place. The pager has to be `less`. They are not there with **-L**, nor with **-V** for more than one file, nor with **--style=pager**, nor when `LESSSECURE` is set.
 
-The keys are put in `LESSKEY_CONTENT`, after those already in it. `ZUP_LESSKEY` has the keys for **-L** and **-V** in place of those of **zup**. When it is set, also empty, no keys are added for the pages without them. The keys of the levels of Markdown are always there.
+The keys are put in `LESSKEY_CONTENT`, after those already in it. `ZUP_LESSKEY` has the keys for **-L** and **-V** in place of those of **zup**. When it is set, also empty, no keys are added for the pages without them. It does not change the keys of the levels of Markdown.
 
 `less` 710 or later stops at the right end of a row. A build of `less` with the options `--align-record` and `--align-shift`, <https://github.com/kaz-utashiro/less>, keeps the pages in place when a text is searched and when it is scrolled sideways; **zup** gives it the options when it has them.
 
@@ -548,7 +550,7 @@ The files of `ansicolumn`(1), as `ansicolumnrc`, are not read.
 :   The color of the background, as `#000000`. It decides between the light and the dark colors.
 
 `COLORTERM`, `NO_COLOR`
-:   Colors of 24 bits are used when `COLORTERM` is `truecolor` or `24bit`, and the 256 colors otherwise. With `NO_COLOR`, the border and Markdown have no color; the code colored by `skylighting` still has, but with **--no-highlight**. The variables of Term::ANSIColor::Concise, as `ANSICOLOR_RGB24`, are read too.
+:   Colors of 24 bits are used when `COLORTERM` is `truecolor` or `24bit`, and the 256 colors otherwise. With `NO_COLOR`, the border and Markdown have no color; the code highlighted by `skylighting` remains colored unless **--no-highlight** is given. The variables of Term::ANSIColor::Concise, as `ANSICOLOR_RGB24`, are read too.
 
 `TERM_CELLSIZE`
 :   The size of a character in pixels of an image, as `10x20`. See [IMAGES].
@@ -561,7 +563,7 @@ The files of `ansicolumn`(1), as `ansicolumnrc`, are not read.
 These are set when they are not set already:
 
 `LESS`
-:   `-R`, which colors need.
+:   `-R`, which colors need. If you set `LESS` yourself, put `-R` in it.
 
 `LESSANSIENDCHARS`
 :   `mK`.

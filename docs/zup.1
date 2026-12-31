@@ -3,7 +3,7 @@
 .\"
 .TH "ZUP" "1" "" "" "zup manual"
 .SH NAME
-zup \- show files in columns and pages, and Markdown formatted
+zup \- display files in columns and pages, and render Markdown
 .SH SYNOPSIS
 \f[B]zup\f[R] [\f[I]options\f[R]] \f[I]file\f[R] ...
 .PP
@@ -12,7 +12,8 @@ zup \- show files in columns and pages, and Markdown formatted
 .PP
 \f[I]command\f[R] | \f[B]zup\f[R] [\f[I]options\f[R]]
 .PP
-The options used most; the lists of all are in OPTIONS:
+The most common options are these.
+See OPTIONS for all of them.
 .IP
 .EX
  \-C  \-\-pane=#[,#]       number of columns, and rows (e.g., 2,2)
@@ -53,8 +54,8 @@ The options may be given after the names of the files too.
      \-\-version          show version
  \-e  \-\-exec             run the command, and show its output: the
                         options end at the command
- \-n  \-\-dryrun           print the options of ansicolumn, and the
-                        pager
+ \-n  \-\-dryrun           print the options of the layout, and
+                        the pager
  \-d  \-\-debug            show what is decided
      \-\-geometry         print the size of the terminal and panes
 .EE
@@ -72,8 +73,12 @@ The lines of the standard error are shown in color, among the others
 (see \f[B]\-\-colormap\f[R]).
 .TP
 \f[B]\-n\f[R], \f[B]\-\-dryrun\f[R]
-Print the layout, as the options of \f[CR]ansicolumn\f[R](1), and the
+Print the layout, as a command line of \f[CR]atcolumn\f[R], and the
 pager, and show nothing.
+\f[CR]atcolumn\f[R] takes the options of \f[CR]ansicolumn\f[R](1), and
+does not come with \f[B]zup\f[R].
+With a \f[B]\-\-style\f[R] other than \f[CR]nup\f[R] there is no layout
+to print, and with \f[B]\-\-geometry\f[R] nothing is printed.
 .TP
 \f[B]\-d\f[R], \f[B]\-\-debug\f[R]
 Show what is decided, on the standard error: the arguments after the
@@ -158,12 +163,18 @@ It has no effect where there are no pages: in a single column, and with
 Show each file in a row of its own, and the next one below.
 See LAYOUT.
 \f[B]\-\-no\-lateral\f[R] turns it off.
-A program which gives several files in one text gives \f[B]\-\-ac
-\-\-pages \-\-\f[R] with it, and then \f[B]\-V\f[R] is not scrolled
-sideways either.
 .RS
 It is ignored with \f[B]\-\-output\f[R] and with
 \f[B]\-\-no\-paginate\f[R].
+One file in a single column has no pages (see
+\f[B]\-\-auto\-paginate\f[R]), and is not scrolled sideways either: with
+the default \f[B]\-\-pane\-width\f[R] of 85, this is so in a terminal
+narrower than 170 columns.
+To have a row of pages there, add \f[B]\-\-no\-auto\-paginate\f[R].
+A program which gives several files in one text gives \f[B]\-\-ac
+\-\-pages \-\-\f[R] with it.
+With \f[B]\-V\f[R] in place of \f[B]\-L\f[R], such a text is scrolled
+sideways too, unless \f[B]\-\-no\-lateral\f[R] is given.
 .RE
 .TP
 \f[B]\-V\f[R], \f[B]\-\-[no\-]parallel\f[R]
@@ -188,7 +199,8 @@ nor when the number of rows is given.
 \f[B]\-H\f[R], \f[B]\-\-filename\f[R], \f[B]\-\-filename=path\f[R]
 Show the name of each file on the border when there is more than one.
 This is the default, and \f[B]\-\-no\-filename\f[R] turns it off.
-The directories are left out, but with \f[B]\-\-filename=path\f[R].
+Only the last part of the path is shown; \f[B]\-\-filename=path\f[R]
+shows all of it.
 .TP
 \f[B]\-\-[no\-]page\-number\f[R]
 Show the number of the page on the border.
@@ -268,16 +280,17 @@ Colors which look like a board.
 .TP
 \f[B]\-\-hi\f[R][=\f[I]name\f[R]], \f[B]\-\-highlight\f[R][=\f[I]name\f[R]], \f[B]\-\-no\-highlight\f[R]
 Color the source files and the code in Markdown by their syntax.
-This is the default, and is done by the \f[CR]skylighting\f[R] command;
-nothing is colored without it.
+This is the default.
+It needs the \f[CR]skylighting\f[R] command; Markdown has its other
+colors without it.
 The language is told from the name of the file, or from the first line
 of a script.
 The standard input, the output of \f[B]\-e\f[R], a file larger than 256
 KB, and the source files in a \f[B]\-\-style\f[R] other than
 \f[CR]nup\f[R] are not colored.
 .RS
-\f[I]name\f[R] is \f[CR]skylighting\f[R], or \f[CR]sky\f[R] for short,
-and may be left out.
+\f[I]name\f[R] is \f[CR]skylighting\f[R], \f[CR]sky\f[R] or
+\f[CR]pandoc\f[R], which are all the same, and may be left out.
 A style may be given after a colon, as
 \f[CR]\-\-highlight=sky:kate\f[R]: the name of a style of
 \f[CR]skylighting\f[R], or a file of a theme.
@@ -345,7 +358,7 @@ See STREAMING.
  \-f  \-\-filter           same as \-\-style=filter
  \-p  \-\-plain            same as \-\-style=pager
  \-m  \-\-mode=#           light or dark (default: by TERM_BGCOLOR)
- \-B  \-\-base\-color=#     base color of the colors
+ \-B  \-\-base\-color=#     base color of the headings
      \-\-show=LABEL[=#]   color the label or not (e.g., bold=0)
 \-\-hm \-\-heading\-markup[=#] inline markup in headings (=0 off)
      \-\-[no\-]fold        fold the lines (default: on)
@@ -369,8 +382,9 @@ See STREAMING.
 .TP
 \f[B]\-\-[no\-]markdown\f[R]
 Take the text as Markdown, or not, whatever the names of the files are.
-The standard input and the output of \f[B]\-e\f[R] are Markdown only
-with this option.
+The standard input is Markdown only with this option, and so is the
+output of \f[B]\-e\f[R], unless the name of the command itself ends as
+that of a Markdown file.
 .TP
 \f[B]\-\-level\f[R]=\f[I]N\f[R]
 How much is formatted.
@@ -655,7 +669,7 @@ Space \f[CR]f\f[R]
 T}@T{
 as usual
 T}@T{
-right by
+screen right
 T}@T{
 as usual
 T}@T{
@@ -666,7 +680,7 @@ T{
 T}@T{
 as usual
 T}@T{
-left by
+screen left
 T}@T{
 as usual
 T}@T{
@@ -744,7 +758,7 @@ T}
 With \f[B]\-L\f[R], Space and \f[CR]b\f[R] move by all the pages on the
 screen.
 In a single column without pages, all the keys are those of
-\f[CR]less\f[R].
+\f[CR]less\f[R], but for those of Markdown below.
 .PP
 For Markdown, ESC 0, ESC 1 and ESC 2 show the text again at that level
 (see \f[B]\-\-level\f[R]), at the same place.
@@ -759,7 +773,7 @@ it.
 in place of those of \f[B]zup\f[R].
 When it is set, also empty, no keys are added for the pages without
 them.
-The keys of the levels of Markdown are always there.
+It does not change the keys of the levels of Markdown.
 .PP
 \f[CR]less\f[R] 710 or later stops at the right end of a row.
 A build of \f[CR]less\f[R] with the options \f[CR]\-\-align\-record\f[R]
@@ -1023,8 +1037,8 @@ It decides between the light and the dark colors.
 Colors of 24 bits are used when \f[CR]COLORTERM\f[R] is
 \f[CR]truecolor\f[R] or \f[CR]24bit\f[R], and the 256 colors otherwise.
 With \f[CR]NO_COLOR\f[R], the border and Markdown have no color; the
-code colored by \f[CR]skylighting\f[R] still has, but with
-\f[B]\-\-no\-highlight\f[R].
+code highlighted by \f[CR]skylighting\f[R] remains colored unless
+\f[B]\-\-no\-highlight\f[R] is given.
 The variables of Term::ANSIColor::Concise, as
 \f[CR]ANSICOLOR_RGB24\f[R], are read too.
 .TP
@@ -1040,6 +1054,7 @@ These are set when they are not set already:
 .TP
 \f[CR]LESS\f[R]
 \f[CR]\-R\f[R], which colors need.
+If you set \f[CR]LESS\f[R] yourself, put \f[CR]\-R\f[R] in it.
 .TP
 \f[CR]LESSANSIENDCHARS\f[R]
 \f[CR]mK\f[R].

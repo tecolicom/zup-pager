@@ -1,6 +1,6 @@
 [package]
 name = "zup-pager"
-description = "Files in panes, paged, and Markdown formatted"
+description = "Display files in columns and pages, and render Markdown"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
