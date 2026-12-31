@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: less
+        run: |
+          command -v less || { sudo apt-get update -q && sudo apt-get install -qy less; }
+          less --version | head -1
+      - run: cargo test --locked --workspace --no-fail-fast
+
+  lint:
+    runs-on: ubuntu-latest
+    env:
+      PANDOC: "3.15"
+      PANDOC_SHA256: b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt && rustup default stable
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - run: cargo fmt --all --check
+      # the output may differ by the version, so it is the one which made
+      # docs/zup.1
+      - name: pandoc
+        run: |
+          f=pandoc-$PANDOC-linux-amd64.tar.gz
+          curl -sSfLO "https://github.com/jgm/pandoc/releases/download/$PANDOC/$f"
+          echo "$PANDOC_SHA256  $f" | sha256sum -c
+          tar xzf "$f" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/pandoc-$PANDOC/bin" >> "$GITHUB_PATH"
+      - run: make man-check
+
+  # the rust-version of Cargo.toml
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.93 --profile minimal
+      - run: cargo +1.93 build --locked --workspace
