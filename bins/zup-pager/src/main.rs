@@ -280,12 +280,19 @@ impl Nup<'_> {
         let line = |p| border.map_or(0, |b| usize::from(b.has_line(p)));
         let width = |p| border.map_or(0, |b| b.line_width(p));
         let (left, right) = border.map_or((0, 0), |b| b.inset());
+        // those of the options of --ac too; the row of -L is one of many
+        // panes for ansicolumn
+        let (total, panes) = if plan.lateral {
+            (plan.width, plan.cols)
+        } else {
+            (s.width, g.panes)
+        };
         let mut out = format!(
             "device=tty width={} lines={} panes={} top={} bottom={} left={} center={} right={} \
              inset={left},{right} span={}",
-            plan.width,
+            total,
             self.size.1,
-            plan.cols,
+            panes,
             line(Place::Top),
             line(Place::Bottom),
             width(Place::Left),

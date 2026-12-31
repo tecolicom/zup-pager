@@ -475,6 +475,28 @@ fn geometry_line() {
     }
 }
 
+// the options for ansicolumn come last, and count, but for the row of -L,
+// which is one of many panes there
+#[test]
+fn geometry_with_ac() {
+    for (args, width, panes, span) in [
+        (&["-C1", "--ac", "-C2"][..], 80, 2, 36),
+        (&["-C2", "--ac", "-w60"], 60, 2, 26),
+        (&["-C2", "--ac", "-S20"], 80, 2, 16),
+        (&["-L", "-C2", "--ac", "--runin=0"], 80, 2, 36),
+    ] {
+        let args = [&["--no-auto-paginate"], args, &["--"]].concat();
+        let line = geometry(&args, (80, 24));
+        let has = |s: String| line.split_whitespace().any(|w| w == s);
+        assert!(
+            has(format!("width={width}"))
+                && has(format!("panes={panes}"))
+                && has(format!("span={span}")),
+            "{args:?}: {line}"
+        );
+    }
+}
+
 #[test]
 fn geometry_reads_nothing() {
     let dir = Temp::new("geometry");
