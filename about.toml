@@ -18,3 +18,11 @@ ignore-build-dependencies = true
 ignore-dev-dependencies = true
 # the crates of this repository are under LICENSE
 private = { ignore = true }
+
+# its file of the license, which has the notices of cmark too, is COPYING
+[comrak.clarify]
+license = "BSD-2-Clause"
+
+[[comrak.clarify.files]]
+path = "COPYING"
+checksum = "27293e2353ce5d83e07331ffc423051908b062787d148193b8927d50d9873bd5"
