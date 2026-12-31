@@ -85,4 +85,6 @@ The [document for the developers](docs/development.ja.md) is in Japanese.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Copyright © 2026 Office TECOLI, LLC and Kazumasa Utashiro.
+
+zup is under the [MIT License](LICENSE). The licenses of the libraries in its binary are in [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES).
