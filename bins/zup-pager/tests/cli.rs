@@ -132,25 +132,121 @@ fn files_side_by_side() {
     let out = top(&["-V", "en.txt", "yamanashi.txt"]);
     assert!(out.starts_with("┏ en.txt ━"), "{out}");
     assert!(out.contains("┏ yamanashi.txt ━"), "{out}");
-    assert!(out.contains(" 1/2 ┓") && out.contains(" 2/2 ┓"), "{out}");
+    assert!(
+        out.contains(" 1/2 ▸ ┓") && out.contains(" 2/2 ▹ ┓"),
+        "{out}"
+    );
     // turned off
     let args = ["-V", "--no-parallel", "en.txt", "yamanashi.txt"];
     assert!(top(&args).starts_with("┏ ▵ en.txt ▾ "));
 }
 
+// -V: one file, too, is a column, as long as the file
 #[test]
 fn parallel_of_one_file() {
     let size = (170, 24);
-    assert_eq!(zup(&["-V", "en.txt"], size), zup(&["en.txt"], size));
+    let column = zup(&["-V", "en.txt"], size);
+    assert_eq!(column, zup(&["-C1", "-F", "en.txt"], size));
     let text = std::fs::read(input_dir().join("en.txt")).unwrap();
-    let stdin = |args: &[&str]| zup_with(args, size, &[], Some(&text)).stdout;
-    assert_eq!(stdin(&["--no-pager", "-V"]), stdin(&["--no-pager"]));
-    assert_eq!(
-        zup(&["-V", "-e", "cat", "en.txt"], size),
-        zup(&["-e", "cat", "en.txt"], size)
+    let stdin = zup_with(&["--no-pager", "-V"], size, &[], Some(&text)).stdout;
+    assert_eq!(String::from_utf8(stdin).unwrap(), column);
+    assert_eq!(zup(&["-V", "-e", "cat", "en.txt"], size), column);
+    // with the border, it is the only one
+    let t = tops(&zup(&["-V", "--no-auto-paginate", "en.txt"], size));
+    assert_eq!(t.len(), 1);
+    assert!(
+        t[0].ends_with(" 1/1 ┓") && !t[0].contains("en.txt"),
+        "{t:?}"
     );
-    let (_, debug) = dry_stream(&["-V"]);
-    assert!(debug.contains("stream=1"), "{debug}");
+    let t = tops(&zup(
+        &["-V", "--no-auto-paginate", "--paginate", "en.txt"],
+        size,
+    ));
+    assert!(t.len() > 1 && t[0].contains(" 1/") && t[1].contains(" 2/"));
+}
+
+#[test]
+fn parallel_goes_to_the_right() {
+    let files = ["en.txt", "code.pl", "color.txt"];
+    let of = |o: &[&str]| tops(&zup(&[&["-V"], o, &files[..]].concat(), (170, 24)));
+    // as many as the screen shows are the width, and all in one row
+    let t = of(&[]);
+    assert_eq!((t.len(), t[0].chars().count()), (1, 85 * 3));
+    assert!(t[0].starts_with("┏ en.txt ━") && t[0].contains(" ◃ 1/3 ▸ ┓"));
+    assert!(t[0].ends_with(" ◂ 3/3 ▹ ┓"));
+    assert_eq!(of(&["-L"]), t);
+    // the marks go with the number
+    assert!(!of(&["--no-page-number"])[0].contains(['◃', '▸']));
+    // no more columns than the files
+    let two = tops(&zup(&["-V", "en.txt", "code.pl"], (300, 24)));
+    assert_eq!(two[0].chars().count(), 300);
+    // in pages, each of its own number, with the marks of the names
+    let t = of(&["--paginate"]);
+    assert!(t.len() > 2);
+    assert!(t[0].starts_with("┏ ▵ en.txt ▾ ") && t[0].contains(" ◃ 1/"));
+    assert!(t[1].starts_with("┏ ▴ en.txt ▾ ") && t[1].contains(" ◃ 2/"));
+    // -P alone does not make pages
+    assert_eq!(of(&["-P10"]).len(), 1);
+    assert!(of(&["-P10", "--paginate"]).len() > t.len());
+    // the default -A does not take the border of files in one column
+    let t = tops(&zup(&["-V", "en.txt", "code.pl"], (80, 24)));
+    assert!(t[0].starts_with("┏ en.txt ━") && t[0].contains("┏ code.pl ━"));
+    // a file is not scrolled: the others are below
+    let dir = Temp::new("parallel");
+    let out = dir.join("out").to_str().unwrap().to_string();
+    let args = [&["-V", "-o", &out], &files[..]].concat();
+    assert_eq!(zup_with(&args, (170, 24), &[], None).status.code(), Some(0));
+    assert_eq!(tops(&read(&dir, "out")).len(), 2);
+}
+
+// mdee tells that there is one file by --no-lateral
+#[test]
+fn parallel_of_one_page() {
+    let run = |o: &[&str]| {
+        let args = [&["--no-pager", "-V", "-C2"], o, &["--ac", "--pages", "--"]].concat();
+        let out = zup_with(&args, (170, 24), &[], Some(b"a\n"));
+        strip(&String::from_utf8(out.stdout).unwrap())
+    };
+    assert!(run(&[]).contains(" ◃ 1/1 ▹ "));
+    assert!(run(&["--no-lateral"]).contains(" 1/1 ┓"));
+}
+
+#[test]
+fn lateral_with_rows() {
+    let files = ["en.txt", "code.pl"];
+    let t = tops(&zup(&[&["-L", "-C2,2"], &files[..]].concat(), (170, 25)));
+    assert_eq!(t.len(), 2);
+    assert!(t[0].starts_with("┏ ▵ en.txt ▾ ") && t[1].starts_with("┏ ▴ code.pl ▿ "));
+    let lines = strip(&zup(&["-L", "-C2,2", "en.txt"], (170, 25)));
+    assert_eq!(lines.lines().count(), 12);
+    // the rows are for the pages: -A does not take them away
+    let t = tops(&zup(&["-L", "-C1,2", "en.txt"], (80, 25)));
+    assert!(t[0].contains(" ◃ 1/"), "{t:?}");
+}
+
+#[test]
+fn no_columns_or_rows() {
+    for (arg, name) in [
+        ("-C0", "columns"),
+        ("-C2,0", "rows"),
+        ("-R0", "rows"),
+        ("-G0x2", "columns"),
+    ] {
+        let out = zup_with(&[arg, "en.txt"], (170, 24), &[], None);
+        assert_eq!(out.status.code(), Some(2), "{arg}");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            err.contains(&format!("Invalid number of {name}: 0")),
+            "{err}"
+        );
+    }
+}
+
+// the row of -L is not filled to its end
+#[test]
+fn lateral_with_fillup() {
+    let args = ["-L", "--ac", "--fillup=page", "--", "en.txt"];
+    assert_eq!(zup(&args, (170, 24)), zup(&["-L", "en.txt"], (170, 24)));
 }
 
 #[test]
@@ -183,6 +279,7 @@ fn label_of_the_user() {
     for label in [
         &["--label", "NW=USER"][..],
         &["--label=NW=USER"],
+        &["--label", "nw=USER"],
         &["--page-label", "NW=USER"],
     ] {
         let args = [&["-C1", "--ac"], label, &["--", "en.txt", "code.pl"]].concat();
@@ -341,12 +438,17 @@ fn geometry(args: &[&str], size: (usize, usize)) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-// what nup 2.07 answers
+// what nup answers, but for the height, which it also tells without pages
 #[test]
 fn geometry_line() {
     let head = "device=tty width=170 lines=24 ";
     let two = "panes=2 top=1 bottom=1 left=1 center=2 right=1 inset=1,1 span=81 ";
-    let cases: [(&[&str], String); 6] = [
+    let one = "panes=1 top=1 bottom=1 left=1 center=2 right=1 inset=1,1 span=166 ";
+    let cases: [(&[&str], String); 9] = [
+        // the number of the files is not known: -A may not take the border
+        (&["-A", "-C1"], format!("{head}{one}height=23\n")),
+        (&["-V", "--paginate"], format!("{head}{two}height=23\n")),
+        (&["-V", "en.txt"], format!("{head}{}\n", one.trim_end())),
         (&[], format!("{head}{two}height=23\n")),
         (&["-L"], format!("{head}{two}height=23\n")),
         (&["-C2,2"], format!("{head}{two}height=11\n")),
@@ -358,7 +460,7 @@ fn geometry_line() {
                 .replace("span=81", "span=80"),
         ),
         (
-            &["-A", "-C1"],
+            &["-A", "-C1", "en.txt"],
             format!("{head}panes=1 top=0 bottom=0 left=0 center=0 right=0 inset=0,0 span=170\n"),
         ),
     ];
@@ -590,7 +692,7 @@ fn less_keys_and_options() {
         )
     );
     assert_eq!(
-        to(&["-L", "-V", "en.txt", "yamanashi.txt"], &[]),
+        to(&["-V", "en.txt", "yamanashi.txt"], &[]),
         (
             "--file-size -S --shift=85 --rscroll=- --align-shift".into(),
             SIDE_KEYS.into()
@@ -636,9 +738,16 @@ fn less_keys_and_options() {
         ("--file-size".into(), String::new())
     );
     assert_eq!(
-        to(&["-V", "en.txt", "yamanashi.txt"], &[]),
+        to(&["-V", "en.txt"], &[]),
         ("--file-size".into(), String::new())
     );
+    // the columns in pages: also down and up
+    let paged = to(&["-V", "--paginate", "en.txt", "yamanashi.txt"], &[]);
+    assert_eq!(
+        paged.0,
+        "--file-size --align-record=-1 -S --shift=85 --rscroll=- --align-shift"
+    );
+    assert_eq!(paged.1, format!("{SIDE_KEYS};{PAGE_KEYS}"));
     // the keys of the user come first
     assert_eq!(
         to(&["en.txt"], &[("LESSKEY_CONTENT", "x y")]).1,
@@ -684,6 +793,12 @@ fn less_with_rows() {
     assert_eq!(run(&["-C2,2", "en.txt"], &[]), ("-1".into(), rows.clone()));
     assert_eq!(run(&["-G2x2", "en.txt"], &[]).0, "-1");
     assert_eq!(run(&["-C2,3", "en.txt"], &[]).0, "-2");
+    let (rest, keys) = run(&["-L", "-C2,2", "en.txt", "code.pl"], &[]);
+    assert_eq!(rest, "-1");
+    assert!(keys.ends_with(&rows), "{keys}");
+    let (rest, keys) = run(&["-V", "--paginate", "-C2,2", "en.txt", "code.pl"], &[]);
+    assert_eq!(rest, "-1");
+    assert!(keys.ends_with(&rows), "{keys}");
     // the input shown at the end of the first second, or as it comes
     let text = b"a\nb\n";
     let stdin = less_lines(&["-C2,2"], &[], Some(text));
@@ -694,7 +809,7 @@ fn less_with_rows() {
     // nothing is left, or there are no rows
     for args in [
         &["-C2,1", "en.txt"][..],
-        &["-C2,0", "en.txt"],
+        &["-V", "-C2,2", "en.txt", "code.pl"],
         &["en.txt"],
         &["-C2,2", "-F", "en.txt"],
     ] {

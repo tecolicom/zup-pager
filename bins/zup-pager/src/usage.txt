@@ -11,12 +11,13 @@ as mdee does (the files named .md, .markdown, .mkd and .mdown).
          --geometry         print the size of the terminal and the panes
      -e  --exec             run the command, and show its output: the
                             options end at the command
-     -V  --[no-]parallel    show files side by side
+     -V  --[no-]parallel    each file in a column, the next one on the right
+         --paginate         divide the columns of -V into pages
      -D  --document         document mode (default: on)
      -F  --no-paginate      disable page mode
-     -A  --auto-paginate    no pages in a single column, but for files one
-                            after another (default: on)
-     -L  --lateral          pages or files in one row, scrolled sideways
+     -A  --auto-paginate    no pages in a single column, but for more than
+                            one file (default: on)
+     -L  --lateral          each file in a row, the next one below
      -H  --filename[=path]  file name, or path, on border (default: on)
      -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
      -G  --grid=#x#         number of columns and rows (e.g., 2x2)

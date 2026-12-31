@@ -181,14 +181,16 @@ pub struct ZupOpts {
     pub output: Option<String>,
     /// Tell the size of the terminal and the panes, and end
     pub geometry: bool,
-    /// -V: more than one file side by side
+    /// -V: each file in a column, the next one on the right
     pub parallel: bool,
-    pub paginate: bool,
+    /// The pages; when it is not given, only without -V
+    pub paginate: Option<bool>,
     /// The page not full shown when the input stops (with the input
     /// shown as it comes)
     pub partial: bool,
     pub auto_paginate: bool,
-    pub lateral: bool,
+    /// -L: each file in a row, the next one below
+    pub lateral: Option<bool>,
     pub grid: Option<String>,
     pub pane: Option<String>,
     pub row: Option<String>,
@@ -231,10 +233,10 @@ impl Default for ZupOpts {
             no_pager: false,
             output: None,
             parallel: false,
-            paginate: true,
+            paginate: None,
             partial: true,
             auto_paginate: true,
-            lateral: false,
+            lateral: None,
             grid: None,
             pane: None,
             row: None,
@@ -381,11 +383,11 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             }
             "output" => o.output = Some(v),
             "parallel" => o.parallel = on,
-            "paginate" => o.paginate = on,
+            "paginate" => o.paginate = Some(on),
             "partial" => o.partial = on,
-            "F" => o.paginate = false,
+            "F" => o.paginate = Some(false),
             "auto_paginate" => o.auto_paginate = on,
-            "lateral" => o.lateral = on,
+            "lateral" => o.lateral = Some(on),
             "document" => pass(vec![if on { "-D" } else { "--no-document" }.into()]),
             "filename" => {
                 o.filename = Some(match v.as_str() {

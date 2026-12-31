@@ -189,7 +189,7 @@ ansicolumn と同じく、`~/.config/ansicolumn/ansicolumnrc`（なければ `~/
 
 ## zup
 
-nup のファイル表示と mdee の Markdown の表示を一つにしたコマンド（名前は「z-up pager」で、n-up の nup の次に来るもの。2026-12-31 に lire から変えた。パッケージの名前は zup-pager）。段数を端末の幅から決め、ページャ（デフォルトは `less --file-size`。nup と違い `-F` を付けないので、短い出力でも less の画面になる）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` では横の移動）を足す。`ZUP_LESSKEY` は nup の `NUP_LESSKEY` と同じく `-L` のキーを置き換え、設定すると縦のページのキーは足さない。
+nup のファイル表示と mdee の Markdown の表示を一つにしたコマンド（名前は「z-up pager」で、n-up の nup の次に来るもの。2026-12-31 に lire から変えた。パッケージの名前は zup-pager）。段数を端末の幅から決め、ページャ（デフォルトは `less --file-size`。nup と違い `-F` を付けないので、短い出力でも less の画面になる）に渡す。less のときは、nup と同じく less の版を見て `--align-record` などを足し、`LESSKEY_CONTENT` にキー（`j` `k` `d` `u` でページ単位の移動、`-L` と `-V` では横の移動）を足す。`-L` はファイルごとに 1 行、`-V` はファイルごとに 1 列にし、`-V --paginate` は列をページに分ける（nup 2.07 の次の版と同じ）。`ZUP_LESSKEY` は nup の `NUP_LESSKEY` と同じく `-L` のキーを置き換え、設定すると縦のページのキーは足さない。
 
 ```sh
 cargo run --release -p zup-pager -- file ...
@@ -199,7 +199,7 @@ cargo run --release -p zup-pager -- -e ls -l     # コマンドの出力を見�
 
 引数はいつもファイルで、コマンドを実行するのは `-e` を付けたときだけ（`-e` のあとはコマンドとその引数）。`ZUP_OPTS` と `~/.config/zup/zuprc`（なければ `~/.zuprc`）を読み、`--ac ... --` の間は ansicolumn のオプションとして渡す。ansicolumn の設定ファイル（ansicolumnrc）は読まない（nup と違う。組み込みの `--white-board` などは使える）。ハイライトと `-A`（1 段しか入らないときはページ形式をやめる。nup ではデフォルトで無効）はデフォルトで有効で、`--no-auto-paginate` で無効になる。
 
-名前が `.md`、`.markdown`、`.mkd`、`.mdown` のファイルは Markdown として mdee と同じに整形する（`--markdown`、`--no-markdown` で決められる。標準入力はプレーンテキスト）。`--level` で段階を選ぶ：0 はそのまま、1 は色だけ、2 は整形（デフォルト）。less の中では ESC 0、ESC 1、ESC 2 で段階を変え、同じところを描き直す（`|` の命令で画面の位置を数えて less を終わらせ、描き直してから起動し直す。`LESSSECURE` では効かず、横の位置を取り戻せない `-L` ではキーを足さない）。`-s`（`--style`）で nup の形（デフォルト）、`pager`、`cat`、`filter`、`raw` を選ぶ。mdee のオプション（`--fold`、`--refill`、`--table-style`、`--keep`、`--show` など）を受け付け、`--cm` は小文字のラベル（`h1` など）が Markdown、大文字（`TEXT`、`BORDER`）が段組の色になる。テーマ（`-t`）、`--config`、`--textconv`、PDF の出力、`--geometry` などは「not supported」で終わる。
+名前が `.md`、`.markdown`、`.mkd`、`.mdown` のファイルは Markdown として mdee と同じに整形する（`--markdown`、`--no-markdown` で決められる。標準入力はプレーンテキスト）。`--level` で段階を選ぶ：0 はそのまま、1 は色だけ、2 は整形（デフォルト）。less の中では ESC 0、ESC 1、ESC 2 で段階を変え、同じところを描き直す（`|` の命令で画面の位置を数えて less を終わらせ、描き直してから起動し直す。`LESSSECURE` では効かず、横の位置を取り戻せない `-L` ではキーを足さない）。`-s`（`--style`）で nup の形（デフォルト）、`pager`、`cat`、`filter`、`raw` を選ぶ。mdee のオプション（`--fold`、`--refill`、`--table-style`、`--keep`、`--show` など）を受け付け、`--cm` は小文字のラベル（`h1` など）が Markdown、大文字（`TEXT`、`BORDER`）が段組の色になる。テーマ（`-t`）、`--config`、`--textconv`、PDF の出力などは「not supported」で終わる。
 
 mdee と同じくデフォルトで（`--image`。`--image=png,gif` のように型を選べ、`--no-image` で消す）、Markdown の行が画像（`![alt](path)` か `<img src=...>` だけの行）のとき、その下に画像を描く。kitty の画像のプロトコルの Unicode placeholder を使うので、herdr、Ghostty、iTerm2 3.7.3 以上、kitty と、ページャは less 715 以上（tecolicom/tap/less を前提にする）か無しのときだけ描き、ファイルへの出力（`-o`、リダイレクト）や段階 0 では描かない。端末は、出力が端末なら問い合わせ（名前と版、画像を受け取るか、ファイルを読むか）の答えで、答えがなければ環境変数で見分ける。画像は文字の中に入れて渡す。ファイルを読む端末にはパス（`--image-inline=file`）、ほかと herdr にはデータ（`--image-inline=data`）。tmux の中では、外の端末を tmux に聞き、画像を less を起こす前に一度だけ tmux の passthrough に包んで送る（less 632 以上）。そのあいだペインの `allow-passthrough` を `on` にし、終わると元に戻す。画像の行は一つの段から出ない。見つからない画像の名前は `image_missing`（デフォルトは `RI`）の色になる。mermaid、SVG、URL の画像はまだ扱わない。
 

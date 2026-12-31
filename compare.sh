@@ -5,8 +5,8 @@
 #
 # The settings of the user (NUP_OPTS, also given to zup as ZUP_OPTS,
 # nuprc) are read, to see whether the usual output is the same, but for
-# those of ansicolumn (ansicolumnrc), which nup reads and zup does not.  The commands run without a
-# terminal in 170x24 (80x24 for ansicolumn) and without a pager: without a terminal, the
+# those of ansicolumn (ansicolumnrc), which nup reads and zup does not.
+# The commands run without a terminal in 170x24 (80x24 for ansicolumn) and without a pager: without a terminal, the
 # ansicolumn of Perl takes 24 lines whatever LINES is.  -q shows only
 # whether the outputs are the same.
 set -u
@@ -31,7 +31,11 @@ parallel     nup - -V en.txt yamanashi.txt
 two-files    nup - en.txt yamanashi.txt
 lateral      nup - -L en.txt
 lateral-files nup - --no-hi -L en.txt code.pl
-lateral-side nup - --no-hi -L -V en.txt code.pl
+column       nup - -V en.txt
+column-pages nup - --no-hi -V --paginate en.txt code.pl color.txt
+column-rows  nup - --no-hi -V --paginate -C2,2 en.txt code.pl
+column-right nup - --no-hi -V en.txt code.pl color.txt
+lateral-rows nup - --no-hi -L -C2,2 en.txt code.pl
 lateral-gap  nup - -L --bs=box:1 en.txt
 grid         nup - -G2x2 en.txt
 rows         nup - --no-hi -C2,3 en.txt code.pl
@@ -55,6 +59,7 @@ stdin        nup en.txt
 ac-cv        ac  - --cv en.txt
 ac-default   ac  - -DBP -C2 -w160 en.txt
 ac-parallel  ac  - -V en.txt yamanashi.txt
+ac-pages     ac  - -V -P20 -w160 en.txt yamanashi.txt
 '
 
 # without a terminal: ansicolumn of Perl takes 80x24, not COLUMNS and

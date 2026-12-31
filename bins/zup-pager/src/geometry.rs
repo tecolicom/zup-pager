@@ -138,28 +138,44 @@ fn numbers(s: &str, seps: &[char]) -> Option<(usize, Option<usize>)> {
     }
 }
 
+/// Whether one of the options of ansicolumn is given with such a value
+fn given(args: &[String], names: &[&str], value: impl Fn(&str) -> bool) -> bool {
+    args.iter().enumerate().any(|(i, a)| {
+        names.iter().any(|n| match a.strip_prefix(n) {
+            Some("") => args.get(i + 1).is_some_and(|v| value(v)),
+            Some(rest) => rest.strip_prefix('=').is_some_and(&value),
+            None => false,
+        })
+    })
+}
+
+/// How the files are laid out
+struct Files {
+    /// More than one, or not known
+    several: bool,
+    /// Each in a column (-V)
+    side_by_side: bool,
+    paginate: bool,
+    /// In a row which goes on out of the screen
+    lateral: bool,
+}
+
 /// The options of ansicolumn for the files and the labels.  The name of
 /// the file is at the left of the top line of the border, and the number
 /// of the pane at the right.  For a style without the top line, the
 /// number is in the middle of the bottom line, and the names of files
 /// side by side are in the header of ansicolumn.
-fn labels(
-    o: &ZupOpts,
-    several: bool,
-    side_by_side: bool,
-    lateral: bool,
-    marked: bool,
-    stream: bool,
-    top: bool,
-) -> Vec<String> {
+fn labels(o: &ZupOpts, f: &Files, marked: bool, stream: bool, top: bool) -> Vec<String> {
     let mut args: Vec<String> = vec![];
-    if several {
+    if f.side_by_side {
+        args.push("-V".into());
+    } else if f.several {
         // ansicolumn puts more than one file side by side by itself
-        args.push(if side_by_side { "-V" } else { "--no-parallel" }.into());
+        args.push("--no-parallel".into());
     }
-    if side_by_side {
+    if f.side_by_side {
         // the header, which ansicolumn shows by default
-        let header = o.filename.is_some() && !top;
+        let header = o.filename.is_some() && f.several && !top;
         args.push(
             if header {
                 "--filename"
@@ -172,25 +188,26 @@ fn labels(
     // the user has a label in the place of the name, which the name would
     // hide
 
-    let user_label = o.column_args.iter().any(|a| {
-        a.starts_with("NW=") || a.starts_with("--label=NW=") || a.starts_with("--page-label=NW=")
+    let user_label = given(&o.column_args, &["--label", "--page-label"], |v| {
+        v.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("NW="))
     });
-    if let Some(name) = o.filename.filter(|_| several && top && !user_label) {
+    if let Some(name) = o.filename.filter(|_| f.several && top && !user_label) {
         let mut name = match name {
             FileName::Base => "%f",
             FileName::Path => "%F",
         }
         .to_string();
-        // files one after another: whether there is a page or a file
-        // above and below, but not in a file, which is not scrolled
-        if !side_by_side && o.output.is_none() {
+        // files one after another, or columns of pages: whether there is a
+        // page or a file above and below, but not in a file, which is not
+        // scrolled
+        if (!f.side_by_side || f.paginate) && o.output.is_none() {
             name = format!("%U{name}%D");
             for m in ["UP=▴ ", "UP_END=▵ ", "DOWN= ▾", "DOWN_END= ▿"] {
                 args.extend(["--mark".into(), m.into()]);
             }
         }
         // each pane has a file of its own, or goes out of the screen
-        let label = if side_by_side || lateral {
+        let label = if f.side_by_side || f.lateral {
             "--label"
         } else {
             "--page-label"
@@ -233,17 +250,27 @@ pub fn plan(
 ) -> Result<Plan, CliError> {
     let mut debug = vec![];
     let mut pass = o.pass.clone();
-    // More than one file are shown one after another, each in pages of
-    // its own, or side by side with -V.  The output of the command of -e
-    // is one document; one input is several files with --pages of
-    // ansicolumn, as mdee gives.
-    let several = (o.files.len() > 1 && !o.exec) || o.column_args.iter().any(|a| a == "--pages");
-    let side_by_side = several && o.parallel;
-    let one_by_one = several && !o.parallel;
-    let paginate = o.paginate && !side_by_side;
-    // -A is not for files one after another: the border has their names,
-    // and without it and the pages nothing would tell where a file ends
-    let auto_paginate = o.auto_paginate && !one_by_one;
+    // The number of the files, when it is known: the output of the command
+    // of -e is one, and one input is several with --pages of ansicolumn,
+    // as mdee gives.
+    let files = if o.column_args.iter().any(|a| a == "--pages") {
+        None
+    } else if o.exec {
+        Some(1)
+    } else if o.files.is_empty() && o.geometry {
+        None
+    } else {
+        Some(o.files.len().max(1))
+    };
+    let several = files != Some(1);
+    // Files are shown one after another, each in pages of its own, or, with
+    // -V, each in a column, and the next one always on the right
+    let side_by_side = o.parallel;
+    // a column is divided into pages only by --paginate
+    let paginate = o.paginate.unwrap_or(!side_by_side);
+    // -A is not for more than one file: the border has their names, and
+    // without it nothing would tell where a file ends
+    let auto_paginate = o.auto_paginate && !several;
     // up.pm
     let (mut pane, mut row) = (None, None);
     if let Some(p) = &o.pane {
@@ -266,14 +293,23 @@ pub fn plan(
         pane = pane.or(Some(c));
         row = row.or(Some(r));
     }
-    let marked = o.lateral && o.output.is_none() && (paginate || side_by_side);
-    let mut lateral = o.lateral && o.output.is_none() && (paginate || side_by_side);
-    if lateral && row.is_some() {
-        return Err(invalid(
-            "--lateral cannot be used with the number of rows (-R, -C, -G).".into(),
-        ));
+    for (n, name) in [(pane, "columns"), (row, "rows")] {
+        if n == Some(0) {
+            return Err(invalid(format!("Invalid number of {name}: 0")));
+        }
     }
-    if lateral {
+    // The row goes on out of the screen, for the pager: not in a file.
+    // --no-lateral with --pages tells that there is one file.
+    let mut lateral = o.output.is_none()
+        && if side_by_side {
+            several && !(files.is_none() && o.lateral == Some(false))
+        } else {
+            o.lateral == Some(true) && paginate
+        };
+    // the marks of the row go with the number of a file: two files are
+    // often all on the screen
+    let marked = lateral && (!side_by_side || o.page_number);
+    if marked {
         for m in ["LEFT=◂ ", "LEFT_END=◃ ", "RIGHT= ▸", "RIGHT_END= ▹"] {
             pass.extend(["--mark".into(), m.into()]);
         }
@@ -286,8 +322,15 @@ pub fn plan(
         source.name(),
         o.width.map_or("-".into(), |w| w.to_string()),
     ));
-    let cols = pane.unwrap_or((term_width / o.pane_width.max(1)).max(1));
-    let height = row.map(|r| term_height.saturating_sub(1) / r.max(1));
+    let cols = pane.unwrap_or_else(|| {
+        let fit = (term_width / o.pane_width.max(1)).max(1);
+        // no more columns than the files
+        match files {
+            Some(n) if side_by_side => fit.min(n),
+            _ => fit,
+        }
+    });
+    let height = row.map(|r| term_height.saturating_sub(1) / r);
     let show = |v: Option<usize>| v.map_or("-".into(), |v| v.to_string());
     debug.push(format!(
         "pane_width={} cols={cols} rows={} height={}",
@@ -295,7 +338,8 @@ pub fn plan(
         show(row),
         show(height)
     ));
-    if lateral && auto_paginate && cols <= 1 {
+    // not with the number of rows, which is for the pages
+    if lateral && auto_paginate && cols <= 1 && row.is_none() {
         lateral = false;
         pass.extend([
             "--mark".into(),
@@ -325,7 +369,7 @@ pub fn plan(
     };
     let top = border_size.is_none_or(|b| b.top);
     let env = |k: &str| get_env(k).filter(|v| !v.is_empty());
-    let stream = stream && !lateral && (!no_page || single);
+    let stream = stream && !lateral && !side_by_side && (!no_page || single);
     let mut pager = o.pager.clone().unwrap_or_else(|| {
         (!no_page)
             .then(|| env("ZUP_PAGE_PAGER"))
@@ -348,10 +392,10 @@ pub fn plan(
     debug.push(format!(
         "paginate={} ({}) lateral={} lateral_width={lateral_width}",
         u8::from(!no_page),
-        if !paginate && !o.paginate {
+        if o.paginate == Some(false) {
             "--no-paginate"
         } else if !paginate {
-            "side by side"
+            "-V"
         } else if no_page {
             "-A with one column"
         } else if lateral {
@@ -382,6 +426,14 @@ pub fn plan(
     {
         pager.push_str(" --align-record=-1");
     }
+    // down and up by the screen, or by the height of a pane when the screen
+    // has rows of them
+    let page_keys = match (row, height) {
+        (Some(r), Some(h)) if r > 1 => PAGE_KEYS
+            .replace("forw-screen", &format!("noaction {h}e"))
+            .replace("back-screen", &format!("noaction {h}y")),
+        _ => PAGE_KEYS.to_string(),
+    };
     let mut lesskey = None;
     if lateral && less.is_some() {
         // +Gg is not for the row: G, the key of noaction, would come after
@@ -419,32 +471,31 @@ pub fn plan(
             format!("\\kl left-scroll;\\kr {right};\\e( left-scroll;\\e) {right}"),
             "H no-scroll;L end-scroll".into(),
         ];
-        if paginate {
+        if side_by_side {
+            // the columns go on downward: g and G are the first and the last
+            // line, and the keys move up and down as usual, or by the page
+            keys.push("< no-scroll;> end-scroll".into());
+            if !no_page {
+                keys.push(page_keys.clone());
+            }
+        } else {
             keys.extend([
                 format!("g no-scroll;G {end};< no-scroll;> {end}"),
                 format!("\\  noaction {fwd};f noaction {fwd};b noaction {back}"),
                 // down and up: a file has a row of its own, as high as the
-                // screen, and they move by the file
-                PAGE_KEYS.into(),
+                // screen or a part of it, and they move by the file
+                page_keys.clone(),
             ]);
-        } else {
-            keys.push("< no-scroll;> end-scroll".into());
         }
         lesskey = Some(get_env("ZUP_LESSKEY").unwrap_or_else(|| keys.join(";")));
     } else if !lateral && !no_page && get_env("ZUP_LESSKEY").is_none() && less.is_some() {
-        // by the height of a pane when the screen has rows of them
-        lesskey = Some(match (row, height) {
-            (Some(r), Some(h)) if r > 1 => PAGE_KEYS
-                .replace("forw-screen", &format!("noaction {h}e"))
-                .replace("back-screen", &format!("noaction {h}y")),
-            _ => PAGE_KEYS.to_string(),
-        });
+        lesskey = Some(page_keys);
     }
     // The rows may leave some lines of the screen, and then space, the end
     // of the text and a search would put the pages out of place
     let rest = match (row, height) {
         (Some(r), Some(h)) if !no_page && less.is_some() && get_env("LESS_LINES").is_none() => {
-            term_height.saturating_sub(1).saturating_sub(h * r.max(1))
+            term_height.saturating_sub(1).saturating_sub(h * r)
         }
         _ => 0,
     };
@@ -477,15 +528,26 @@ pub fn plan(
     }
     ac_args.extend(labels(
         o,
-        several,
-        side_by_side,
-        lateral,
+        &Files {
+            several,
+            side_by_side,
+            paginate,
+            lateral,
+        },
         marked,
         stream,
         top,
     ));
     ac_args.extend(pass);
     ac_args.extend(o.column_args.iter().cloned());
+    // -P alone does not divide the columns of -V into pages
+    if side_by_side && no_page {
+        ac_args.push("--no-page".into());
+    }
+    // the row of -L is a page of many panes: it is not filled to its end
+    if lateral && given(&o.column_args, &["--fillup"], |v| v == "page") {
+        ac_args.push("--fillup=pane".into());
+    }
     let pager = (!o.no_pager && !pager.is_empty() && o.output.is_none()).then_some(pager);
     debug.push(format!(
         "pager={} less={version} align_shift={} align_record={}",
@@ -504,7 +566,7 @@ pub fn plan(
         cols,
         height,
         rest,
-        image_pane: (row.is_some() || o.page) && !single && !side_by_side,
+        image_pane: (row.is_some() || o.page) && !single && (!side_by_side || paginate),
         lesskey,
         ac_args,
         pager,
