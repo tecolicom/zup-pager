@@ -333,11 +333,105 @@ fn zup_opts_and_rc() {
     )));
 }
 
+/// The answer of --geometry
+fn geometry(args: &[&str], size: (usize, usize)) -> String {
+    let out = zup_with(&[&["--geometry"], args].concat(), size, &[], None);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{args:?}: {err}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+// what nup 2.07 answers
+#[test]
+fn geometry_line() {
+    let head = "device=tty width=170 lines=24 ";
+    let two = "panes=2 top=1 bottom=1 left=1 center=2 right=1 inset=1,1 span=81 ";
+    let cases: [(&[&str], String); 6] = [
+        (&[], format!("{head}{two}height=23\n")),
+        (&["-L"], format!("{head}{two}height=23\n")),
+        (&["-C2,2"], format!("{head}{two}height=11\n")),
+        (&["-P10"], format!("{head}{two}height=10\n")),
+        (
+            &["--bs=box:1", "-L"],
+            format!("{head}{two}height=23\n")
+                .replace("center=2", "center=3")
+                .replace("span=81", "span=80"),
+        ),
+        (
+            &["-A", "-C1"],
+            format!("{head}panes=1 top=0 bottom=0 left=0 center=0 right=0 inset=0,0 span=170\n"),
+        ),
+    ];
+    for (args, want) in cases {
+        let no_auto: &[&str] = if args.contains(&"-A") {
+            &[]
+        } else {
+            &["--no-auto-paginate"]
+        };
+        let got = geometry(&[no_auto, args].concat(), (170, 24));
+        assert_eq!(got, want, "{args:?}");
+    }
+}
+
+#[test]
+fn geometry_reads_nothing() {
+    let dir = Temp::new("geometry");
+    let mark = dir.join("mark").to_str().unwrap().to_string();
+    let touch = format!("touch {mark}");
+    let line = geometry(&[], (170, 24));
+    for args in [
+        &["no-such-file"][..],
+        &["-o", &mark],
+        &["-e", "sh", "-c", &touch],
+    ] {
+        assert_eq!(geometry(args, (170, 24)), line, "{args:?}");
+        assert!(!dir.join("mark").exists(), "{args:?}");
+    }
+    assert_eq!(geometry(&["-n"], (170, 24)), "");
+    // the pager is not asked its version
+    fake_less(&dir);
+    std::fs::write(dir.join("less"), format!("#!/bin/sh\n{touch}\n")).unwrap();
+    let path = path_with(&dir);
+    let out = zup_with(&["--geometry"], (170, 24), &[("PATH", &path)], None);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!dir.join("mark").exists());
+    // the standard input is left open
+    let mut cmd = zup_cmd();
+    let start = std::time::Instant::now();
+    let mut child = cmd.arg("--geometry").stdin(Stdio::piped()).spawn().unwrap();
+    let input = child.stdin.take();
+    assert!(child.wait().unwrap().success());
+    assert!(start.elapsed() < std::time::Duration::from_secs(1));
+    drop(input);
+}
+
+// a line of the span is in one line of the pane, and a longer one is not
+#[test]
+fn geometry_is_that_of_the_panes() {
+    let dir = Temp::new("span");
+    for width in ["-w60", "-w100", "-w171"] {
+        for style in ["heavy-box", "frame", "none", "box:4"] {
+            let bs = format!("--bs={style}");
+            let args = [width, &bs, "--runin=0", "--runout=0", "--boundary=none"];
+            let line = geometry(&args, (80, 24));
+            let span = line.split("span=").nth(1).unwrap();
+            let span: usize = span.split_whitespace().next().unwrap().parse().unwrap();
+            for (more, lines) in [(0, 1), (1, 2)] {
+                let file = dir.join("in.txt");
+                std::fs::write(&file, "x".repeat(span + more) + "\n").unwrap();
+                let file = file.to_str().unwrap();
+                let out = strip(&zup(&[&args[..], &["--no-hi", file]].concat(), (80, 24)));
+                let n = out.lines().filter(|l| l.contains('x')).count();
+                assert_eq!(n, lines, "{width} {style} {span}+{more}");
+            }
+        }
+    }
+}
+
 #[test]
 fn unsupported() {
     for args in [
         &["--textconv", "en.txt"][..],
-        &["--geometry", "en.txt"],
         &["-o", "x.pdf", "en.txt"],
         &["-T", "a4", "en.txt"],
     ] {

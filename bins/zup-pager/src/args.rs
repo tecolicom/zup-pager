@@ -179,6 +179,8 @@ pub struct ZupOpts {
     pub pager: Option<String>,
     pub no_pager: bool,
     pub output: Option<String>,
+    /// Tell the size of the terminal and the panes, and end
+    pub geometry: bool,
     /// -V: more than one file side by side
     pub parallel: bool,
     pub paginate: bool,
@@ -240,6 +242,7 @@ impl Default for ZupOpts {
             width: None,
             border_style: None,
             page_number: true,
+            geometry: false,
             filename: Some(FileName::Base),
             // all the images are shown by default, as mdee does
             image: Some(vec![
@@ -512,7 +515,7 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "textconv" => return Err(not_supported("--textconv")),
             "device" => return Err(not_supported("--device")),
             "pdf_opts" => return Err(not_supported("--pdf-opts")),
-            "geometry" => return Err(not_supported("--geometry")),
+            "geometry" => o.geometry = true,
             _ => unreachable!("{name}"),
         }
     }

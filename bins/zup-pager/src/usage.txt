@@ -8,6 +8,7 @@ as mdee does (the files named .md, .markdown, .mkd and .mdown).
          --version          show version
      -d  --debug            show what is decided
      -n  --dryrun           print the options of ansicolumn and the pager
+         --geometry         print the size of the terminal and the panes
      -e  --exec             run the command, and show its output: the
                             options end at the command
      -V  --[no-]parallel    show files side by side

@@ -75,6 +75,9 @@ pub struct Plan {
     pub paged: bool,
     /// Whether the pages or the files are in one row (-L)
     pub lateral: bool,
+    /// The columns of the layout, and the panes on them
+    pub width: usize,
+    pub cols: usize,
     /// The lines of a pane, when the rows of them are given: a text in
     /// pages is in rows of these lines
     pub height: Option<usize>,
@@ -497,6 +500,8 @@ pub fn plan(
         paged: !no_page && !lateral,
         lateral,
         less_version: version,
+        width: term_width,
+        cols,
         height,
         rest,
         image_pane: (row.is_some() || o.page) && !single && !side_by_side,

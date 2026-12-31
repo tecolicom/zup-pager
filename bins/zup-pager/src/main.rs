@@ -10,6 +10,7 @@ mod position;
 mod stream;
 
 use ansitext_color::Config;
+use ansitext_column::Place;
 use ansitext_markdown::Level;
 use ansitext_tools::CliError;
 use ansitext_tools::column_opts::{Action as ColumnAction, ColumnOpts, parse_column_opts};
@@ -130,7 +131,7 @@ fn options() -> Result<Start, CliError> {
     if o.exec && o.files.is_empty() {
         return Err(CliError::new("-e: a command expected", 2));
     }
-    if o.files.is_empty() && io::stdin().is_terminal() {
+    if o.files.is_empty() && !o.geometry && io::stdin().is_terminal() {
         return Ok(Start::Done(print(USAGE)?));
     }
     Ok(Start::Run(o, args))
@@ -192,7 +193,7 @@ fn run() -> Result<u8, CliError> {
         ansitext_highlight::highlighter(h, false, None)?;
     }
     // the styles but that of nup show the text without ansicolumn
-    if o.style != Style::Nup {
+    if o.style != Style::Nup && !o.geometry {
         let pager = show_pager(&o);
         if o.debug > 0 {
             eprintln!("debug: pager={}", pager.as_deref().unwrap_or("-"));
@@ -258,6 +259,46 @@ impl Nup<'_> {
         )
     }
 
+    /// The size of the terminal, the panes and the border in a line, as
+    /// nup --geometry tells it.  Nothing is read, nor run: less too.
+    fn geometry(&self) -> Result<String, CliError> {
+        let not_asked = |_: &str| (0, false, false);
+        let plan = geometry::plan(
+            self.o,
+            self.size,
+            self.source,
+            &env,
+            false,
+            not_asked,
+            false,
+        )?;
+        let s = self
+            .column(&plan.ac_args, false, false)?
+            .settings(1, &self.config)?;
+        let g = ansitext_column::geometry(&s, 0).map_err(|e| CliError::new(e.to_string(), 255))?;
+        let border = s.border.as_ref();
+        let line = |p| border.map_or(0, |b| usize::from(b.has_line(p)));
+        let width = |p| border.map_or(0, |b| b.line_width(p));
+        let (left, right) = border.map_or((0, 0), |b| b.inset());
+        let mut out = format!(
+            "device=tty width={} lines={} panes={} top={} bottom={} left={} center={} right={} \
+             inset={left},{right} span={}",
+            plan.width,
+            self.size.1,
+            plan.cols,
+            line(Place::Top),
+            line(Place::Bottom),
+            width(Place::Left),
+            width(Place::Center),
+            width(Place::Right),
+            g.span,
+        );
+        if s.height > 0 {
+            out += &format!(" height={}", s.height);
+        }
+        Ok(out + "\n")
+    }
+
     /// The options of ansicolumn of the plan: for Markdown, or with the
     /// images kept intact
     fn column(
@@ -310,6 +351,10 @@ impl Nup<'_> {
 
     fn run(mut self) -> Result<u8, CliError> {
         let o = self.o;
+        if o.geometry {
+            let line = self.geometry()?;
+            return if o.dryrun { Ok(0) } else { print(&line) };
+        }
         let mut plan = self.plan(streams(o))?;
         // the options of ansicolumn may make a layout which needs all the
         // text: then the pager and the labels are those of all the text
