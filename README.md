@@ -19,20 +19,22 @@ Two files, one above the other, each in a row of pages (`zup -L -C2,2`):
 
 ## Install
 
-There is no release yet. From the source, with Rust 1.93 or later:
+With Homebrew, on macOS and Linux:
+
+```sh
+brew install tecolicom/tap/zup-pager
+```
+
+It comes with a `less` of its own, which zup alone uses. Otherwise you also need `less`, which most systems have.
+
+The [releases](https://github.com/tecolicom/zup-pager/releases) have binaries for macOS and Linux, on ARM and Intel: put `zup` in a directory of your `PATH`.
+
+From the source, with Rust 1.93 or later:
 
 ```sh
 git clone https://github.com/tecolicom/zup-pager
 cd zup-pager
 cargo install --locked --path bins/zup-pager
-```
-
-You also need `less`, which most systems have.
-
-With the first release, Homebrew will have it for macOS and Linux, with a `less` of its own:
-
-```sh
-brew install tecolicom/tap/zup-pager
 ```
 
 ## Usage
