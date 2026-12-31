@@ -1,0 +1,38 @@
+#!/bin/bash
+# Make the archive of a target by dist.sh, and see that what is in it
+# works: ./dist-test.sh TARGET
+set -eu
+cd "$(dirname "$0")"
+target=${1:?usage: dist-test.sh TARGET}
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+name=zup-$version-$target
+fail() { echo "dist-test: $*" >&2; exit 1; }
+
+# the tag of another version makes nothing
+rm -f "dist/$name.tar.gz"
+if ./dist.sh "$target" zup-v9.9.9 2>/dev/null; then fail "a wrong tag is taken"; fi
+test ! -e "dist/$name.tar.gz" || fail "an archive of a wrong tag"
+
+out=$(./dist.sh "$target" "zup-v$version")
+test "$out" = "dist/$name.tar.gz" || fail "the name is '$out'"
+
+want=$(printf "$name/%s\n" LICENSE README.md THIRD-PARTY-LICENSES zup zup.1)
+have=$(tar tzf "$out" | grep -v '/$' | LC_ALL=C sort)
+test "$have" = "$want" || fail "the archive has: $have"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tar xzf "$out" -C "$tmp"
+zup=$tmp/$name/zup
+test "$("$zup" --version)" = "Version: $version" || fail "--version"
+"$zup" --pager= "$tmp/$name/README.md" | grep -q Install || fail "README.md is not shown"
+
+# only the libraries which every system has
+case $target in
+*-apple-darwin)
+    libs=$(otool -L "$zup" | sed 1d | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/' || true) ;;
+*)
+    libs=$(ldd "$zup" 2>&1 | grep '=>' || true) ;;
+esac
+test -z "$libs" || fail "it needs $libs"
+echo "dist-test: $out: ok"

@@ -10,13 +10,15 @@
 #   make man          make docs/zup.1 of docs/zup.1.md (by pandoc)
 #   make man-check    see if docs/zup.1 is that of docs/zup.1.md
 #   make licenses     make THIRD-PARTY-LICENSES (by cargo-about)
+#   make dist TARGET=x    make the archive of a release for a target
+#   make dist-test TARGET=x  and see that it works
 #   make clean        remove the build
 
 CARGO  ?= cargo
 PREFIX ?= $(HOME)/.cargo
 BINS    = ansitext-tools zup-pager
 
-.PHONY: all build test check install uninstall bench compare man man-check licenses clean
+.PHONY: all build test check install uninstall bench compare man man-check licenses dist dist-test clean
 
 all: build
 
@@ -54,6 +56,12 @@ man-check:
 
 licenses:
 	$(CARGO) about generate --locked --fail -m bins/zup-pager/Cargo.toml -o THIRD-PARTY-LICENSES about.hbs
+
+dist:
+	./dist.sh $(TARGET)
+
+dist-test:
+	./dist-test.sh $(TARGET)
 
 clean:
 	$(CARGO) clean
