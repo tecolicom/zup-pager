@@ -455,7 +455,7 @@ The files of `ansicolumn`(1), as `ansicolumnrc`, are not read.
 :   The color of the background, as `#000000`. It decides between the light and the dark colors.
 
 `COLORTERM`, `NO_COLOR`
-:   Colors of 24 bits are used when `COLORTERM` is `truecolor` or `24bit`, and the 256 colors otherwise. With `NO_COLOR`, the border and Markdown have no color. The variables of Term::ANSIColor::Concise, as `ANSICOLOR_RGB24`, are read too.
+:   Colors of 24 bits are used when `COLORTERM` is `truecolor` or `24bit`, and the 256 colors otherwise. With `NO_COLOR`, the border and Markdown have no color; the code colored by `skylighting` still has, but with **--no-highlight**. The variables of Term::ANSIColor::Concise, as `ANSICOLOR_RGB24`, are read too.
 
 `TERM_CELLSIZE`
 :   The size of a character in pixels of an image, as `10x20`. See [IMAGES].

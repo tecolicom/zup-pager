@@ -27,6 +27,7 @@ make uninstall        # make install で入れたものを消す
 make bench FILE=file  # Perl 版と速さと出力を比べる（bench.sh）
 make compare          # Perl 版と出力を並べて見る（compare.sh）
 make man              # docs/zup.1 を docs/zup.1.md から作る（pandoc が要る）
+make licenses         # THIRD-PARTY-LICENSES を作る（cargo-about が要る）
 make clean            # 作ったものを消す
 ```
 

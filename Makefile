@@ -8,13 +8,14 @@
 #   make bench FILE=x compare the speed with the Perl version
 #   make compare      compare the outputs with the Perl version
 #   make man          make docs/zup.1 of docs/zup.1.md (by pandoc)
+#   make licenses     make THIRD-PARTY-LICENSES (by cargo-about)
 #   make clean        remove the build
 
 CARGO  ?= cargo
 PREFIX ?= $(HOME)/.cargo
 BINS    = ansitext-tools zup-pager
 
-.PHONY: all build test check install uninstall bench compare man clean
+.PHONY: all build test check install uninstall bench compare man licenses clean
 
 all: build
 
@@ -43,6 +44,9 @@ compare:
 
 man:
 	pandoc -f markdown-smart -s -t man docs/zup.1.md -o docs/zup.1
+
+licenses:
+	$(CARGO) about generate --locked --fail -m bins/zup-pager/Cargo.toml -o THIRD-PARTY-LICENSES about.hbs
 
 clean:
 	$(CARGO) clean

@@ -1,0 +1,13 @@
+The binary of zup has the crates below in it, under these licenses.
+zup itself is under the license in the file LICENSE.
+{{#each licenses}}
+
+================================================================================
+{{{name}}} ({{{id}}})
+
+{{#each used_by}}
+  {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+
+{{{text}}}
+{{/each}}
