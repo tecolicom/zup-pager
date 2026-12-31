@@ -51,12 +51,12 @@ The options may be given after the names of the files too.
 .EX
  \-h  \-\-help             show help
      \-\-version          show version
- \-d  \-\-debug            show what is decided
- \-n  \-\-dryrun           print the options of ansicolumn, and the
-                        pager
-     \-\-geometry         print the size of the terminal and panes
  \-e  \-\-exec             run the command, and show its output: the
                         options end at the command
+ \-n  \-\-dryrun           print the options of ansicolumn, and the
+                        pager
+ \-d  \-\-debug            show what is decided
+     \-\-geometry         print the size of the terminal and panes
 .EE
 .TP
 \f[B]\-h\f[R], \f[B]\-\-help\f[R]
@@ -65,14 +65,20 @@ Show the usage.
 \f[B]\-\-version\f[R]
 Show the version.
 .TP
-\f[B]\-d\f[R], \f[B]\-\-debug\f[R]
-Show what is decided, on the standard error: the arguments after the
-settings are read, the size of the terminal, the columns, the pager and
-its keys.
+\f[B]\-e\f[R], \f[B]\-\-exec\f[R]
+Run a command and show its output.
+The options end here: what follows is the command and its arguments.
+The lines of the standard error are shown in color, among the others
+(see \f[B]\-\-colormap\f[R]).
 .TP
 \f[B]\-n\f[R], \f[B]\-\-dryrun\f[R]
 Print the layout, as the options of \f[CR]ansicolumn\f[R](1), and the
 pager, and show nothing.
+.TP
+\f[B]\-d\f[R], \f[B]\-\-debug\f[R]
+Show what is decided, on the standard error: the arguments after the
+settings are read, the size of the terminal, the columns, the pager and
+its keys.
 .TP
 \f[B]\-\-geometry\f[R]
 Print the size of the terminal, the columns and the border as
@@ -97,58 +103,56 @@ one name; the file is not opened.
 Without a name, the number of files is not known, and the width in the
 border is told, as with \f[B]\-\-no\-auto\-paginate\f[R].
 .RE
-.TP
-\f[B]\-e\f[R], \f[B]\-\-exec\f[R]
-Run a command and show its output.
-The options end here: what follows is the command and its arguments.
-The lines of the standard error are shown in color, among the others
-(see \f[B]\-\-colormap\f[R]).
 .SS Layout Options
 .IP
 .EX
+ \-C  \-\-pane=#[,#]       number of columns, and rows (e.g., 2,2)
+ \-1 .. \-9               same as \-C1 .. \-C9
+ \-R  \-\-row=#            number of rows
+ \-G  \-\-grid=#x#         number of columns and rows (e.g., 2x2)
+ \-S  \-\-pane\-width=#     pane width (default: 85)
+ \-w  \-\-width=#          output width
+ \-P  \-\-page=#           page height in lines
+ \-L  \-\-lateral          each file in a row, the next one below
  \-V  \-\-[no\-]parallel    each file in a column, the next one on
                         the right
      \-\-paginate         divide the columns of \-V into pages
- \-D  \-\-document         document mode (default: on)
  \-F  \-\-no\-paginate      disable page mode
  \-A  \-\-auto\-paginate    no pages in a single column, but for more
                         than one file (default: on)
- \-L  \-\-lateral          each file in a row, the next one below
  \-H  \-\-filename         file name on border (default: on), or
                         path by \-\-filename=path
- \-C  \-\-pane=#[,#]       number of columns, and rows (e.g., 2,2)
- \-G  \-\-grid=#x#         number of columns and rows (e.g., 2x2)
- \-R  \-\-row=#            number of rows
- \-1 .. \-9               same as \-C1 .. \-C9
- \-P  \-\-page=#           page height in lines
- \-S  \-\-pane\-width=#     pane width (default: 85)
- \-w  \-\-width=#          output width
+     \-\-[no\-]page\-number page number on border (default: on)
+ \-D  \-\-document         document mode (default: on)
 \-\-ac \-\-column\-opts      options for ansicolumn, up to \-\-
 .EE
 .TP
-\f[B]\-V\f[R], \f[B]\-\-[no\-]parallel\f[R]
-Show each file in a column of its own, and the next one on the right.
-See LAYOUT.
+\f[B]\-C\f[R] \f[I]C\f[R][,\f[I]R\f[R]], \f[B]\-\-pane\f[R]=\f[I]C\f[R][,\f[I]R\f[R]]
+The number of columns, and of rows when it is given after a comma.
+Without it, there are as many columns of the width of
+\f[B]\-\-pane\-width\f[R] as fit.
 .TP
-\f[B]\-\-paginate\f[R]
-Divide the columns of \f[B]\-V\f[R] into pages.
+\f[B]\-1\f[R] .. \f[B]\-9\f[R]
+The same as \f[B]\-C1\f[R] ..
+\f[B]\-C9\f[R].
 .TP
-\f[B]\-D\f[R], \f[B]\-\-document\f[R]
-Lay out the text as a document: lines are folded at words, and by the
-rules of Japanese text.
-This is the default, and \f[B]\-\-no\-document\f[R] turns it off.
+\f[B]\-R\f[R] \f[I]R\f[R], \f[B]\-\-row\f[R]=\f[I]R\f[R]
+The number of rows.
 .TP
-\f[B]\-F\f[R], \f[B]\-\-no\-paginate\f[R]
-Do not divide the text into pages: the whole of it is split evenly into
-the columns.
+\f[B]\-G\f[R] \f[I]C\f[R]x\f[I]R\f[R], \f[B]\-\-grid\f[R]=\f[I]C\f[R]x\f[I]R\f[R]
+The same as \f[B]\-C\f[R] \f[I]C\f[R],\f[I]R\f[R].
 .TP
-\f[B]\-A\f[R], \f[B]\-\-auto\-paginate\f[R]
-Do not divide the text into pages when there is room for a single column
-only, and draw no border then, unless \f[B]\-\-border\-style\f[R] is
-given.
-This is the default, and \f[B]\-\-no\-auto\-paginate\f[R] turns it off.
-It does nothing for more than one file, whose names are on the border,
-nor when the number of rows is given.
+\f[B]\-S\f[R] \f[I]N\f[R], \f[B]\-\-pane\-width\f[R]=\f[I]N\f[R]
+The least width of a column, by which the number of columns is decided.
+The default is 85.
+.TP
+\f[B]\-w\f[R] \f[I]N\f[R], \f[B]\-\-width\f[R]=\f[I]N\f[R]
+The width of the output, in place of that of the terminal.
+.TP
+\f[B]\-P\f[R] \f[I]N\f[R], \f[B]\-\-page\f[R]=\f[I]N\f[R]
+The height of a page in lines.
+It has no effect where there are no pages: in a single column, and with
+\f[B]\-V\f[R] but not \f[B]\-\-paginate\f[R].
 .TP
 \f[B]\-L\f[R], \f[B]\-\-lateral\f[R]
 Show each file in a row of its own, and the next one below.
@@ -162,37 +166,38 @@ It is ignored with \f[B]\-\-output\f[R] and with
 \f[B]\-\-no\-paginate\f[R].
 .RE
 .TP
+\f[B]\-V\f[R], \f[B]\-\-[no\-]parallel\f[R]
+Show each file in a column of its own, and the next one on the right.
+See LAYOUT.
+.TP
+\f[B]\-\-paginate\f[R]
+Divide the columns of \f[B]\-V\f[R] into pages.
+.TP
+\f[B]\-F\f[R], \f[B]\-\-no\-paginate\f[R]
+Do not divide the text into pages: the whole of it is split evenly into
+the columns.
+.TP
+\f[B]\-A\f[R], \f[B]\-\-auto\-paginate\f[R]
+Do not divide the text into pages when there is room for a single column
+only, and draw no border then, unless \f[B]\-\-border\-style\f[R] is
+given.
+This is the default, and \f[B]\-\-no\-auto\-paginate\f[R] turns it off.
+It does nothing for more than one file, whose names are on the border,
+nor when the number of rows is given.
+.TP
 \f[B]\-H\f[R], \f[B]\-\-filename\f[R], \f[B]\-\-filename=path\f[R]
 Show the name of each file on the border when there is more than one.
 This is the default, and \f[B]\-\-no\-filename\f[R] turns it off.
 The directories are left out, but with \f[B]\-\-filename=path\f[R].
 .TP
-\f[B]\-C\f[R] \f[I]C\f[R][,\f[I]R\f[R]], \f[B]\-\-pane\f[R]=\f[I]C\f[R][,\f[I]R\f[R]]
-The number of columns, and of rows when it is given after a comma.
-Without it, there are as many columns of the width of
-\f[B]\-\-pane\-width\f[R] as fit.
+\f[B]\-\-[no\-]page\-number\f[R]
+Show the number of the page on the border.
+This is the default.
 .TP
-\f[B]\-G\f[R] \f[I]C\f[R]x\f[I]R\f[R], \f[B]\-\-grid\f[R]=\f[I]C\f[R]x\f[I]R\f[R]
-The same as \f[B]\-C\f[R] \f[I]C\f[R],\f[I]R\f[R].
-.TP
-\f[B]\-R\f[R] \f[I]R\f[R], \f[B]\-\-row\f[R]=\f[I]R\f[R]
-The number of rows.
-.TP
-\f[B]\-1\f[R] .. \f[B]\-9\f[R]
-The same as \f[B]\-C1\f[R] ..
-\f[B]\-C9\f[R].
-.TP
-\f[B]\-P\f[R] \f[I]N\f[R], \f[B]\-\-page\f[R]=\f[I]N\f[R]
-The height of a page in lines.
-It has no effect where there are no pages: in a single column, and with
-\f[B]\-V\f[R] but not \f[B]\-\-paginate\f[R].
-.TP
-\f[B]\-S\f[R] \f[I]N\f[R], \f[B]\-\-pane\-width\f[R]=\f[I]N\f[R]
-The least width of a column, by which the number of columns is decided.
-The default is 85.
-.TP
-\f[B]\-w\f[R] \f[I]N\f[R], \f[B]\-\-width\f[R]=\f[I]N\f[R]
-The width of the output, in place of that of the terminal.
+\f[B]\-D\f[R], \f[B]\-\-document\f[R]
+Lay out the text as a document: lines are folded at words, and by the
+rules of Japanese text.
+This is the default, and \f[B]\-\-no\-document\f[R] turns it off.
 .TP
 \f[B]\-\-ac\f[R] \f[I]options\f[R] ... \f[B]\-\-\f[R], \f[B]\-\-column\-opts\f[R] \f[I]options\f[R] ... \f[B]\-\-\f[R]
 Give options of \f[CR]ansicolumn\f[R](1) which \f[B]zup\f[R] does not
@@ -209,21 +214,20 @@ A single option can be given without \f[CR]\-\-\f[R], as
 .IP
 .EX
 \-\-bs \-\-border\-style=#   border style (default: heavy\-box)
-\-\-ls \-\-line\-style=#     none, truncate, wrap or wordwrap
-     \-\-runin=#          run\-in width for line breaking
-     \-\-runout=#         run\-out width for line breaking
-     \-\-runlen=#         set both run\-in and run\-out
-     \-\-boundary=#       fold boundary: word, space or none
 \-\-cm \-\-colormap=#       color mapping (LABEL=COLOR): TEXT and
                         BORDER of the panes, h1 and the others
                         of Markdown, STDERR of \-e (default: R)
-     \-\-[no\-]page\-number page number on border (default: on)
-\-\-hi \-\-highlight[=#]    syntax highlight of files (default: on)
-     \-\-no\-highlight     disable syntax highlight (\-\-no\-hi)
      \-\-white\-board      black on white board
      \-\-black\-board      white on black board
      \-\-green\-board      white on green board
      \-\-slate\-board      white on dark slate board
+\-\-hi \-\-highlight[=#]    syntax highlight of files (default: on)
+     \-\-no\-highlight     disable syntax highlight (\-\-no\-hi)
+\-\-ls \-\-line\-style=#     none, truncate, wrap or wordwrap
+     \-\-boundary=#       fold boundary: word, space or none
+     \-\-runin=#          run\-in width for line breaking
+     \-\-runout=#         run\-out width for line breaking
+     \-\-runlen=#         set both run\-in and run\-out
 .EE
 .TP
 \f[B]\-\-bs\f[R]=\f[I]style\f[R], \f[B]\-\-border\-style\f[R]=\f[I]style\f[R]
@@ -237,20 +241,6 @@ The parts to draw may be given after a colon, as \f[CR]frame:bc\f[R] for
 the bottom line and the lines between the columns.
 A number at the end, as \f[CR]box:1\f[R] or \f[CR]frame:bc1\f[R], gives
 each column lines of its own, with as many spaces between the columns.
-.TP
-\f[B]\-\-ls\f[R]=\f[I]style\f[R], \f[B]\-\-line\-style\f[R]=\f[I]style\f[R]
-What is done to a line longer than a column: \f[CR]none\f[R],
-\f[CR]truncate\f[R], \f[CR]wrap\f[R] or \f[CR]wordwrap\f[R].
-.TP
-\f[B]\-\-runin\f[R]=\f[I]N\f[R], \f[B]\-\-runout\f[R]=\f[I]N\f[R], \f[B]\-\-runlen\f[R]=\f[I]N\f[R]
-How many columns a character which may not start or end a line can be
-moved by, to the line before it (\f[B]\-\-runin\f[R]) or to the next one
-(\f[B]\-\-runout\f[R]).
-\f[B]\-\-runlen\f[R] sets both.
-.TP
-\f[B]\-\-boundary\f[R]=\f[I]where\f[R]
-Where a line may be broken: \f[CR]word\f[R] not in a word,
-\f[CR]space\f[R] only at spaces, and \f[CR]none\f[R] anywhere.
 .TP
 \f[B]\-\-cm\f[R]=\f[I]label\f[R]=\f[I]color\f[R], \f[B]\-\-colormap\f[R]=\f[I]label\f[R]=\f[I]color\f[R]
 Set a color.
@@ -273,9 +263,8 @@ red, \f[CR]DB\f[R] is bold blue, \f[CR]W/R\f[R] is white on red, and
 \f[CR]<orange>\f[R] is a name.
 .RE
 .TP
-\f[B]\-\-[no\-]page\-number\f[R]
-Show the number of the page on the border.
-This is the default.
+\f[B]\-\-white\-board\f[R], \f[B]\-\-black\-board\f[R], \f[B]\-\-green\-board\f[R], \f[B]\-\-slate\-board\f[R]
+Colors which look like a board.
 .TP
 \f[B]\-\-hi\f[R][=\f[I]name\f[R]], \f[B]\-\-highlight\f[R][=\f[I]name\f[R]], \f[B]\-\-no\-highlight\f[R]
 Color the source files and the code in Markdown by their syntax.
@@ -296,16 +285,27 @@ Without it, the style is \f[CR]ajisai\f[R] on a light background and
 \f[CR]hydrangea\f[R] on a dark one.
 .RE
 .TP
-\f[B]\-\-white\-board\f[R], \f[B]\-\-black\-board\f[R], \f[B]\-\-green\-board\f[R], \f[B]\-\-slate\-board\f[R]
-Colors which look like a board.
+\f[B]\-\-ls\f[R]=\f[I]style\f[R], \f[B]\-\-line\-style\f[R]=\f[I]style\f[R]
+What is done to a line longer than a column: \f[CR]none\f[R],
+\f[CR]truncate\f[R], \f[CR]wrap\f[R] or \f[CR]wordwrap\f[R].
+.TP
+\f[B]\-\-boundary\f[R]=\f[I]where\f[R]
+Where a line may be broken: \f[CR]word\f[R] not in a word,
+\f[CR]space\f[R] only at spaces, and \f[CR]none\f[R] anywhere.
+.TP
+\f[B]\-\-runin\f[R]=\f[I]N\f[R], \f[B]\-\-runout\f[R]=\f[I]N\f[R], \f[B]\-\-runlen\f[R]=\f[I]N\f[R]
+How many columns a character which may not start or end a line can be
+moved by, to the line before it (\f[B]\-\-runin\f[R]) or to the next one
+(\f[B]\-\-runout\f[R]).
+\f[B]\-\-runlen\f[R] sets both.
 .SS Pager Options
 .IP
 .EX
      \-\-pager=#          pager command (empty to disable)
      \-\-no\-pager         disable pager
+ \-o  \-\-output=FILE      output file
      \-\-[no\-]partial     show a page not full when the input stops
                         for a second (default: on)
- \-o  \-\-output=FILE      output file
 .EE
 .TP
 \f[B]\-\-pager\f[R]=\f[I]command\f[R]
@@ -326,14 +326,14 @@ zup \-\-pager=\(aqless \-F\(aq file
 \f[B]\-\-no\-pager\f[R]
 Write to the standard output.
 .TP
+\f[B]\-o\f[R] \f[I]file\f[R], \f[B]\-\-output\f[R]=\f[I]file\f[R]
+Write to a file, without the pager.
+PDF is not supported.
+.TP
 \f[B]\-\-[no\-]partial\f[R]
 When the input stops for a second, show the page which is not full yet.
 This is the default.
 See STREAMING.
-.TP
-\f[B]\-o\f[R] \f[I]file\f[R], \f[B]\-\-output\f[R]=\f[I]file\f[R]
-Write to a file, without the pager.
-PDF is not supported.
 .SS Markdown Options
 .IP
 .EX
@@ -346,21 +346,21 @@ PDF is not supported.
  \-p  \-\-plain            same as \-\-style=pager
  \-m  \-\-mode=#           light or dark (default: by TERM_BGCOLOR)
  \-B  \-\-base\-color=#     base color of the colors
+     \-\-show=LABEL[=#]   color the label or not (e.g., bold=0)
+\-\-hm \-\-heading\-markup[=#] inline markup in headings (=0 off)
      \-\-[no\-]fold        fold the lines (default: on)
+     \-\-fold\-width=#     fold width (default: pane width \- run\-in)
      \-\-[no\-]refill[=#]  join the lines of a paragraph:
                         commonmark, breaks, qiita, zenn or none
                         (default: commonmark when folding is on)
  \-r                     reverse the default of \-\-refill
-     \-\-fold\-width=#     fold width (default: pane width \- run\-in)
      \-\-[no\-]table       format the tables (default: on)
-     \-\-[no\-]trim        trim the spaces of the cells (default: on)
+\-\-ts \-\-table\-style=#    lattice (default), 3line or simple
      \-\-[no\-]rule        rules of box drawing in tables
                         (default: on)
-\-\-ts \-\-table\-style=#    lattice (default), 3line or simple
+     \-\-[no\-]trim        trim the spaces of the cells (default: on)
      \-\-keep TYPE=WHAT   kept in one pane: heading\-with=N,
                         item\-with=N, table=none|row|head|all
-\-\-hm \-\-heading\-markup[=#] inline markup in headings (=0 off)
-     \-\-show=LABEL[=#]   color the label or not (e.g., bold=0)
 .EE
 .TP
 \f[B]\-\-[no\-]markdown\f[R]
@@ -394,11 +394,29 @@ Without it, \f[CR]TERM_BGCOLOR\f[R] tells, and the default is
 \f[B]\-B\f[R] \f[I]color\f[R], \f[B]\-\-base\-color\f[R]=\f[I]color\f[R]
 The color from which those of the headings are made.
 .TP
+\f[B]\-\-show\f[R]=\f[I]label\f[R][=\f[I]N\f[R]]
+Color a part or not: \f[CR]\-\-show=bold=0\f[R] leaves the bold text as
+it is written.
+The labels are \f[CR]all\f[R], \f[CR]header\f[R], \f[CR]h1\f[R] to
+\f[CR]h6\f[R], \f[CR]bold\f[R], \f[CR]italic\f[R], \f[CR]strike\f[R],
+\f[CR]code_inline\f[R], \f[CR]blockquote\f[R],
+\f[CR]horizontal_rule\f[R] and \f[CR]definition_mark\f[R].
+.TP
+\f[B]\-\-hm\f[R][=\f[B]0\f[R]], \f[B]\-\-heading\-markup\f[R][=\f[B]0\f[R]]
+Format the marks in the headings too, as those of bold.
+\f[CR]=0\f[R] turns it off.
+.TP
 \f[B]\-\-[no\-]fold\f[R]
 Fold the lines, with the indent of the lists and the marks of the quotes
 kept.
 This is the default, but for the styles \f[CR]filter\f[R] and
 \f[CR]raw\f[R].
+.TP
+\f[B]\-\-fold\-width\f[R]=\f[I]N\f[R]
+The width to fold the lines at.
+The default is the width of a column less that of \f[B]\-\-runin\f[R],
+which is 4 for Markdown; with the styles \f[CR]pager\f[R] and
+\f[CR]cat\f[R], it is the width of the terminal.
 .TP
 \f[B]\-\-[no\-]refill\f[R][=\f[I]mode\f[R]]
 Join the lines of a paragraph.
@@ -421,29 +439,23 @@ This is the default when the lines are not folded.
 \f[B]\-r\f[R]
 Reverse the default of \f[B]\-\-refill\f[R].
 .TP
-\f[B]\-\-fold\-width\f[R]=\f[I]N\f[R]
-The width to fold the lines at.
-The default is the width of a column less that of \f[B]\-\-runin\f[R],
-which is 4 for Markdown; with the styles \f[CR]pager\f[R] and
-\f[CR]cat\f[R], it is the width of the terminal.
-.TP
 \f[B]\-\-[no\-]table\f[R]
 Format the tables.
 This is the default.
 A table wider than the column is made to fit by wrapping its cells.
 .TP
-\f[B]\-\-[no\-]trim\f[R]
-Take away the spaces around the text of a cell.
-This is the default.
+\f[B]\-\-ts\f[R]=\f[I]style\f[R], \f[B]\-\-table\-style\f[R]=\f[I]style\f[R]
+\f[CR]lattice\f[R] (default) has lines between the columns,
+\f[CR]3line\f[R] has a rule above, below and under the header, and
+\f[CR]simple\f[R] has rules under the header and the table.
 .TP
 \f[B]\-\-[no\-]rule\f[R]
 Draw the lines of the tables with box\-drawing characters.
 This is the default.
 .TP
-\f[B]\-\-ts\f[R]=\f[I]style\f[R], \f[B]\-\-table\-style\f[R]=\f[I]style\f[R]
-\f[CR]lattice\f[R] (default) has lines between the columns,
-\f[CR]3line\f[R] has a rule above, below and under the header, and
-\f[CR]simple\f[R] has rules under the header and the table.
+\f[B]\-\-[no\-]trim\f[R]
+Take away the spaces around the text of a cell.
+This is the default.
 .TP
 \f[B]\-\-keep\f[R] \f[I]type\f[R]=\f[I]what\f[R][,...]
 What is kept in one column, and not divided between two.
@@ -463,18 +475,6 @@ The number of lines kept with the heading above them (default 1).
 The number of lines of the description kept with a list item or a term
 (default 1).
 .RE
-.TP
-\f[B]\-\-hm\f[R][=\f[B]0\f[R]], \f[B]\-\-heading\-markup\f[R][=\f[B]0\f[R]]
-Format the marks in the headings too, as those of bold.
-\f[CR]=0\f[R] turns it off.
-.TP
-\f[B]\-\-show\f[R]=\f[I]label\f[R][=\f[I]N\f[R]]
-Color a part or not: \f[CR]\-\-show=bold=0\f[R] leaves the bold text as
-it is written.
-The labels are \f[CR]all\f[R], \f[CR]header\f[R], \f[CR]h1\f[R] to
-\f[CR]h6\f[R], \f[CR]bold\f[R], \f[CR]italic\f[R], \f[CR]strike\f[R],
-\f[CR]code_inline\f[R], \f[CR]blockquote\f[R],
-\f[CR]horizontal_rule\f[R] and \f[CR]definition_mark\f[R].
 .SS Image Options
 .IP
 .EX

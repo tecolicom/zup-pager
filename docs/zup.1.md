@@ -43,12 +43,12 @@ The options may be given after the names of the files too. `--` ends the options
 
      -h  --help             show help
          --version          show version
-     -d  --debug            show what is decided
-     -n  --dryrun           print the options of ansicolumn, and the
-                            pager
-         --geometry         print the size of the terminal and panes
      -e  --exec             run the command, and show its output: the
                             options end at the command
+     -n  --dryrun           print the options of ansicolumn, and the
+                            pager
+     -d  --debug            show what is decided
+         --geometry         print the size of the terminal and panes
 
 **-h**, **--help**
 :   Show the usage.
@@ -56,11 +56,14 @@ The options may be given after the names of the files too. `--` ends the options
 **--version**
 :   Show the version.
 
-**-d**, **--debug**
-:   Show what is decided, on the standard error: the arguments after the settings are read, the size of the terminal, the columns, the pager and its keys.
+**-e**, **--exec**
+:   Run a command and show its output. The options end here: what follows is the command and its arguments. The lines of the standard error are shown in color, among the others (see **--colormap**).
 
 **-n**, **--dryrun**
 :   Print the layout, as the options of `ansicolumn`(1), and the pager, and show nothing.
+
+**-d**, **--debug**
+:   Show what is decided, on the standard error: the arguments after the settings are read, the size of the terminal, the columns, the pager and its keys.
 
 **--geometry**
 :   Print the size of the terminal, the columns and the border as `key=value` in one line, and exit. No file is read and no command is run. This is for a program which formats a text before it gives it to **zup**.
@@ -69,29 +72,53 @@ The options may be given after the names of the files too. `--` ends the options
 
     One file in a single column has no border (see **--auto-paginate**), and that is the width which is told for one name; the file is not opened. Without a name, the number of files is not known, and the width in the border is told, as with **--no-auto-paginate**.
 
-**-e**, **--exec**
-:   Run a command and show its output. The options end here: what follows is the command and its arguments. The lines of the standard error are shown in color, among the others (see **--colormap**).
-
 ## Layout Options
 
+     -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
+     -1 .. -9               same as -C1 .. -C9
+     -R  --row=#            number of rows
+     -G  --grid=#x#         number of columns and rows (e.g., 2x2)
+     -S  --pane-width=#     pane width (default: 85)
+     -w  --width=#          output width
+     -P  --page=#           page height in lines
+     -L  --lateral          each file in a row, the next one below
      -V  --[no-]parallel    each file in a column, the next one on
                             the right
          --paginate         divide the columns of -V into pages
-     -D  --document         document mode (default: on)
      -F  --no-paginate      disable page mode
      -A  --auto-paginate    no pages in a single column, but for more
                             than one file (default: on)
-     -L  --lateral          each file in a row, the next one below
      -H  --filename         file name on border (default: on), or
                             path by --filename=path
-     -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
-     -G  --grid=#x#         number of columns and rows (e.g., 2x2)
-     -R  --row=#            number of rows
-     -1 .. -9               same as -C1 .. -C9
-     -P  --page=#           page height in lines
-     -S  --pane-width=#     pane width (default: 85)
-     -w  --width=#          output width
+         --[no-]page-number page number on border (default: on)
+     -D  --document         document mode (default: on)
     --ac --column-opts      options for ansicolumn, up to --
+
+**-C** *C*[,*R*], **--pane**=*C*[,*R*]
+:   The number of columns, and of rows when it is given after a comma. Without it, there are as many columns of the width of **--pane-width** as fit.
+
+**-1** .. **-9**
+:   The same as **-C1** .. **-C9**.
+
+**-R** *R*, **--row**=*R*
+:   The number of rows.
+
+**-G** *C*x*R*, **--grid**=*C*x*R*
+:   The same as **-C** *C*,*R*.
+
+**-S** *N*, **--pane-width**=*N*
+:   The least width of a column, by which the number of columns is decided. The default is 85.
+
+**-w** *N*, **--width**=*N*
+:   The width of the output, in place of that of the terminal.
+
+**-P** *N*, **--page**=*N*
+:   The height of a page in lines. It has no effect where there are no pages: in a single column, and with **-V** but not **--paginate**.
+
+**-L**, **--lateral**
+:   Show each file in a row of its own, and the next one below. See [LAYOUT]. **--no-lateral** turns it off. A program which gives several files in one text gives **--ac --pages --** with it, and then **-V** is not scrolled sideways either.
+
+    It is ignored with **--output** and with **--no-paginate**.
 
 **-V**, **--[no-]parallel**
 :   Show each file in a column of its own, and the next one on the right. See [LAYOUT].
@@ -99,43 +126,20 @@ The options may be given after the names of the files too. `--` ends the options
 **--paginate**
 :   Divide the columns of **-V** into pages.
 
-**-D**, **--document**
-:   Lay out the text as a document: lines are folded at words, and by the rules of Japanese text. This is the default, and **--no-document** turns it off.
-
 **-F**, **--no-paginate**
 :   Do not divide the text into pages: the whole of it is split evenly into the columns.
 
 **-A**, **--auto-paginate**
 :   Do not divide the text into pages when there is room for a single column only, and draw no border then, unless **--border-style** is given. This is the default, and **--no-auto-paginate** turns it off. It does nothing for more than one file, whose names are on the border, nor when the number of rows is given.
 
-**-L**, **--lateral**
-:   Show each file in a row of its own, and the next one below. See [LAYOUT]. **--no-lateral** turns it off. A program which gives several files in one text gives **--ac --pages --** with it, and then **-V** is not scrolled sideways either.
-
-    It is ignored with **--output** and with **--no-paginate**.
-
 **-H**, **--filename**, **--filename=path**
 :   Show the name of each file on the border when there is more than one. This is the default, and **--no-filename** turns it off. The directories are left out, but with **--filename=path**.
 
-**-C** *C*[,*R*], **--pane**=*C*[,*R*]
-:   The number of columns, and of rows when it is given after a comma. Without it, there are as many columns of the width of **--pane-width** as fit.
+**--[no-]page-number**
+:   Show the number of the page on the border. This is the default.
 
-**-G** *C*x*R*, **--grid**=*C*x*R*
-:   The same as **-C** *C*,*R*.
-
-**-R** *R*, **--row**=*R*
-:   The number of rows.
-
-**-1** .. **-9**
-:   The same as **-C1** .. **-C9**.
-
-**-P** *N*, **--page**=*N*
-:   The height of a page in lines. It has no effect where there are no pages: in a single column, and with **-V** but not **--paginate**.
-
-**-S** *N*, **--pane-width**=*N*
-:   The least width of a column, by which the number of columns is decided. The default is 85.
-
-**-w** *N*, **--width**=*N*
-:   The width of the output, in place of that of the terminal.
+**-D**, **--document**
+:   Lay out the text as a document: lines are folded at words, and by the rules of Japanese text. This is the default, and **--no-document** turns it off.
 
 **--ac** *options* ... **--**, **--column-opts** *options* ... **--**
 :   Give options of `ansicolumn`(1) which **zup** does not have, up to `--`:
@@ -147,57 +151,53 @@ The options may be given after the names of the files too. `--` ends the options
 ## Style Options
 
     --bs --border-style=#   border style (default: heavy-box)
-    --ls --line-style=#     none, truncate, wrap or wordwrap
-         --runin=#          run-in width for line breaking
-         --runout=#         run-out width for line breaking
-         --runlen=#         set both run-in and run-out
-         --boundary=#       fold boundary: word, space or none
     --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and
                             BORDER of the panes, h1 and the others
                             of Markdown, STDERR of -e (default: R)
-         --[no-]page-number page number on border (default: on)
-    --hi --highlight[=#]    syntax highlight of files (default: on)
-         --no-highlight     disable syntax highlight (--no-hi)
          --white-board      black on white board
          --black-board      white on black board
          --green-board      white on green board
          --slate-board      white on dark slate board
+    --hi --highlight[=#]    syntax highlight of files (default: on)
+         --no-highlight     disable syntax highlight (--no-hi)
+    --ls --line-style=#     none, truncate, wrap or wordwrap
+         --boundary=#       fold boundary: word, space or none
+         --runin=#          run-in width for line breaking
+         --runout=#         run-out width for line breaking
+         --runlen=#         set both run-in and run-out
 
 **--bs**=*style*, **--border-style**=*style*
 :   The style of the border. The default is `heavy-box`, and `none` for a single column without pages. `box`, `round-box`, `frame`, `line`, `hline`, `shadow`, `space` and others are there. The parts to draw may be given after a colon, as `frame:bc` for the bottom line and the lines between the columns. A number at the end, as `box:1` or `frame:bc1`, gives each column lines of its own, with as many spaces between the columns.
-
-**--ls**=*style*, **--line-style**=*style*
-:   What is done to a line longer than a column: `none`, `truncate`, `wrap` or `wordwrap`.
-
-**--runin**=*N*, **--runout**=*N*, **--runlen**=*N*
-:   How many columns a character which may not start or end a line can be moved by, to the line before it (**--runin**) or to the next one (**--runout**). **--runlen** sets both.
-
-**--boundary**=*where*
-:   Where a line may be broken: `word` not in a word, `space` only at spaces, and `none` anywhere.
 
 **--cm**=*label*=*color*, **--colormap**=*label*=*color*
 :   Set a color. The labels in upper case are those of the columns: `TEXT`, `BORDER`, and `STDERR` for the standard error of the command of **-e** (default `R`, red). Those in lower case are the parts of Markdown: `h1` to `h6`, `bold`, `italic`, `strike`, `link`, `image`, `image_link`, `image_missing`, `code_inline`, `code_block`, `code_mark`, `code_tick`, `code_info`, `emphasis_mark`, `bold_mark`, `italic_mark`, `strike_mark`, `link_mark`, `br_mark`, `definition_mark`, `blockquote`, `horizontal_rule`, `comment`, `meta_mark` and `meta_block`.
 
     The colors are written as in Term::ANSIColor::Concise: `R` is red, `DB` is bold blue, `W/R` is white on red, and `<orange>` is a name.
 
-**--[no-]page-number**
-:   Show the number of the page on the border. This is the default.
+**--white-board**, **--black-board**, **--green-board**, **--slate-board**
+:   Colors which look like a board.
 
 **--hi**[=*name*], **--highlight**[=*name*], **--no-highlight**
 :   Color the source files and the code in Markdown by their syntax. This is the default, and is done by the `skylighting` command; nothing is colored without it. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
 
     *name* is `skylighting`, or `sky` for short, and may be left out. A style may be given after a colon, as `--highlight=sky:kate`: the name of a style of `skylighting`, or a file of a theme. Without it, the style is `ajisai` on a light background and `hydrangea` on a dark one.
 
-**--white-board**, **--black-board**, **--green-board**, **--slate-board**
-:   Colors which look like a board.
+**--ls**=*style*, **--line-style**=*style*
+:   What is done to a line longer than a column: `none`, `truncate`, `wrap` or `wordwrap`.
+
+**--boundary**=*where*
+:   Where a line may be broken: `word` not in a word, `space` only at spaces, and `none` anywhere.
+
+**--runin**=*N*, **--runout**=*N*, **--runlen**=*N*
+:   How many columns a character which may not start or end a line can be moved by, to the line before it (**--runin**) or to the next one (**--runout**). **--runlen** sets both.
 
 ## Pager Options
 
          --pager=#          pager command (empty to disable)
          --no-pager         disable pager
+     -o  --output=FILE      output file
          --[no-]partial     show a page not full when the input stops
                             for a second (default: on)
-     -o  --output=FILE      output file
 
 **--pager**=*command*
 :   The pager. An empty one is the same as **--no-pager**. Without this option, it is that of `ZUP_PAGER`, or `less --file-size`, which reads all the text before it shows it, so that the percentage is known. `less` stays until `q` is typed, also when the text is short; to end then, give it `-F`:
@@ -207,11 +207,11 @@ The options may be given after the names of the files too. `--` ends the options
 **--no-pager**
 :   Write to the standard output.
 
-**--[no-]partial**
-:   When the input stops for a second, show the page which is not full yet. This is the default. See [STREAMING].
-
 **-o** *file*, **--output**=*file*
 :   Write to a file, without the pager. PDF is not supported.
+
+**--[no-]partial**
+:   When the input stops for a second, show the page which is not full yet. This is the default. See [STREAMING].
 
 ## Markdown Options
 
@@ -224,21 +224,21 @@ The options may be given after the names of the files too. `--` ends the options
      -p  --plain            same as --style=pager
      -m  --mode=#           light or dark (default: by TERM_BGCOLOR)
      -B  --base-color=#     base color of the colors
+         --show=LABEL[=#]   color the label or not (e.g., bold=0)
+    --hm --heading-markup[=#] inline markup in headings (=0 off)
          --[no-]fold        fold the lines (default: on)
+         --fold-width=#     fold width (default: pane width - run-in)
          --[no-]refill[=#]  join the lines of a paragraph:
                             commonmark, breaks, qiita, zenn or none
                             (default: commonmark when folding is on)
      -r                     reverse the default of --refill
-         --fold-width=#     fold width (default: pane width - run-in)
          --[no-]table       format the tables (default: on)
-         --[no-]trim        trim the spaces of the cells (default: on)
+    --ts --table-style=#    lattice (default), 3line or simple
          --[no-]rule        rules of box drawing in tables
                             (default: on)
-    --ts --table-style=#    lattice (default), 3line or simple
+         --[no-]trim        trim the spaces of the cells (default: on)
          --keep TYPE=WHAT   kept in one pane: heading-with=N,
                             item-with=N, table=none|row|head|all
-    --hm --heading-markup[=#] inline markup in headings (=0 off)
-         --show=LABEL[=#]   color the label or not (e.g., bold=0)
 
 **--[no-]markdown**
 :   Take the text as Markdown, or not, whatever the names of the files are. The standard input and the output of **-e** are Markdown only with this option.
@@ -261,8 +261,17 @@ The options may be given after the names of the files too. `--` ends the options
 **-B** *color*, **--base-color**=*color*
 :   The color from which those of the headings are made.
 
+**--show**=*label*[=*N*]
+:   Color a part or not: `--show=bold=0` leaves the bold text as it is written. The labels are `all`, `header`, `h1` to `h6`, `bold`, `italic`, `strike`, `code_inline`, `blockquote`, `horizontal_rule` and `definition_mark`.
+
+**--hm**[=**0**], **--heading-markup**[=**0**]
+:   Format the marks in the headings too, as those of bold. `=0` turns it off.
+
 **--[no-]fold**
 :   Fold the lines, with the indent of the lists and the marks of the quotes kept. This is the default, but for the styles `filter` and `raw`.
+
+**--fold-width**=*N*
+:   The width to fold the lines at. The default is the width of a column less that of **--runin**, which is 4 for Markdown; with the styles `pager` and `cat`, it is the width of the terminal.
 
 **--[no-]refill**[=*mode*]
 :   Join the lines of a paragraph. *mode* tells which line breaks are kept:
@@ -279,20 +288,17 @@ The options may be given after the names of the files too. `--` ends the options
 **-r**
 :   Reverse the default of **--refill**.
 
-**--fold-width**=*N*
-:   The width to fold the lines at. The default is the width of a column less that of **--runin**, which is 4 for Markdown; with the styles `pager` and `cat`, it is the width of the terminal.
-
 **--[no-]table**
 :   Format the tables. This is the default. A table wider than the column is made to fit by wrapping its cells.
 
-**--[no-]trim**
-:   Take away the spaces around the text of a cell. This is the default.
+**--ts**=*style*, **--table-style**=*style*
+:   `lattice` (default) has lines between the columns, `3line` has a rule above, below and under the header, and `simple` has rules under the header and the table.
 
 **--[no-]rule**
 :   Draw the lines of the tables with box-drawing characters. This is the default.
 
-**--ts**=*style*, **--table-style**=*style*
-:   `lattice` (default) has lines between the columns, `3line` has a rule above, below and under the header, and `simple` has rules under the header and the table.
+**--[no-]trim**
+:   Take away the spaces around the text of a cell. This is the default.
 
 **--keep** *type*=*what*[,...]
 :   What is kept in one column, and not divided between two. It may be repeated, or the settings joined by commas, as `--keep table=all,heading-with=3`.
@@ -305,12 +311,6 @@ The options may be given after the names of the files too. `--` ends the options
 
     `item-with`
     :   The number of lines of the description kept with a list item or a term (default 1).
-
-**--hm**[=**0**], **--heading-markup**[=**0**]
-:   Format the marks in the headings too, as those of bold. `=0` turns it off.
-
-**--show**=*label*[=*N*]
-:   Color a part or not: `--show=bold=0` leaves the bold text as it is written. The labels are `all`, `header`, `h1` to `h6`, `bold`, `italic`, `strike`, `code_inline`, `blockquote`, `horizontal_rule` and `definition_mark`.
 
 ## Image Options
 
