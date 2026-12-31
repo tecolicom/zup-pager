@@ -27,6 +27,11 @@ zup=$tmp/$name/zup
 test "$("$zup" --version)" = "Version: $version" || fail "--version"
 "$zup" --pager= "$tmp/$name/README.md" | grep -q Install || fail "README.md is not shown"
 
+# the notices of the crates, the standard library and musl
+for w in "comrak" "The Rust Standard Library" "musl as a whole"; do
+    grep -q "$w" "$tmp/$name/THIRD-PARTY-LICENSES" || fail "no notice of $w"
+done
+
 # only the libraries which every system has
 case $target in
 *-apple-darwin)
