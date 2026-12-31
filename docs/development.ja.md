@@ -272,3 +272,20 @@ cargo test --release -p ansitext -- --ignored  # 長い行の速さ
 | `atfold -sw72` | 1218 ms | 30 ms | 41 倍 |
 | `atcolumn -DBP -w160 -C2` | 2977 ms | 106 ms | 28 倍 |
 | `zup --no-pager --no-highlight`（5 行） | 182 ms | 3.8 ms | 48 倍 |
+
+## リリース
+
+配布物は、GitHub Actions がタグから作る（`.github/workflows/release.yml`）。
+
+1. main で次を直してコミットする。
+   - `Cargo.toml` の版（`[workspace.package]` の `version`）と `Cargo.lock`
+   - `CHANGELOG.md` の「Unreleased」を日付（`YYYY-MM-DD`）に
+   - 依存を変えたときは `make licenses`。`licenses/runtime.txt` は、Rust の標準ライブラリと musl の表示で、手で書いたもの。リリースに使う Rust の版で、標準ライブラリの部品（ツールチェーンの `lib/rustlib/TARGET/lib/`）や musl の版が変わっていたら直す
+   - `docs/zup.1.md` を変えたときは `make man`
+   - 最初のリリースでは、README の「There is no release yet」と、README の画像
+2. push して、CI が通るのを待つ。
+3. タグ `zup-vVERSION` を push する。版とタグが違うとき、`CHANGELOG.md` に日付のないときは、何も作らずに止まる。
+4. 4 種類の配布物と `SHA256SUMS` の付いた、下書きのリリースができる。展開して動かしてから、手で公開する。
+5. homebrew-tap で `bin/update-zup VERSION` を動かし、formula を直して push する。
+
+手元では `make dist-test TARGET=aarch64-apple-darwin` で、同じ配布物を作って確かめられる。
