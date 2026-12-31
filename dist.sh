@@ -20,6 +20,6 @@ bin=${CARGO_TARGET_DIR:-target}/$target/release/zup
 install -m 755 "$bin" "dist/$name/zup"
 install -m 644 docs/zup.1 LICENSE THIRD-PARTY-LICENSES README.md "dist/$name/"
 # without the attributes of macOS, which GNU tar warns of
-COPYFILE_DISABLE=1 tar czf "dist/$name.tar.gz" -C dist "$name"
+COPYFILE_DISABLE=1 tar --no-xattrs -czf "dist/$name.tar.gz" -C dist "$name"
 rm -rf "dist/$name"
 echo "dist/$name.tar.gz"

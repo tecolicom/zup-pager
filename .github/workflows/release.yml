@@ -62,6 +62,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # gh makes a second draft of the same tag without a word
+          old=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          if grep -qxF -- "$TAG" <<<"$old"; then
+            echo "::error::$TAG has a release or a draft: delete the draft, and run again"
+            exit 1
+          fi
           version=${TAG#zup-v}
           ./release-notes.sh "$version" > notes.md
           cd dist

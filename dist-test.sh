@@ -20,6 +20,9 @@ want=$(printf "$name/%s\n" LICENSE README.md THIRD-PARTY-LICENSES zup zup.1)
 have=$(tar tzf "$out" | grep -v '/$' | LC_ALL=C sort)
 test "$have" = "$want" || fail "the archive has: $have"
 
+# GNU tar warns of the attributes of macOS
+test "$(gzip -dc "$out" | LC_ALL=C grep -ac 'xattr\.' || true)" = 0 || fail "attributes of files in the archive"
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 tar xzf "$out" -C "$tmp"

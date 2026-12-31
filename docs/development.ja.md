@@ -286,6 +286,7 @@ cargo test --release -p ansitext -- --ignored  # 長い行の速さ
 2. push して、CI が通るのを待つ。
 3. タグ `zup-vVERSION` を push する。版とタグが違うとき、`CHANGELOG.md` に日付のないときは、何も作らずに止まる。
 4. 4 種類の配布物と `SHA256SUMS` の付いた、下書きのリリースができる。展開して動かしてから、手で公開する。
+   - やり直すときは、先に下書きを消す（残っていると、二つ目を作らずに止まる）。途中で失敗しただけなら、GitHub で失敗した job をもう一度動かす。中身を直したときは、タグも GitHub と手元で消し、直したコミットに付け直して push する。公開した後は、タグを付け直さずに、次の版を出す。
 5. homebrew-tap で `bin/update-zup VERSION` を動かし、formula を直して push する。
 
 手元では `make dist-test TARGET=aarch64-apple-darwin` で、同じ配布物を作って確かめられる。

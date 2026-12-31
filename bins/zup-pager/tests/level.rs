@@ -3,10 +3,10 @@
 
 mod common;
 
-use common::{Temp, clean, executable, fake_less, output, path_with, read, zup};
+use common::{Temp, executable, fake_less, output, path_with, read, zup};
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn data(name: &str) -> String {
     common::data("mdee-input", name)
@@ -398,7 +398,10 @@ fn level_keys_for_sh() {
 #[cfg(target_os = "macos")]
 fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
     if !Path::new("/usr/bin/script").exists()
-        || Command::new("less").arg("--version").output().is_err()
+        || std::process::Command::new("less")
+            .arg("--version")
+            .output()
+            .is_err()
     {
         return None;
     }
@@ -415,9 +418,9 @@ fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
         dir.display(),
         dir.display()
     );
-    let mut cmd = Command::new("sh");
+    let mut cmd = std::process::Command::new("sh");
     // the terminal of script: its size, and TERM for less
-    clean(&mut cmd).env_remove("ANSITEXT_NO_TTY");
+    common::clean(&mut cmd).env_remove("ANSITEXT_NO_TTY");
     if let Ok(term) = std::env::var("TERM") {
         cmd.env("TERM", term);
     }
