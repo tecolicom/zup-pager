@@ -776,15 +776,63 @@ them.
 It does not change the keys of the levels of Markdown.
 .PP
 \f[CR]less\f[R] 710 or later stops at the right end of a row.
-A build of \f[CR]less\f[R] with the options \f[CR]\-\-align\-record\f[R]
-and \f[CR]\-\-align\-shift\f[R], \c
-.UR https://github.com/kaz-utashiro/less
-.UE \c
-, keeps the pages in place when a text is searched and when it is
-scrolled sideways; \f[B]zup\f[R] gives it the options when it has them.
 .PP
 When the rows leave some lines of the screen, \f[CR]LESS_LINES\f[R] is
 set to leave them out, unless it is set already.
+.SS Searching
+The \f[B]zup\f[R] of Homebrew has a \f[CR]less\f[R] of its own inside,
+\c
+.UR https://github.com/kaz-utashiro/less
+.UE \c
+, which searches and moves by the page.
+\f[CR]man less\f[R] does not describe it, as it shows the manual of
+another \f[CR]less\f[R].
+It differs in this:
+.IP \(bu 2
+A search shows whole pages, from the top of the screen.
+.IP \(bu 2
+\f[CR]/\f[R] stays where it is when there is a match on the screen, and
+goes to the next screen with one when there is not.
+.IP \(bu 2
+\f[CR]n\f[R] goes to the next screen with a match, and \f[CR]N\f[R] to
+the previous one.
+They do not stop at each match of a screen, as all of them are in sight.
+.IP \(bu 2
+With \f[B]\-L\f[R] they go along the row, in the order of the pages.
+.IP \(bu 2
+With \f[B]\-L\f[R] the row is moved by whole pages, and a number before
+\f[CR]h\f[R] or \f[CR]l\f[R] is a count of pages: \f[CR]2l\f[R] goes two
+pages to the right.
+.PP
+These are the options \f[CR]\-\-align\-record\f[R] and
+\f[CR]\-\-align\-shift\f[R] of that \f[CR]less\f[R], which \f[B]zup\f[R]
+gives to it.
+To stop at each line with a match, as \f[CR]less\f[R] usually does, put
+\f[CR]\-\-align\-record=1\f[R] in \f[CR]LESS\f[R], with the options you
+have there:
+.IP
+.EX
+export LESS=\(aq\-R \-\-align\-record=1\(aq
+.EE
+.PP
+All the rest is as in any \f[CR]less\f[R].
+Its own manual is shown by:
+.IP
+.EX
+man \(dq$(brew \-\-prefix)/opt/zup\-pager/libexec/less/share/man/man1/less.1\(dq
+.EE
+.PP
+Without Homebrew, \f[B]zup\f[R] uses the \f[CR]less\f[R] in
+\f[CR]PATH\f[R].
+When it has no such options, the line of the match is put at the top of
+the screen, so the pages are cut, and \f[CR]n\f[R] goes line by line,
+across the columns: a match at the top of the second column comes before
+one at the bottom of the first.
+To have that \f[CR]less\f[R] for all uses, in place of the one of
+Homebrew, \f[CR]brew install tecolicom/tap/less\f[R].
+.PP
+Text without pages, as in a single column or with \f[B]\-V\f[R], is
+searched as usual.
 .SH MARKDOWN
 .SS Levels
 \f[B]\-\-level\f[R] and the keys ESC 0, ESC 1 and ESC 2 tell how much is

@@ -413,9 +413,31 @@ For Markdown, ESC 0, ESC 1 and ESC 2 show the text again at that level (see **--
 
 The keys are put in `LESSKEY_CONTENT`, after those already in it. `ZUP_LESSKEY` has the keys for **-L** and **-V** in place of those of **zup**. When it is set, also empty, no keys are added for the pages without them. It does not change the keys of the levels of Markdown.
 
-`less` 710 or later stops at the right end of a row. A build of `less` with the options `--align-record` and `--align-shift`, <https://github.com/kaz-utashiro/less>, keeps the pages in place when a text is searched and when it is scrolled sideways; **zup** gives it the options when it has them.
+`less` 710 or later stops at the right end of a row.
 
 When the rows leave some lines of the screen, `LESS_LINES` is set to leave them out, unless it is set already.
+
+## Searching
+
+The **zup** of Homebrew has a `less` of its own inside, <https://github.com/kaz-utashiro/less>, which searches and moves by the page. `man less` does not describe it, as it shows the manual of another `less`. It differs in this:
+
+- A search shows whole pages, from the top of the screen.
+- `/` stays where it is when there is a match on the screen, and goes to the next screen with one when there is not.
+- `n` goes to the next screen with a match, and `N` to the previous one. They do not stop at each match of a screen, as all of them are in sight.
+- With **-L** they go along the row, in the order of the pages.
+- With **-L** the row is moved by whole pages, and a number before `h` or `l` is a count of pages: `2l` goes two pages to the right.
+
+These are the options `--align-record` and `--align-shift` of that `less`, which **zup** gives to it. To stop at each line with a match, as `less` usually does, put `--align-record=1` in `LESS`, with the options you have there:
+
+    export LESS='-R --align-record=1'
+
+All the rest is as in any `less`. Its own manual is shown by:
+
+    man "$(brew --prefix)/opt/zup-pager/libexec/less/share/man/man1/less.1"
+
+Without Homebrew, **zup** uses the `less` in `PATH`. When it has no such options, the line of the match is put at the top of the screen, so the pages are cut, and `n` goes line by line, across the columns: a match at the top of the second column comes before one at the bottom of the first. To have that `less` for all uses, in place of the one of Homebrew, `brew install tecolicom/tap/less`.
+
+Text without pages, as in a single column or with **-V**, is searched as usual.
 
 # MARKDOWN
 
