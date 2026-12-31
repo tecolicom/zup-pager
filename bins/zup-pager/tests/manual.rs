@@ -71,3 +71,47 @@ fn options_of_the_manual() {
         "not in the manual: {missing:?}\nnot in the usage: {unknown:?}"
     );
 }
+
+/// The commands of zup in the examples (```sh) of the README, but
+/// those of the chapter Install, and those with a pipe
+fn examples_of(text: &str) -> Vec<String> {
+    let (mut found, mut chapter, mut sh) = (vec![], String::new(), false);
+    for l in text.lines() {
+        if l.starts_with("```") {
+            sh = l == "```sh";
+        } else if sh {
+            let command = l.split(" #").next().unwrap_or_default().trim();
+            if command.starts_with("zup ")
+                && !command.contains(['|', '$'])
+                && chapter != "## Install"
+            {
+                found.push(command.to_string());
+            }
+        } else if l.starts_with("## ") {
+            chapter = l.to_string();
+        }
+    }
+    found
+}
+
+#[test]
+fn examples_of_the_readme() {
+    let examples = examples_of(&read("README.md"));
+    assert!(examples.len() >= 4, "{examples:?}");
+    for e in examples {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_zup"))
+            .arg("-n")
+            .args(e.split_whitespace().skip(1))
+            .env("GETOPTEX_NO_USER_SETTINGS", "1")
+            .env("ANSITEXT_NO_TTY", "1")
+            .env_remove("ZUP_OPTS")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("zup runs");
+        assert!(
+            out.status.success(),
+            "{e}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
