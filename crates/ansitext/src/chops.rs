@@ -148,6 +148,30 @@ mod tests {
         assert_eq!(c("漢字。漢「字」", o), ["漢字。", "漢", "「字」"]);
     }
     #[test]
+    fn no_line_of_the_end_of_a_link_after_runin() {
+        let o = || FoldOptions {
+            linebreak: Linebreak {
+                runin: true,
+                runout: true,
+            },
+            ..w(3)
+        };
+        let (open, close) = ("\x1b]8;;http://x\x1b\\", "\x1b]8;;\x1b\\");
+        for (tail, want) in [
+            (format!("{close}\x1b[m"), format!("{close}\x1b[m\x1b[m")),
+            (close.to_string(), format!("{close}\x1b[m")),
+            (format!("\x1b[m{close}"), format!("\x1b[m{close}")),
+        ] {
+            let got = c(&format!("{open}\x1b[3mabc:{tail}"), o());
+            assert_eq!(got, [format!("{open}\x1b[3mabc:{want}")], "{tail:?}");
+        }
+        // text after them is on the next line, in the link or not
+        assert_eq!(
+            c(&format!("{open}abc:{close}d"), o()),
+            [format!("{open}abc:{close}"), format!("{open}{close}d")]
+        );
+    }
+    #[test]
     fn trimmed_empty_line_is_not_the_end() {
         let o = FoldOptions { trim: true, ..w(4) };
         assert_eq!(

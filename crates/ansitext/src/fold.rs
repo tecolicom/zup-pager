@@ -513,15 +513,26 @@ impl Folder {
                 folded.push_str(&rest.as_str()[..len]);
                 rest.consume(len);
             }
-            // colors with no visible text after them stay on this line
+            // colors and the end of the link with no visible text after
+            // them stay on this line, and do not make a line of their own
             if found {
                 let s = rest.as_str();
-                let mut len = 0;
-                while let Some((SeqKind::Color | SeqKind::Reset, seq)) = leading_seq(&s[len..]) {
+                let (mut len, mut closed) = (0, false);
+                while let Some((kind, seq)) = leading_seq(&s[len..]) {
+                    match kind {
+                        SeqKind::Color | SeqKind::Reset => {}
+                        SeqKind::Osc if state.link.is_some() && osc8_opens(seq) == Some(false) => {
+                            closed = true;
+                        }
+                        _ => break,
+                    }
                     len += seq.len();
                 }
                 if len == s.len() {
                     folded.push_str(s);
+                    if closed {
+                        state.link = None;
+                    }
                     rest.consume(len);
                 }
             }
