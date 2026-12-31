@@ -400,7 +400,8 @@ The name is in UTF-8, and `%`*XX* is a byte of it.
 
 | Key | Pages | -L | -V | -V --paginate |
 |---|---|---|---|---|
-| `j` `d` `^D` Return | next page | next file | as usual | next page |
+| `j` `d` `^D` | next page | next file | as usual | next page |
+| Return | next page | top of next file | as usual | next page |
 | `k` `u` `^U` | prev page | prev file | as usual | prev page |
 | `h` `,` | as usual | prev page | prev file | prev file |
 | `l` `.` | as usual | next page | next file | next file |
@@ -413,7 +414,7 @@ The name is in UTF-8, and `%`*XX* is a byte of it.
 | `J` | last page | last file | as usual | last page |
 | `K` | first page | first file | as usual | first page |
 
-*page* is a screen, or the height of a pane when there are rows. With **-L**, Space and `b` move by all the pages on the screen. In a single column without pages, all the keys are those of `less`, but for those of Markdown below.
+*page* is a screen, or the height of a pane when there are rows. With **-L**, Space and `b` move by all the pages on the screen, and Return goes to the first page of the next file, while `j` stays at the same place across the row. In a single column without pages, all the keys are those of `less`, but for those of Markdown below.
 
 For Markdown, ESC 0, ESC 1 and ESC 2 show the text again at that level (see **--level**), at the same place. The pager has to be `less`. They are not there with **-L**, nor with **-V** for more than one file, nor with **--style=pager**, nor when `LESSSECURE` is set.
 

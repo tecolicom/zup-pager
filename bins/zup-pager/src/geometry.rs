@@ -483,8 +483,16 @@ pub fn plan(
                 format!("g no-scroll;G {end};< no-scroll;> {end}"),
                 format!("\\  noaction {fwd};f noaction {fwd};b noaction {back}"),
                 // down and up: a file has a row of its own, as high as the
-                // screen or a part of it, and they move by the file
-                page_keys.clone(),
+                // screen or a part of it, and they move by the file; Return
+                // goes to the first page of the next one, by the key of j
+                page_keys
+                    .split(';')
+                    .map(|k| match k.split_once(' ') {
+                        Some((r @ (r"\r" | r"\n"), _)) => format!("{r} no-scroll j"),
+                        _ => k.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(";"),
             ]);
         }
         lesskey = Some(get_env("ZUP_LESSKEY").unwrap_or_else(|| keys.join(";")));

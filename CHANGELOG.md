@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 - Unreleased
+
+- With `-L`, Return goes to the first page of the next file.
+
 ## 0.1.0 - 2026-12-31
 
 The first release.

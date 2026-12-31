@@ -696,9 +696,9 @@ fn to_less(args: &[&str], env: &[(&str, &str)]) -> (String, String) {
 
 // the keys and the options of less, as nup (App::optex::up) gives them
 const PAGE_KEYS: &str = r"j forw-screen;k back-screen;\kd forw-screen;\ku back-screen;d forw-screen;u back-screen;^D forw-screen;^U back-screen;\r forw-screen;\n forw-screen;J goto-end;K goto-line";
-const LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G noaction 2L;< no-scroll;> noaction 2L;\  noaction 2\e);f noaction 2\e);b noaction 2\e(;j forw-screen;k back-screen;\kd forw-screen;\ku back-screen;d forw-screen;u back-screen;^D forw-screen;^U back-screen;\r forw-screen;\n forw-screen;J goto-end;K goto-line";
+const LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G noaction 2L;< no-scroll;> noaction 2L;\  noaction 2\e);f noaction 2\e);b noaction 2\e(;j forw-screen;k back-screen;\kd forw-screen;\ku back-screen;d forw-screen;u back-screen;^D forw-screen;^U back-screen;\r no-scroll j;\n no-scroll j;J goto-end;K goto-line";
 const SIDE_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;< no-scroll;> end-scroll";
-const OLD_LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G end-scroll;< no-scroll;> end-scroll;\  noaction \e)\e);f noaction \e)\e);b noaction \e(\e(;j forw-screen;k back-screen;\kd forw-screen;\ku back-screen;d forw-screen;u back-screen;^D forw-screen;^U back-screen;\r forw-screen;\n forw-screen;J goto-end;K goto-line";
+const OLD_LATERAL_KEYS: &str = r"h left-scroll;l right-limit-scroll;, left-scroll;. right-limit-scroll;\kl left-scroll;\kr right-limit-scroll;\e( left-scroll;\e) right-limit-scroll;H no-scroll;L end-scroll;g no-scroll;G end-scroll;< no-scroll;> end-scroll;\  noaction \e)\e);f noaction \e)\e);b noaction \e(\e(;j forw-screen;k back-screen;\kd forw-screen;\ku back-screen;d forw-screen;u back-screen;^D forw-screen;^U back-screen;\r no-scroll j;\n no-scroll j;J goto-end;K goto-line";
 
 #[test]
 fn less_keys_and_options() {
@@ -818,7 +818,11 @@ fn less_with_rows() {
     assert_eq!(run(&["-C2,3", "en.txt"], &[]).0, "-2");
     let (rest, keys) = run(&["-L", "-C2,2", "en.txt", "code.pl"], &[]);
     assert_eq!(rest, "-1");
-    assert!(keys.ends_with(&rows), "{keys}");
+    // Return goes to the left end as well
+    let file_rows = rows
+        .replace(r"\r noaction 11e", r"\r no-scroll j")
+        .replace(r"\n noaction 11e", r"\n no-scroll j");
+    assert!(keys.ends_with(&file_rows), "{keys}");
     let (rest, keys) = run(&["-V", "--paginate", "-C2,2", "en.txt", "code.pl"], &[]);
     assert_eq!(rest, "-1");
     assert!(keys.ends_with(&rows), "{keys}");
