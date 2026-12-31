@@ -1,4 +1,4 @@
-# ansi-rs
+# zup-pager
 
 ANSI 制御列と東アジアの文字を含むテキストを、端末での表示幅で扱うための Rust のライブラリとコマンド。Perl の [Text::ANSI::Fold](https://metacpan.org/pod/Text::ANSI::Fold) 2.4501 と [App::ansifold](https://metacpan.org/pod/App::ansifold) 1.43 と同じ結果を返す（違いは下の表）。
 
@@ -221,14 +221,14 @@ cargo test --release -p ansitext -- --ignored  # 長い行の速さ
 
 2.7MB の日英混じりの Markdown（2026-12-22、手元の Mac、5 回の中央値）:
 
-| | Perl 版 | ansi-rs | |
+| | Perl 版 | Rust 版 | |
 |---|---|---|---|
 | `atfold -w72` | 1340 ms | 38 ms | 36 倍 |
 | `atfold -sw72` | 1726 ms | 41 ms | 42 倍 |
 
 2.7MB の日英混じりの Markdown（ANSI-Tools の `.md` を合わせたもの、2026-12-24、手元の Mac、`./bench.sh`、5 回の中央値。zup は先頭 5 行で 10 回の中央値）:
 
-| | Perl 版 | ansi-rs | |
+| | Perl 版 | Rust 版 | |
 |---|---|---|---|
 | `atfold -w72` | 891 ms | 27 ms | 33 倍 |
 | `atfold -sw72` | 1218 ms | 30 ms | 41 倍 |

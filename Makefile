@@ -1,4 +1,4 @@
-# Build, test and install the commands of ansi-rs.
+# Build, test and install the commands of this repository.
 #
 #   make              build the commands (release)
 #   make test         run the tests

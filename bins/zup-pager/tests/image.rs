@@ -362,7 +362,7 @@ fn image_from_stdin() {
         cmd.env_clear()
             .env("PATH", std::env::var("PATH").unwrap_or_default())
             .env("GETOPTEX_NO_USER_SETTINGS", "1")
-            .env("ANSI_RS_NO_TTY", "1")
+            .env("ANSITEXT_NO_TTY", "1")
             .env("HOME", std::env::temp_dir())
             .env("COLUMNS", "170")
             .env("LINES", "40")

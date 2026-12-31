@@ -58,11 +58,11 @@ fn set(get_env: &impl Fn(&str) -> Option<String>, k: &str) -> Option<String> {
 
 /// The terminal is not asked under screen or Emacs, which may take the
 /// queries for their own, nor on a terminal which may show them as
-/// text, nor in tests (`ANSI_RS_NO_TTY`)
+/// text, nor in tests (`ANSITEXT_NO_TTY`)
 fn may_ask(get_env: &impl Fn(&str) -> Option<String>) -> bool {
     set(get_env, "STY").is_none()
         && set(get_env, "INSIDE_EMACS").is_none()
-        && set(get_env, "ANSI_RS_NO_TTY").is_none()
+        && set(get_env, "ANSITEXT_NO_TTY").is_none()
         && !matches!(
             get_env("TERM").unwrap_or_default().as_str(),
             "linux" | "dumb" | ""
@@ -228,7 +228,7 @@ pub fn check_signal(images: &mut Option<Images>) {
 }
 
 /// Sends the images kept to be sent once: to the terminal, or to the
-/// file of `ZUP_TTY` in tests; nothing with `ANSI_RS_NO_TTY` alone
+/// file of `ZUP_TTY` in tests; nothing with `ANSITEXT_NO_TTY` alone
 pub fn send_queued(images: &Images, queue: &Queue, get_env: &impl Fn(&str) -> Option<String>) {
     let sends = queue.take();
     if sends.is_empty() {
@@ -240,7 +240,7 @@ pub fn send_queued(images: &Images, queue: &Queue, get_env: &impl Fn(&str) -> Op
             .append(true)
             .open(f)
             .ok(),
-        None if set(get_env, "ANSI_RS_NO_TTY").is_none() => tty(),
+        None if set(get_env, "ANSITEXT_NO_TTY").is_none() => tty(),
         None => None,
     };
     if let Some(mut out) = out {
@@ -274,10 +274,10 @@ pub fn cell_size(get_env: &impl Fn(&str) -> Option<String>) -> Option<(f64, f64)
 
 /// The pixels of a cell of the screen in width, as the terminal tells
 /// (TIOCGWINSZ of /dev/tty), for the resolution of the image sent; not
-/// with `ANSI_RS_NO_TTY`
+/// with `ANSITEXT_NO_TTY`
 pub fn screen_cell_width(get_env: &impl Fn(&str) -> Option<String>) -> Option<f64> {
     use std::os::fd::AsRawFd;
-    if get_env("ANSI_RS_NO_TTY").is_some_and(|v| !v.is_empty()) {
+    if get_env("ANSITEXT_NO_TTY").is_some_and(|v| !v.is_empty()) {
         return None;
     }
     let tty = std::fs::File::open("/dev/tty").ok()?;

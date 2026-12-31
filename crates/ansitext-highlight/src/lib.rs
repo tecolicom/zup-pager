@@ -160,7 +160,7 @@ const THEMES: &[(&str, &str)] = &[
 /// directory once
 fn theme_file(name: &str) -> Option<PathBuf> {
     let (_, text) = THEMES.iter().find(|(n, _)| *n == name)?;
-    let dir = std::env::temp_dir().join(format!("ansi-rs-themes-{}", env!("CARGO_PKG_VERSION")));
+    let dir = std::env::temp_dir().join(format!("ansitext-themes-{}", env!("CARGO_PKG_VERSION")));
     let file = dir.join(format!("{name}.theme"));
     if std::fs::read_to_string(&file).ok().as_deref() != Some(text) {
         std::fs::create_dir_all(&dir).ok()?;

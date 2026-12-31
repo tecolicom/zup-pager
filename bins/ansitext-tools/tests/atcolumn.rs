@@ -6,7 +6,7 @@ use std::process::{Command, Output, Stdio};
 fn atcolumn(args: &[&str], input: &[u8], env: &[(&str, &str)]) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_atcolumn"));
     cmd.args(args)
-        .env("ANSI_RS_NO_TTY", "1")
+        .env("ANSITEXT_NO_TTY", "1")
         .env_remove("GETOPTEX_NO_USER_SETTINGS")
         .env_remove("XDG_CONFIG_HOME")
         .env("HOME", "/nonexistent")

@@ -414,7 +414,7 @@ fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
     );
     let mut cmd = Command::new("sh");
     // the terminal of script: its size, and TERM for less
-    clean(&mut cmd).env_remove("ANSI_RS_NO_TTY");
+    clean(&mut cmd).env_remove("ANSITEXT_NO_TTY");
     if let Ok(term) = std::env::var("TERM") {
         cmd.env("TERM", term);
     }

@@ -64,7 +64,7 @@ fn column_records() {
             .args(strs("files"))
             .current_dir(dir.join("data/column-input"))
             .env("GETOPTEX_NO_USER_SETTINGS", "1")
-            .env("ANSI_RS_NO_TTY", "1")
+            .env("ANSITEXT_NO_TTY", "1")
             .env_remove("COLUMNS")
             .env_remove("LINES")
             .env_remove("COLORTERM")

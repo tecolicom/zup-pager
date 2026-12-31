@@ -33,7 +33,7 @@ pub fn clean(cmd: &mut Command) -> &mut Command {
             cmd.env_remove(&k);
         }
     }
-    cmd.env("ANSI_RS_NO_TTY", "1")
+    cmd.env("ANSITEXT_NO_TTY", "1")
         .env("GETOPTEX_NO_USER_SETTINGS", "1")
         .env("HOME", std::env::temp_dir())
         .env("COLUMNS", "170")

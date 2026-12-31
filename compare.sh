@@ -60,7 +60,7 @@ ac-parallel  ac  - -V en.txt yamanashi.txt
 # without a terminal: ansicolumn of Perl takes 80x24, not COLUMNS and
 # LINES, so they are not given to ansicolumn and atcolumn
 detach() {
-    env $size ANSI_RS_NO_TTY=1 perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "$ARGV[0]: $!\n"' "$@"
+    env $size ANSITEXT_NO_TTY=1 perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "$ARGV[0]: $!\n"' "$@"
 }
 
 same=0 differ=0
