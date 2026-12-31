@@ -16,7 +16,9 @@ pub enum Boundary {
     /// Fold anywhere.
     #[default]
     None,
-    /// Not in a word of alphabets and digits.
+    /// Not in a word: letters and digits of the scripts written with
+    /// spaces between words, the marks inside it (`3.1415`, `that's`,
+    /// `12:30`), and what is next to a no-break space.
     Word,
     /// Not between any characters but spaces and wide characters.
     Space,

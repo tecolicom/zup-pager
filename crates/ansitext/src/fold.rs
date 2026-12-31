@@ -1,7 +1,9 @@
 //! Folding a line.
 
 use crate::buffer::Rest;
-use crate::kinsoku::{begins_with_word, leading_runin, trailing_runout, trailing_word, word_fits};
+use crate::kinsoku::{
+    Word, begins_with_word, is_glue, leading_runin, trailing_runout, trailing_word, word_fits,
+};
 use crate::options::{FoldError, FoldOptions, MAX_TABSTOP, Width};
 use crate::seq::{SeqKind, is_incomplete_csi, leading_seq, osc8_opens, strip_sequences};
 use crate::tables;
@@ -428,10 +430,18 @@ impl Folder {
         // is moved over it.
         let is_folded = eol.is_empty();
 
-        if is_folded
-            && begins_with_word(rest.as_str(), opt.boundary)
-            && let Some(at) = trailing_word(&folded, opt.boundary)
-        {
+        let words = if is_folded {
+            Word::at(&folded, rest.as_str(), opt.boundary)
+        } else {
+            &[]
+        };
+        for &word in words {
+            if !begins_with_word(rest.as_str(), word) {
+                break;
+            }
+            let Some(at) = trailing_word(&folded, word) else {
+                continue;
+            };
             // Break the line before the word only when enough space will be
             // provided for the word in the next turn.
             let l = pwidth(&folded[at..], ambiguous) as i64;
@@ -439,7 +449,7 @@ impl Folder {
             if room + l < next
                 && l <= next
                 && pwidth(&folded[..at], ambiguous) as i64 > head_width
-                && word_fits(rest.as_str(), opt.boundary, (next - l) as usize, ambiguous)
+                && word_fits(rest.as_str(), word, (next - l) as usize, ambiguous)
             {
                 // The reset goes with the word.  Keep the colors, so that
                 // they are closed on this line and reopened before the word.
@@ -447,6 +457,7 @@ impl Folder {
                 rest.prepend(&folded[at..]);
                 folded.truncate(at);
                 room += l;
+                break;
             }
         }
 
@@ -459,6 +470,7 @@ impl Folder {
         {
             let w = pwidth(&folded[out.text..], ambiguous);
             if out.start > 0
+                && !folded[..out.start].ends_with(is_glue)
                 && pwidth(&folded[..out.start], ambiguous) as i64 > head_width
                 && w <= opt.runout
             {

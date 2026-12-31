@@ -1,6 +1,6 @@
 # zup-pager
 
-ANSI 制御列と東アジアの文字を含むテキストを、端末での表示幅で扱うための Rust のライブラリとコマンド。Perl の [Text::ANSI::Fold](https://metacpan.org/pod/Text::ANSI::Fold) 2.4501 と [App::ansifold](https://metacpan.org/pod/App::ansifold) 1.43 と同じ結果を返す（違いは下の表）。
+ANSI 制御列と東アジアの文字を含むテキストを、端末での表示幅で扱うための Rust のライブラリとコマンド。Perl の [Text::ANSI::Fold](https://metacpan.org/pod/Text::ANSI::Fold) 2.46（のあとの `b732a56` まで）と [App::ansifold](https://metacpan.org/pod/App::ansifold) 1.43 と同じ結果を返す（違いは下の表）。
 
 | | 内容 |
 |---|---|

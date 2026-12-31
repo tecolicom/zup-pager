@@ -9,41 +9,155 @@ use crate::seq::{SeqKind, is_introducer, leading_seq};
 use crate::tables;
 use crate::width::{Ambiguous, contains};
 
-/// A character of a word, and a backspace after it if any, at the head.
-fn word_unit(s: &str, table: tables::Ranges) -> Option<usize> {
-    let c = s.chars().next().filter(|&c| contains(table, c))?;
-    let len = c.len_utf8();
-    Some(if s[len..].starts_with('\x08') {
-        len + 1
-    } else {
-        len
-    })
+/// What is taken as a word, and kept in a line
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Word {
+    /// Characters other than spaces
+    Space,
+    /// Letters and digits
+    Plain,
+    /// With the marks inside a word, and the characters next to a no-break
+    /// space.  One at the folding point is divided from the character on
+    /// its other side, which tells what it is: `head` takes any character
+    /// at the head of the rest, and `tail` at the end of the folded part.
+    Marks { head: bool, tail: bool },
 }
 
-fn word_table(boundary: Boundary) -> Option<tables::Ranges> {
-    match boundary {
-        Boundary::None => None,
-        Boundary::Word => Some(tables::WORD),
-        Boundary::Space => Some(tables::NONBREAKING),
+/// How a character is taken
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Letter,
+    /// next to a no-break space, or one
+    Glued,
+    /// a mark, with which a word does not begin
+    Infix,
+}
+
+impl Word {
+    /// What to try, in order: a word with marks can be too long for a line.
+    pub(crate) fn at(folded: &str, rest: &str, boundary: Boundary) -> &'static [Word] {
+        const NONE: Word = Word::Marks {
+            head: false,
+            tail: false,
+        };
+        const HEAD: Word = Word::Marks {
+            head: true,
+            tail: false,
+        };
+        const TAIL: Word = Word::Marks {
+            head: false,
+            tail: true,
+        };
+        match boundary {
+            Boundary::None => return &[],
+            Boundary::Space => return &[Word::Space],
+            Boundary::Word => {}
+        }
+        let mut before = folded.chars().rev();
+        let mut after = rest.chars();
+        let (last, first) = (before.next(), after.next());
+        if last.is_some_and(is_glue) {
+            &[HEAD, Word::Plain]
+        } else if first.is_some_and(is_glue) {
+            &[TAIL, Word::Plain]
+        } else if is_infix(last, first, after.next()) {
+            &[HEAD, Word::Plain]
+        } else if is_infix(before.next(), last, first) {
+            &[TAIL, Word::Plain]
+        } else {
+            &[NONE, Word::Plain]
+        }
+    }
+
+    /// `edge` tells that any character is taken here.
+    fn part(self, s: &str, at: usize, c: char, edge: bool) -> Option<Part> {
+        match self {
+            Word::Space => return contains(tables::NONBREAKING, c).then_some(Part::Letter),
+            _ if contains(tables::WORD, c) => return Some(Part::Letter),
+            Word::Plain => return None,
+            Word::Marks { .. } => {}
+        }
+        let prev = s[..at].chars().next_back();
+        let after = &s[at + c.len_utf8()..];
+        if is_glue(c) {
+            return Some(Part::Glued);
+        }
+        if !c.is_whitespace() && !c.is_control() {
+            let next = after.chars().find(|&c| !contains(tables::MARK, c));
+            if edge || prev.is_some_and(is_glue) || next.is_some_and(is_glue) {
+                return Some(Part::Glued);
+            }
+        }
+        is_infix(prev, Some(c), after.chars().next()).then_some(Part::Infix)
+    }
+
+    /// The length of a character of a word, with a backspace after a
+    /// letter, or the marks on another character.
+    fn unit(self, s: &str, at: usize) -> Option<usize> {
+        let c = s[at..].chars().next()?;
+        let len = c.len_utf8();
+        let after = &s[at + len..];
+        let edge = at == 0 && matches!(self, Word::Marks { head: true, .. });
+        Some(match self.part(s, at, c, edge)? {
+            Part::Letter => len + usize::from(after.starts_with('\x08')),
+            Part::Infix => len,
+            Part::Glued if is_glue(c) => len,
+            Part::Glued => {
+                let base = after.trim_start_matches(|c| contains(tables::MARK, c));
+                len + after.len() - base.len()
+            }
+        })
+    }
+
+    /// If it is a mark on a character after a no-break space.  Marks of
+    /// Thai and others are not letters.
+    fn is_mark_after_glue(self, s: &str, at: usize, c: char) -> bool {
+        if !matches!(self, Word::Marks { .. }) || !contains(tables::MARK, c) {
+            return false;
+        }
+        let base = s[..at].trim_end_matches(|c| contains(tables::MARK, c));
+        let mut before = base.chars().rev();
+        match before.next() {
+            Some(c) if is_glue(c) => true,
+            Some(c) if c.is_whitespace() || c.is_control() => false,
+            _ => before.next().is_some_and(is_glue),
+        }
     }
 }
 
+/// No-break spaces: the characters on both sides stay together.
+pub(crate) fn is_glue(c: char) -> bool {
+    matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}' | '\u{2060}')
+}
+
+/// A mark inside a word: 3.1415, foo.txt, that's, 1,234, 12:30, and the
+/// middle dot of Catalan.
+fn is_infix(prev: Option<char>, mark: Option<char>, next: Option<char>) -> bool {
+    let (Some(prev), Some(mark), Some(next)) = (prev, mark, next) else {
+        return false;
+    };
+    let table = match mark {
+        '.' | '\'' | '\u{2019}' => tables::WORD,
+        ',' | ':' => tables::DIGIT,
+        '\u{b7}' => tables::LATIN,
+        _ => return false,
+    };
+    contains(table, prev) && contains(table, next)
+}
+
 /// If there is a word at the head.
-pub(crate) fn begins_with_word(s: &str, boundary: Boundary) -> bool {
-    word_table(boundary).is_some_and(|table| word_unit(s, table).is_some())
+pub(crate) fn begins_with_word(s: &str, word: Word) -> bool {
+    word.unit(s, 0).is_some()
 }
 
 /// If the word at the head is within the width.  It does not look at all
 /// of a long word, which would be done again for every line.
-pub(crate) fn word_fits(s: &str, boundary: Boundary, width: usize, ambiguous: Ambiguous) -> bool {
-    let Some(table) = word_table(boundary) else {
-        return false;
-    };
+pub(crate) fn word_fits(s: &str, word: Word, width: usize, ambiguous: Ambiguous) -> bool {
     let mut limit = width.saturating_mul(2).saturating_add(16);
     let mut len = 0;
     loop {
         while len < limit {
-            let Some(n) = word_unit(&s[len..], table) else {
+            let Some(n) = word.unit(s, len) else {
                 return pwidth(&s[..len], ambiguous) <= width;
             };
             len += n;
@@ -63,8 +177,7 @@ pub(crate) fn word_fits(s: &str, boundary: Boundary, width: usize, ambiguous: Am
 }
 
 /// Where the word at the end begins.
-pub(crate) fn trailing_word(s: &str, boundary: Boundary) -> Option<usize> {
-    let table = word_table(boundary)?;
+pub(crate) fn trailing_word(s: &str, word: Word) -> Option<usize> {
     // not to take the final character of a sequence as a part of the word
     let mut tail = 0;
     while let Some(i) = s[tail..].find(is_control_introducer) {
@@ -77,12 +190,24 @@ pub(crate) fn trailing_word(s: &str, boundary: Boundary) -> Option<usize> {
     let mut end = s.len();
     while end > tail {
         let unit = s[tail..end].strip_suffix('\x08').unwrap_or(&s[tail..end]);
-        let Some(c) = unit.chars().next_back().filter(|&c| contains(table, c)) else {
+        let struck = tail + unit.len() < end;
+        let Some(c) = unit.chars().next_back() else {
             break;
         };
-        end = tail + unit.len() - c.len_utf8();
+        let at = tail + unit.len() - c.len_utf8();
+        let edge = matches!(word, Word::Marks { tail: true, .. })
+            && s[at + c.len_utf8()..]
+                .chars()
+                .all(|c| contains(tables::MARK, c));
+        let part = match word.part(s, at, c, edge) {
+            Some(part) if part == Part::Letter || !struck => part,
+            None if !struck && word.is_mark_after_glue(s, at, c) => Part::Glued,
+            _ => break,
+        };
+        end = at;
         // do not separate combining characters from their base
-        if !(contains(tables::MARK, c) || matches!(c, '\u{200c}' | '\u{200d}')) {
+        let joined = contains(tables::MARK, c) || matches!(c, '\u{200c}' | '\u{200d}');
+        if part != Part::Infix && !joined {
             start = Some(end);
         }
     }
