@@ -1,9 +1,11 @@
 #!/bin/bash
 # Make the archive of a target by dist.sh, and see that what is in it
-# works: ./dist-test.sh TARGET
+# works: ./dist-test.sh TARGET [TAG]
+#
+# The archive which is tested stays in dist/.
 set -eu
 cd "$(dirname "$0")"
-target=${1:?usage: dist-test.sh TARGET}
+target=${1:?usage: dist-test.sh TARGET [TAG]}
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
 name=zup-$version-$target
 fail() { echo "dist-test: $*" >&2; exit 1; }
@@ -13,7 +15,7 @@ rm -f "dist/$name.tar.gz"
 if ./dist.sh "$target" zup-v9.9.9 2>/dev/null; then fail "a wrong tag is taken"; fi
 test ! -e "dist/$name.tar.gz" || fail "an archive of a wrong tag"
 
-out=$(./dist.sh "$target" "zup-v$version")
+out=$(./dist.sh "$target" "${2:-zup-v$version}")
 test "$out" = "dist/$name.tar.gz" || fail "the name is '$out'"
 
 want=$(printf "$name/%s\n" LICENSE README.md THIRD-PARTY-LICENSES zup zup.1)
@@ -31,16 +33,18 @@ test "$("$zup" --version)" = "Version: $version" || fail "--version"
 "$zup" --pager= "$tmp/$name/README.md" | grep -q Install || fail "README.md is not shown"
 
 # the notices of the crates, the standard library and musl
-for w in "comrak" "The Rust Standard Library" "musl as a whole"; do
+for w in "comrak" "Philip Jackson" "The Rust Standard Library" "musl as a whole"; do
     grep -q "$w" "$tmp/$name/THIRD-PARTY-LICENSES" || fail "no notice of $w"
 done
 
 # only the libraries which every system has
 case $target in
 *-apple-darwin)
-    libs=$(otool -L "$zup" | sed 1d | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/' || true) ;;
+    libs=$(otool -L "$zup") || fail "otool"
+    libs=$(sed 1d <<<"$libs" | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/' || true) ;;
 *)
-    libs=$(ldd "$zup" 2>&1 | grep '=>' || true) ;;
+    libs=$(readelf -dl "$zup") || fail "readelf"
+    libs=$(grep -e NEEDED -e INTERP <<<"$libs" || true) ;;
 esac
 test -z "$libs" || fail "it needs $libs"
 echo "dist-test: $out: ok"

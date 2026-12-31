@@ -10,4 +10,9 @@ case $head in
 *[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
 *) echo "release-notes.sh: no version $version with a date in $file" >&2; exit 1 ;;
 esac
-awk -v v="$version" '$1 == "##" { on = $2 == v; next } on' "$file" | sed '/./,$!d'
+notes=$(awk -v v="$version" '$1 == "##" { on = $2 == v; next } on' "$file" | sed '/./,$!d')
+if [ -z "$notes" ]; then
+    echo "release-notes.sh: nothing is written of $version in $file" >&2
+    exit 1
+fi
+printf '%s\n' "$notes"

@@ -44,6 +44,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt && rustup default stable
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo fmt --all --check
+      - run: ./release-test.sh
       # the output may differ by the version, so it is the one which made
       # docs/zup.1
       - name: pandoc
