@@ -943,13 +943,33 @@ fn exec_arguments_as_they_are() {
 #[test]
 fn exec_after_the_options_for_the_layout() {
     // the "--" of --ac ends them, and not the options of zup
+    // (x, as echo of GNU takes a -e at first)
     for args in [
-        &["--ac", "--tabstop", "4", "--", "-e", "echo", "-e", "--ac"][..],
-        &["--column-opts", "-e", "--", "--exec", "echo", "-e", "--ac"],
+        &[
+            "--ac",
+            "--tabstop",
+            "4",
+            "--",
+            "-e",
+            "echo",
+            "x",
+            "-e",
+            "--ac",
+        ][..],
+        &[
+            "--column-opts",
+            "-e",
+            "--",
+            "--exec",
+            "echo",
+            "x",
+            "-e",
+            "--ac",
+        ],
     ] {
         let args = [&["-s", "cat"], args].concat();
         let out = zup_with(&args, (80, 24), &[], None);
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "-e --ac\n");
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "x -e --ac\n");
     }
     // the "--" of zup does
     let out = zup_with(&["-s", "cat", "--", "-e"], (80, 24), &[], None);
