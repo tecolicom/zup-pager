@@ -1,2 +1,2 @@
-col:tab#2	ac2: `--tabhead` `--tabspace` の Unicode 名
-col:narrow#0	ac2: 幅が足りず余白を取れないとき
+col:tab#2	atcolumn: `--tabhead` `--tabspace` の Unicode の名前
+col:narrow#0	atcolumn: 幅が足りないときの誤りの文

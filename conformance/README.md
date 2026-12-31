@@ -60,9 +60,9 @@ Perl 版（`Text::ANSI::Fold` など）の入力と出力の記録。ほかの�
 
 `ansicolumn` は、`GETOPTEX_NO_USER_SETTINGS=1` で設定ファイルを読まず、`COLORTERM` `NO_COLOR` `ANSICOLOR_*` `COLUMNS` `LINES` を除き、制御端末なし（`setsid`）で走らせる。端末の大きさは、`/dev/tty` が開けないので 80x24 になる（`COLUMNS` と `LINES` は見ない）。
 
-`column-known.txt` は 1 行に 1 件で、`id`、タブ、設計書 `2026-12-23-stage2-nup-design.md` の §9 の項目名を書く。
+`column-known.txt` は 1 行に 1 件で、`id`、タブ、`docs/development.ja.md` の「Perl 版との違い」の項目を書く。
 
-`nup-default.out` は nup2 のテスト（`default_layout`）が比べる。nup の中で走る ansicolumn も制御端末なしで 80x24 をとるので、高さは 24 行から決まる。
+`nup-default.out` は zup のテスト（`default_layout`）が比べる。nup の中で走る ansicolumn も制御端末なしで 80x24 をとるので、高さは 24 行から決まる。
 
 ## 作り直す
 
@@ -74,7 +74,7 @@ perl bin/gen-cli.pl ../../ANSI-Tools > data/cli.jsonl
 perl bin/gen-color.pl ../../ANSI-Tools > data/color.jsonl
 perl bin/gen-border.pl ../../ANSI-Tools > data/border.jsonl
 perl bin/gen-column.pl ../../ANSI-Tools > data/column.jsonl
-perl bin/gen-colornames.pl | rustfmt --edition 2024 > ../zup-pager/crates/ansitext-color/src/names.rs
+perl bin/gen-colornames.pl | rustfmt --edition 2024 > ../crates/ansitext-color/src/names.rs
 ```
 
 基準の版を上げるときは、スクリプトの `%want` を直して作り直し、`git diff` で違いを見てから追いかけるかを決める。

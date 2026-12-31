@@ -155,7 +155,7 @@ for (@cases) {
 }
 
 # data/nup-default.out: the default layout of the nup command in PATH
-# (App::nup), in 170x24 without a terminal, for the test of nup2
+# (App::nup), in 170x24 without a terminal, for the test of zup
 {
     local $ENV{COLUMNS} = 170;
     local $ENV{LINES}   = 24;

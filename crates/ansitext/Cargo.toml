@@ -12,7 +12,7 @@ unicode-segmentation.workspace = true
 fancy-regex.workspace = true
 
 [dev-dependencies]
-# for the examples of the other crates in README.md
+# for the examples of the other crates in docs/development.ja.md
 ansitext-color.workspace = true
 ansitext-column = { path = "../ansitext-column" }
 serde_json.workspace = true

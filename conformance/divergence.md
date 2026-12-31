@@ -5,8 +5,8 @@
 
 | id | 違い | 理由 | 承認日 |
 |---|---|---|---|
-| なし | `ansifold --discard` に EL、OSC、CONTROL 以外の値を渡すとエラーにする（Perl 版は無視する） | ライブラリの設定 `Discard` は EL、OSC、CONTROL の 3 つの真偽値だけを持つ（計画の Interfaces） | 2026-12-22 |
-| なし | `ansifold --padchar`、`--lefthalf` などに 2 文字以上を渡すとエラーにする（Perl 版は受け取る） | ライブラリの設定では `char` で持つ（計画の Interfaces） | 2026-12-22 |
+| なし | `ansifold --discard` に EL、OSC、CONTROL 以外の値を渡すとエラーにする（Perl 版は無視する） | ライブラリの設定 `Discard` は EL、OSC、CONTROL の 3 つの真偽値だけを持つ | 2026-12-22 |
+| なし | `ansifold --padchar`、`--lefthalf` などに 2 文字以上を渡すとエラーにする（Perl 版は受け取る） | ライブラリの設定では `char` で持つ | 2026-12-22 |
 | なし | 結合文字の付いた文字の重ね打ち（`abe\x{301}\cHe\x{301}` など）を処理する（Perl 版は例外で終わる） | Perl 版の不具合に合わせない | 2026-12-22 |
 | なし | 行が埋まった直後の `ESC[?1m` を処理する（Perl 版は parameter error で終わる） | Perl 版の不具合に合わせない | 2026-12-22 |
 

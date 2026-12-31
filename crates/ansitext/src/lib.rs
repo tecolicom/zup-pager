@@ -33,7 +33,7 @@ pub fn is_hspace(c: char) -> bool {
         || (c.is_whitespace() && !matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}'))
 }
 
-/// The examples in README.md
+/// The examples in docs/development.ja.md
 #[cfg(doctest)]
-#[doc = include_str!("../../../README.md")]
+#[doc = include_str!("../../../docs/development.ja.md")]
 struct Readme;

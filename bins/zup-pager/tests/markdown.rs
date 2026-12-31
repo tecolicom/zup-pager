@@ -145,7 +145,7 @@ fn cat_and_filter() {
     let text = ok(&run(&["--style=filter", "-w", "80", &f], None));
     assert!(text.lines().any(|l| width(l) > 80));
     assert!(!text.contains(BOLD));
-    // the source, as mdee2 gave it
+    // the source
     let out = run(&["--style=filter", "--level=0", &f], None);
     assert_eq!(out.stdout, std::fs::read(&f).unwrap());
     // the marks of emphasis are hidden; those in code stay
