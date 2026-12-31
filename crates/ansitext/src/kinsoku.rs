@@ -69,8 +69,16 @@ impl Word {
         }
     }
 
-    /// `edge` tells that any character is taken here.
-    fn part(self, s: &str, at: usize, c: char, edge: bool) -> Option<Part> {
+    /// `edge` tells that any character is taken here, and `next` the first
+    /// character after it other than marks.
+    fn part(
+        self,
+        s: &str,
+        at: usize,
+        c: char,
+        edge: bool,
+        next: impl FnOnce() -> Option<char>,
+    ) -> Option<Part> {
         match self {
             Word::Space => return contains(tables::NONBREAKING, c).then_some(Part::Letter),
             _ if contains(tables::WORD, c) => return Some(Part::Letter),
@@ -82,11 +90,11 @@ impl Word {
         if is_glue(c) {
             return Some(Part::Glued);
         }
-        if !c.is_whitespace() && !c.is_control() {
-            let next = after.chars().find(|&c| !contains(tables::MARK, c));
-            if edge || prev.is_some_and(is_glue) || next.is_some_and(is_glue) {
-                return Some(Part::Glued);
-            }
+        if !c.is_whitespace()
+            && !c.is_control()
+            && (edge || prev.is_some_and(is_glue) || next().is_some_and(is_glue))
+        {
+            return Some(Part::Glued);
         }
         is_infix(prev, Some(c), after.chars().next()).then_some(Part::Infix)
     }
@@ -98,7 +106,8 @@ impl Word {
         let len = c.len_utf8();
         let after = &s[at + len..];
         let edge = at == 0 && matches!(self, Word::Marks { head: true, .. });
-        Some(match self.part(s, at, c, edge)? {
+        let next = || after.chars().find(|&c| !contains(tables::MARK, c));
+        Some(match self.part(s, at, c, edge, next)? {
             Part::Letter => len + usize::from(after.starts_with('\x08')),
             Part::Infix => len,
             Part::Glued if is_glue(c) => len,
@@ -188,6 +197,11 @@ pub(crate) fn trailing_word(s: &str, word: Word) -> Option<usize> {
     }
     let mut start = None;
     let mut end = s.len();
+    // The first character after `end` other than marks, and if the marks
+    // before `end` are on a character after a no-break space: not to look
+    // at all of the marks again for each of them
+    let mut next = None;
+    let mut on_glued = None;
     while end > tail {
         let unit = s[tail..end].strip_suffix('\x08').unwrap_or(&s[tail..end]);
         let struck = tail + unit.len() < end;
@@ -195,15 +209,23 @@ pub(crate) fn trailing_word(s: &str, word: Word) -> Option<usize> {
             break;
         };
         let at = tail + unit.len() - c.len_utf8();
-        let edge = matches!(word, Word::Marks { tail: true, .. })
-            && s[at + c.len_utf8()..]
-                .chars()
-                .all(|c| contains(tables::MARK, c));
-        let part = match word.part(s, at, c, edge) {
+        if struck {
+            next = Some('\x08');
+        }
+        let edge = matches!(word, Word::Marks { tail: true, .. }) && next.is_none();
+        let part = match word.part(s, at, c, edge, || next) {
             Some(part) if part == Part::Letter || !struck => part,
-            None if !struck && word.is_mark_after_glue(s, at, c) => Part::Glued,
+            None if !struck
+                && *on_glued.get_or_insert_with(|| word.is_mark_after_glue(s, at, c)) =>
+            {
+                Part::Glued
+            }
             _ => break,
         };
+        if !contains(tables::MARK, c) {
+            next = Some(c);
+            on_glued = None;
+        }
         end = at;
         // do not separate combining characters from their base
         let joined = contains(tables::MARK, c) || matches!(c, '\u{200c}' | '\u{200d}');

@@ -276,4 +276,23 @@ mod tests {
             ["   "]
         );
     }
+
+    /// Many marks on a character next to a no-break space are looked at
+    /// once, not once for each of them.
+    #[test]
+    fn words_with_many_marks_in_linear_time() {
+        let mut o = w(4);
+        o.boundary = Boundary::Word;
+        let start = std::time::Instant::now();
+        for (head, mark, tail) in [
+            ("x ab", "\u{301}", "\u{a0}c"),
+            ("x \u{a0}\u{e01}", "\u{e31}", "c"),
+            ("x \u{a0}\u{e01}", "\u{e31}", "\u{a0}c"),
+            ("x a", "\u{e31}", "\u{a0}c"),
+        ] {
+            let text = format!("{head}{}{tail}", mark.repeat(10000));
+            assert_eq!(c(&text, o.clone()).concat(), text);
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+    }
 }
