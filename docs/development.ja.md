@@ -282,7 +282,6 @@ cargo test --release -p ansitext -- --ignored  # 長い行の速さ
    - `CHANGELOG.md` の「Unreleased」を日付（`YYYY-MM-DD`）に
    - 依存を変えたときは `make licenses`。`licenses/runtime.txt` は、Rust の標準ライブラリと musl の表示で、手で書いたもの。リリースに使う Rust の版で、標準ライブラリの部品（ツールチェーンの `lib/rustlib/TARGET/lib/`）や musl の版が変わっていたら直す
    - `docs/zup.1.md` を変えたときは `make man`
-   - 最初のリリースでは、README の「There is no release yet」と、README の画像
 2. push して、CI が通るのを待つ。
 3. タグ `zup-vVERSION` を push する。版とタグが違うとき、`CHANGELOG.md` に日付のないときは、何も作らずに止まる。
 4. 4 種類の配布物と `SHA256SUMS` の付いた、下書きのリリースができる。展開して動かしてから、手で公開する。
@@ -291,6 +290,9 @@ cargo test --release -p ansitext -- --ignored  # 長い行の速さ
    - 中身を直したときは、タグを GitHub と手元で消し、直したコミットに付け直して push する。前のタグの実行は使わない（もう一度動かしても、タグのコミットと違うので止まる）。
    - 公開した後は、タグを付け直さずに、次の版を出す。
    - 手元で作った配布物を代わりに置かない。バイナリに、作った人のディレクトリの名前が入る。
-5. homebrew-tap で `bin/update-zup VERSION` を動かし、formula を直して push する。
+5. homebrew-tap で `bin/update-zup VERSION` を動かし、formula を直して push する。前の版の bottle の記述は消えるので、6 が済むまでは、入れるときに less をコンパイルする。
+6. bottle（less もビルド済みのパッケージ）を作る。
+   - `gh workflow run bottle.yml -R tecolicom/homebrew-tap -f formula=zup-pager` で、4 つの環境の bottle の付いた、下書きのリリース `zup-pager-VERSION` ができる。手で公開する。
+   - 公開した後、homebrew-tap で `bin/update-bottle zup-pager` を動かし、formula を push する。
 
 手元では `make dist-test TARGET=aarch64-apple-darwin` で、同じ配布物を作って確かめられる。`./release-test.sh` は、下書きを作るスクリプトの試験で、GitHub には触らない。
