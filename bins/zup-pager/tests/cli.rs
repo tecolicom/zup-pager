@@ -1316,3 +1316,50 @@ fn dryrun_of_the_styles() {
     assert_eq!(dry(&["-n", "-p", "--pager=more", "a.txt"]), "more\n");
     assert_eq!(dry(&["-n", "-s", "pager", "--no-pager", "a.txt"]), "");
 }
+
+/// What `-n` prints of the options, or the error
+fn dry(args: &[&str]) -> (Option<i32>, String) {
+    let o = zup_with(&[&["-n"], args].concat(), (170, 40), &[], None);
+    let text = [o.stdout, o.stderr].concat();
+    (o.status.code(), String::from_utf8_lossy(&text).into_owned())
+}
+
+#[test]
+fn one_option_of_ansicolumn() {
+    // --ac=X is one option, without the -- after it, as nup takes it
+    let long = dry(&["--ac", "--tabstop=4", "--", "-C3", "en.txt"]);
+    assert!(long.1.contains("--tabstop=4"), "{long:?}");
+    for name in ["--ac", "--column-opts"] {
+        let one = format!("{name}=--tabstop=4");
+        assert_eq!(dry(&[&one, "-C3", "en.txt"]), long, "{name}");
+    }
+    // in order with the others
+    let (_, two) = dry(&["--ac=--tabstop=4", "--ac", "-w60", "--", "en.txt"]);
+    assert!(two.contains("--tabstop=4 -w60"), "{two}");
+    // after the end of the options, it is a file
+    let (_, file) = dry(&["--", "--ac=--tabstop=4"]);
+    assert!(file.contains(" --ac=--tabstop=4\n"), "{file}");
+}
+
+#[test]
+fn keep_with_commas() {
+    let cat = |keep: &[&str]| {
+        let args = [&["--no-pager", "--markdown", "-C2", "-P12"], keep, &["-"]].concat();
+        let text = format!("{}# H\n\na\nb\nc\nd\ne\n", "x\n\n".repeat(3));
+        let o = zup_with(&args, (100, 40), &[], Some(text.as_bytes()));
+        (
+            o.status.code(),
+            String::from_utf8_lossy(&o.stdout).into_owned(),
+        )
+    };
+    let two = cat(&["--refill=none", "--keep=heading-with=5", "--keep=table=all"]);
+    assert_eq!(two.0, Some(0));
+    assert_ne!(two, cat(&["--refill=none"]));
+    assert_eq!(
+        cat(&["--refill=none", "--keep=table=all,heading-with=5"]),
+        two
+    );
+    let (status, e) = dry(&["--keep=table=all,bogus=1", "en.txt"]);
+    assert_eq!(status, Some(2));
+    assert!(e.contains("not 'bogus'"), "{e}");
+}

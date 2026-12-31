@@ -139,7 +139,7 @@ pub struct MdOpts {
     pub trim: Option<bool>,
     pub rule: Option<bool>,
     pub table_style: Option<String>,
-    /// `--keep TYPE=WHAT`, in order
+    /// `--keep TYPE=WHAT[,...]`, in order
     pub keep: Vec<(String, String)>,
     pub fold_width: Option<usize>,
     pub runin: Option<String>,
@@ -293,8 +293,9 @@ fn not_supported(what: &str) -> CliError {
     CliError::new(format!("{what}: not supported"), 2)
 }
 
-/// Take the options of `--ac ... --` (`--column-opts`) out of the
-/// arguments, before the `--` which ends the options
+/// Take the options of `--ac ... --` (`--column-opts`), and the one of
+/// `--ac=OPTION`, out of the arguments, before the `--` which ends the
+/// options
 fn column_opts(argv: Vec<String>) -> (Vec<String>, Vec<String>) {
     let (mut rest, mut column) = (vec![], vec![]);
     let mut it = argv.into_iter();
@@ -312,7 +313,10 @@ fn column_opts(argv: Vec<String>) -> (Vec<String>, Vec<String>) {
                     column.push(b);
                 }
             }
-            _ => rest.push(a),
+            _ => match a.split_once('=') {
+                Some(("--ac" | "--column-opts", one)) => column.push(one.to_string()),
+                _ => rest.push(a),
+            },
         }
     }
     (rest, column)
@@ -445,8 +449,10 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "rule" => o.md.rule = Some(on),
             "table_style" => o.md.table_style = Some(v),
             "keep" => {
-                let (k, w) = v.split_once('=').unwrap_or((&v, ""));
-                o.md.keep.push((k.to_string(), w.to_string()));
+                for one in v.split(',') {
+                    let (k, w) = one.split_once('=').unwrap_or((one, ""));
+                    o.md.keep.push((k.to_string(), w.to_string()));
+                }
             }
             "fold_width" => o.md.fold_width = v.parse().ok(),
             "base_color" => o.md.base_color = Some(v),

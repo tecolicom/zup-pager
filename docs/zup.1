@@ -158,6 +158,8 @@ have, up to \f[CR]\-\-\f[R]:
 .EX
 zup \-\-ac \-\-tabstop 4 \-\- file.c
 .EE
+A single option can be given without \f[CR]\-\-\f[R], as
+\f[CR]\-\-ac=\-\-tabstop=4\f[R].
 .RE
 .SS Style Options
 .TP
@@ -337,9 +339,10 @@ This is the default.
 \f[CR]3line\f[R] has a rule above, below and under the header, and
 \f[CR]simple\f[R] has rules under the header and the table.
 .TP
-\f[B]\-\-keep\f[R] \f[I]type\f[R]=\f[I]what\f[R]
+\f[B]\-\-keep\f[R] \f[I]type\f[R]=\f[I]what\f[R][,...]
 What is kept in one column, and not divided between two.
-It may be repeated.
+It may be repeated, or the settings joined by commas, as
+\f[CR]\-\-keep table=all,heading\-with=3\f[R].
 .RS
 .TP
 \f[CR]table\f[R]

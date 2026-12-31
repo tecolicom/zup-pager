@@ -105,6 +105,8 @@ The options may be given after the names of the files too. `--` ends the options
 
         zup --ac --tabstop 4 -- file.c
 
+    A single option can be given without `--`, as `--ac=--tabstop=4`.
+
 ## Style Options
 
 **--bs**=*style*, **--border-style**=*style*
@@ -207,8 +209,8 @@ The options may be given after the names of the files too. `--` ends the options
 **--ts**=*style*, **--table-style**=*style*
 :   `lattice` (default) has lines between the columns, `3line` has a rule above, below and under the header, and `simple` has rules under the header and the table.
 
-**--keep** *type*=*what*
-:   What is kept in one column, and not divided between two. It may be repeated.
+**--keep** *type*=*what*[,...]
+:   What is kept in one column, and not divided between two. It may be repeated, or the settings joined by commas, as `--keep table=all,heading-with=3`.
 
     `table`
     :   `none`; `row`, the lines of a row; `head` (default), a row, and the header with the first row; or `all`, the whole table.
