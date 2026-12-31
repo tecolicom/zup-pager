@@ -26,7 +26,7 @@ syntax when the \f[CR]skylighting\f[R] command is installed.
 .PP
 The arguments are always files.
 Without a file, or for the name \f[CR]\-\f[R], the standard input is
-read.
+read; without a file on a terminal, the usage is shown.
 A command is run only with \f[B]\-e\f[R].
 .PP
 Text with ANSI color sequences and wide characters is laid out by the
@@ -110,19 +110,19 @@ nor when the number of rows is given.
 \f[B]\-L\f[R], \f[B]\-\-lateral\f[R]
 Show each file in a row of its own, and the next one below.
 See LAYOUT.
-\f[B]\-\-no\-lateral\f[R] tells that the input is a single text which is
-not to be scrolled sideways, with \f[B]\-V\f[R] too, as \f[B]\-\-ac
-\-\-pages \-\-\f[R] does.
-A program which gives several files in one text uses them.
+\f[B]\-\-no\-lateral\f[R] turns it off.
+A program which gives several files in one text gives \f[B]\-\-ac
+\-\-pages \-\-\f[R] with it, and then \f[B]\-V\f[R] is not scrolled
+sideways either.
 .RS
-It is ignored with \f[B]\-\-output\f[R], and with
-\f[B]\-\-no\-paginate\f[R] for one file.
+It is ignored with \f[B]\-\-output\f[R] and with
+\f[B]\-\-no\-paginate\f[R].
 .RE
 .TP
-\f[B]\-H\f[R], \f[B]\-\-filename\f[R][=\f[B]path\f[R]]
+\f[B]\-H\f[R], \f[B]\-\-filename\f[R], \f[B]\-\-filename=path\f[R]
 Show the name of each file on the border when there is more than one.
 This is the default, and \f[B]\-\-no\-filename\f[R] turns it off.
-The directories are left out, unless \f[CR]path\f[R] is given.
+The directories are left out, but with \f[B]\-\-filename=path\f[R].
 .TP
 \f[B]\-C\f[R] \f[I]C\f[R][,\f[I]R\f[R]], \f[B]\-\-pane\f[R]=\f[I]C\f[R][,\f[I]R\f[R]]
 The number of columns, and of rows when it is given after a comma.
@@ -141,7 +141,8 @@ The same as \f[B]\-C1\f[R] ..
 .TP
 \f[B]\-P\f[R] \f[I]N\f[R], \f[B]\-\-page\f[R]=\f[I]N\f[R]
 The height of a page in lines.
-With \f[B]\-V\f[R], it has an effect with \f[B]\-\-paginate\f[R] only.
+It has no effect where there are no pages: in a single column, and with
+\f[B]\-V\f[R] but not \f[B]\-\-paginate\f[R].
 .TP
 \f[B]\-S\f[R] \f[I]N\f[R], \f[B]\-\-pane\-width\f[R]=\f[I]N\f[R]
 The least width of a column, by which the number of columns is decided.
@@ -199,9 +200,11 @@ Those in lower case are the parts of Markdown: \f[CR]h1\f[R] to
 \f[CR]link\f[R], \f[CR]image\f[R], \f[CR]image_link\f[R],
 \f[CR]image_missing\f[R], \f[CR]code_inline\f[R], \f[CR]code_block\f[R],
 \f[CR]code_mark\f[R], \f[CR]code_tick\f[R], \f[CR]code_info\f[R],
-\f[CR]emphasis_mark\f[R], \f[CR]definition_mark\f[R],
-\f[CR]blockquote\f[R], \f[CR]horizontal_rule\f[R], \f[CR]comment\f[R],
-\f[CR]meta_mark\f[R] and \f[CR]meta_block\f[R].
+\f[CR]emphasis_mark\f[R], \f[CR]bold_mark\f[R], \f[CR]italic_mark\f[R],
+\f[CR]strike_mark\f[R], \f[CR]link_mark\f[R], \f[CR]br_mark\f[R],
+\f[CR]definition_mark\f[R], \f[CR]blockquote\f[R],
+\f[CR]horizontal_rule\f[R], \f[CR]comment\f[R], \f[CR]meta_mark\f[R] and
+\f[CR]meta_block\f[R].
 .RS
 The colors are written as in Term::ANSIColor::Concise: \f[CR]R\f[R] is
 red, \f[CR]DB\f[R] is bold blue, \f[CR]W/R\f[R] is white on red, and
@@ -218,7 +221,12 @@ This is the default, and is done by the \f[CR]skylighting\f[R] command;
 nothing is colored without it.
 The language is told from the name of the file, or from the first line
 of a script.
+The standard input, the output of \f[B]\-e\f[R], a file larger than 256
+KB, and the source files in a \f[B]\-\-style\f[R] other than
+\f[CR]nup\f[R] are not colored.
 .RS
+\f[I]name\f[R] is \f[CR]skylighting\f[R], or \f[CR]sky\f[R] for short,
+and may be left out.
 A style may be given after a colon, as
 \f[CR]\-\-highlight=sky:kate\f[R]: the name of a style of
 \f[CR]skylighting\f[R], or a file of a theme.
@@ -319,7 +327,8 @@ Reverse the default of \f[B]\-\-refill\f[R].
 \f[B]\-\-fold\-width\f[R]=\f[I]N\f[R]
 The width to fold the lines at.
 The default is the width of a column less that of \f[B]\-\-runin\f[R],
-which is 4 for Markdown.
+which is 4 for Markdown; with the styles \f[CR]pager\f[R] and
+\f[CR]cat\f[R], it is the width of the terminal.
 .TP
 \f[B]\-\-[no\-]table\f[R]
 Format the tables.
@@ -358,7 +367,7 @@ The number of lines of the description kept with a list item or a term
 (default 1).
 .RE
 .TP
-\f[B]\-\-hm\f[R][=\f[I]N\f[R]], \f[B]\-\-heading\-markup\f[R][=\f[I]N\f[R]]
+\f[B]\-\-hm\f[R][=\f[B]0\f[R]], \f[B]\-\-heading\-markup\f[R][=\f[B]0\f[R]]
 Format the marks in the headings too, as those of bold.
 \f[CR]=0\f[R] turns it off.
 .TP
@@ -372,6 +381,7 @@ See IMAGES.
 How an image is given to the terminal: \f[CR]file\f[R], by its path, or
 \f[CR]data\f[R], by its contents.
 Without it, it is decided by what the terminal answers.
+In tmux it is not used.
 .TP
 \f[B]\-\-show\f[R]=\f[I]label\f[R][=\f[I]N\f[R]]
 Color a part or not: \f[CR]\-\-show=bold=0\f[R] leaves the bold text as
@@ -472,8 +482,9 @@ part of \f[B]\-\-ac \-\-pages \-\-\f[R]:
 The name is in UTF\-8, and \f[CR]%\f[R]\f[I]XX\f[R] is a byte of it.
 .SH KEYS
 \f[B]zup\f[R] gives these keys to \f[CR]less\f[R] 661 or later.
-The arrow keys do the same as \f[CR]h\f[R], \f[CR]j\f[R], \f[CR]k\f[R]
-and \f[CR]l\f[R].
+The up and down arrow keys do the same as \f[CR]k\f[R] and \f[CR]j\f[R],
+and with \f[B]\-L\f[R] and \f[B]\-V\f[R] the left and right ones the
+same as \f[CR]h\f[R] and \f[CR]l\f[R].
 .PP
 .TS
 tab(@);
@@ -633,13 +644,18 @@ In a single column without pages, all the keys are those of
 .PP
 For Markdown, ESC 0, ESC 1 and ESC 2 show the text again at that level
 (see \f[B]\-\-level\f[R]), at the same place.
+The pager has to be \f[CR]less\f[R].
 They are not there with \f[B]\-L\f[R], nor with \f[B]\-V\f[R] for more
-than one file, nor when \f[CR]LESSSECURE\f[R] is set.
+than one file, nor with \f[B]\-\-style=pager\f[R], nor when
+\f[CR]LESSSECURE\f[R] is set.
 .PP
 The keys are put in \f[CR]LESSKEY_CONTENT\f[R], after those already in
 it.
-\f[CR]ZUP_LESSKEY\f[R] has the keys in place of those of \f[B]zup\f[R];
-set it empty to have none.
+\f[CR]ZUP_LESSKEY\f[R] has the keys for \f[B]\-L\f[R] and \f[B]\-V\f[R]
+in place of those of \f[B]zup\f[R].
+When it is set, also empty, no keys are added for the pages without
+them.
+The keys of the levels of Markdown are always there.
 .PP
 \f[CR]less\f[R] 710 or later stops at the right end of a row.
 A build of \f[CR]less\f[R] with the options \f[CR]\-\-align\-record\f[R]
@@ -660,11 +676,11 @@ done:
 The source as it is.
 .TP
 1
-The source in color, with all its marks and lines.
+The source in color, with all its marks and lines, and the images.
 .TP
 2
-The marks are hidden, the paragraphs are joined and folded, the tables
-are formatted and the images are shown.
+The marks are hidden, the paragraphs are joined and folded, and the
+tables are formatted.
 .PP
 Links are made hyperlinks of the terminal (OSC 8).
 .SS Styles
@@ -795,8 +811,10 @@ To use the wheel of the mouse in \f[CR]less\f[R] under tmux, give
 No images are shown in \f[CR]screen\f[R].
 .SH STREAMING
 The text of the standard input and of a command of \f[B]\-e\f[R] is
-shown as it comes: a page is given to the pager when it is full, before
-the end of the input.
+shown as it comes.
+In a single column without pages, each line is given to the pager at
+once.
+In pages, a page is given when it is full, before the end of the input.
 When the input stops for a second, a page which is not full is shown
 too, and what comes next starts on the page after it;
 \f[B]\-\-no\-partial\f[R] turns this off.
@@ -807,10 +825,13 @@ All of the input is read first
 .IP \(bu 2
 for Markdown,
 .IP \(bu 2
+with a \f[B]\-\-style\f[R] other than \f[CR]nup\f[R],
+.IP \(bu 2
 with \f[B]\-L\f[R], with \f[B]\-V\f[R], and with
 \f[B]\-\-no\-paginate\f[R] in two or more columns, and
 .IP \(bu 2
-when a label given by \f[B]\-\-ac\f[R] has the number of all the pages.
+with \f[B]\-\-ac \-\-pages \-\-\f[R], or a label given by
+\f[B]\-\-ac\f[R] which has the number of all the pages.
 .PP
 An input which ends in the first second is shown as a file is.
 .PP
@@ -874,7 +895,8 @@ The pager when the text is divided into pages, in place of
 \f[CR]ZUP_PAGER\f[R].
 .TP
 \f[CR]ZUP_LESSKEY\f[R]
-The keys for \f[CR]less\f[R], in place of those of \f[B]zup\f[R].
+The keys for \f[CR]less\f[R] with \f[B]\-L\f[R] and \f[B]\-V\f[R], in
+place of those of \f[B]zup\f[R].
 See KEYS.
 .TP
 \f[CR]GETOPTEX_NO_USER_SETTINGS\f[R]
@@ -934,11 +956,12 @@ When images are shown, what they need is added to
 All is shown.
 .TP
 1
-A file cannot be read, or a command cannot be run.
-The other files are shown.
+A file cannot be read, and the others are shown; or a command cannot be
+run, or a file cannot be written.
 .TP
-2
-An option is wrong.
+2, 255
+An option is wrong; 255 is for those of the layout, as an unknown style
+of the border, or a width with no room for the columns.
 .PP
 With \f[B]\-e\f[R], it is the status of the command, or 128 and the
 number of the signal which ended it: 143 when it is stopped because the

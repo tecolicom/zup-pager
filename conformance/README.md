@@ -77,4 +77,6 @@ perl bin/gen-column.pl ../../ANSI-Tools > data/column.jsonl
 perl bin/gen-colornames.pl | rustfmt --edition 2024 > ../crates/ansitext-color/src/names.rs
 ```
 
+文字の幅の表（`crates/ansitext/src/tables.rs`）は `bin/gen-tables.pl`、枠の表（`crates/ansitext-column/src/styles.rs`）は `bin/gen-styles.pl` が作る。
+
 基準の版を上げるときは、スクリプトの `%want` を直して作り直し、`git diff` で違いを見てから追いかけるかを決める。

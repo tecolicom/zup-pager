@@ -18,7 +18,8 @@ as mdee does (the files named .md, .markdown, .mkd and .mdown).
      -A  --auto-paginate    no pages in a single column, but for more than
                             one file (default: on)
      -L  --lateral          each file in a row, the next one below
-     -H  --filename[=path]  file name, or path, on border (default: on)
+     -H  --filename         file name on border (default: on), or path by
+                            --filename=path
      -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
      -G  --grid=#x#         number of columns and rows (e.g., 2x2)
      -R  --row=#            number of rows

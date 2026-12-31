@@ -22,7 +22,7 @@ zup - show files in columns and pages, and Markdown formatted
 
 A file whose name ends with `.md`, `.markdown`, `.mkd` or `.mdown` is formatted as Markdown: the headings and the code are colored, the paragraphs are joined and folded, the tables are drawn with rules, and the images are shown in the terminals which can. Other files are shown as they are, and source files are colored by their syntax when the `skylighting` command is installed.
 
-The arguments are always files. Without a file, or for the name `-`, the standard input is read. A command is run only with **-e**.
+The arguments are always files. Without a file, or for the name `-`, the standard input is read; without a file on a terminal, the usage is shown. A command is run only with **-e**.
 
 Text with ANSI color sequences and wide characters is laid out by the width which is seen, and Japanese text is broken by its rules.
 
@@ -72,12 +72,12 @@ The options may be given after the names of the files too. `--` ends the options
 :   Do not divide the text into pages when there is room for a single column only, and draw no border then, unless **--border-style** is given. This is the default, and **--no-auto-paginate** turns it off. It does nothing for more than one file, whose names are on the border, nor when the number of rows is given.
 
 **-L**, **--lateral**
-:   Show each file in a row of its own, and the next one below. See [LAYOUT]. **--no-lateral** tells that the input is a single text which is not to be scrolled sideways, with **-V** too, as **--ac --pages --** does. A program which gives several files in one text uses them.
+:   Show each file in a row of its own, and the next one below. See [LAYOUT]. **--no-lateral** turns it off. A program which gives several files in one text gives **--ac --pages --** with it, and then **-V** is not scrolled sideways either.
 
-    It is ignored with **--output**, and with **--no-paginate** for one file.
+    It is ignored with **--output** and with **--no-paginate**.
 
-**-H**, **--filename**[=**path**]
-:   Show the name of each file on the border when there is more than one. This is the default, and **--no-filename** turns it off. The directories are left out, unless `path` is given.
+**-H**, **--filename**, **--filename=path**
+:   Show the name of each file on the border when there is more than one. This is the default, and **--no-filename** turns it off. The directories are left out, but with **--filename=path**.
 
 **-C** *C*[,*R*], **--pane**=*C*[,*R*]
 :   The number of columns, and of rows when it is given after a comma. Without it, there are as many columns of the width of **--pane-width** as fit.
@@ -92,7 +92,7 @@ The options may be given after the names of the files too. `--` ends the options
 :   The same as **-C1** .. **-C9**.
 
 **-P** *N*, **--page**=*N*
-:   The height of a page in lines. With **-V**, it has an effect with **--paginate** only.
+:   The height of a page in lines. It has no effect where there are no pages: in a single column, and with **-V** but not **--paginate**.
 
 **-S** *N*, **--pane-width**=*N*
 :   The least width of a column, by which the number of columns is decided. The default is 85.
@@ -122,7 +122,7 @@ The options may be given after the names of the files too. `--` ends the options
 :   Where a line may be broken: `word` not in a word, `space` only at spaces, and `none` anywhere.
 
 **--cm**=*label*=*color*, **--colormap**=*label*=*color*
-:   Set a color. The labels in upper case are those of the columns: `TEXT`, `BORDER`, and `STDERR` for the standard error of the command of **-e** (default `R`, red). Those in lower case are the parts of Markdown: `h1` to `h6`, `bold`, `italic`, `strike`, `link`, `image`, `image_link`, `image_missing`, `code_inline`, `code_block`, `code_mark`, `code_tick`, `code_info`, `emphasis_mark`, `definition_mark`, `blockquote`, `horizontal_rule`, `comment`, `meta_mark` and `meta_block`.
+:   Set a color. The labels in upper case are those of the columns: `TEXT`, `BORDER`, and `STDERR` for the standard error of the command of **-e** (default `R`, red). Those in lower case are the parts of Markdown: `h1` to `h6`, `bold`, `italic`, `strike`, `link`, `image`, `image_link`, `image_missing`, `code_inline`, `code_block`, `code_mark`, `code_tick`, `code_info`, `emphasis_mark`, `bold_mark`, `italic_mark`, `strike_mark`, `link_mark`, `br_mark`, `definition_mark`, `blockquote`, `horizontal_rule`, `comment`, `meta_mark` and `meta_block`.
 
     The colors are written as in Term::ANSIColor::Concise: `R` is red, `DB` is bold blue, `W/R` is white on red, and `<orange>` is a name.
 
@@ -130,9 +130,9 @@ The options may be given after the names of the files too. `--` ends the options
 :   Show the number of the page on the border. This is the default.
 
 **--hi**[=*name*], **--highlight**[=*name*], **--no-highlight**
-:   Color the source files and the code in Markdown by their syntax. This is the default, and is done by the `skylighting` command; nothing is colored without it. The language is told from the name of the file, or from the first line of a script.
+:   Color the source files and the code in Markdown by their syntax. This is the default, and is done by the `skylighting` command; nothing is colored without it. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
 
-    A style may be given after a colon, as `--highlight=sky:kate`: the name of a style of `skylighting`, or a file of a theme. Without it, the style is `ajisai` on a light background and `hydrangea` on a dark one.
+    *name* is `skylighting`, or `sky` for short, and may be left out. A style may be given after a colon, as `--highlight=sky:kate`: the name of a style of `skylighting`, or a file of a theme. Without it, the style is `ajisai` on a light background and `hydrangea` on a dark one.
 
 **--white-board**, **--black-board**, **--green-board**, **--slate-board**
 :   Colors which look like a board.
@@ -195,7 +195,7 @@ The options may be given after the names of the files too. `--` ends the options
 :   Reverse the default of **--refill**.
 
 **--fold-width**=*N*
-:   The width to fold the lines at. The default is the width of a column less that of **--runin**, which is 4 for Markdown.
+:   The width to fold the lines at. The default is the width of a column less that of **--runin**, which is 4 for Markdown; with the styles `pager` and `cat`, it is the width of the terminal.
 
 **--[no-]table**
 :   Format the tables. This is the default. A table wider than the column is made to fit by wrapping its cells.
@@ -221,14 +221,14 @@ The options may be given after the names of the files too. `--` ends the options
     `item-with`
     :   The number of lines of the description kept with a list item or a term (default 1).
 
-**--hm**[=*N*], **--heading-markup**[=*N*]
+**--hm**[=**0**], **--heading-markup**[=**0**]
 :   Format the marks in the headings too, as those of bold. `=0` turns it off.
 
 **--image**[=*types*], **--no-image**
 :   Show the images. *types* are `png`, `jpeg` and `gif`, separated by commas; the default is all of them. See [IMAGES].
 
 **--image-inline**=*how*
-:   How an image is given to the terminal: `file`, by its path, or `data`, by its contents. Without it, it is decided by what the terminal answers.
+:   How an image is given to the terminal: `file`, by its path, or `data`, by its contents. Without it, it is decided by what the terminal answers. In tmux it is not used.
 
 **--show**=*label*[=*N*]
 :   Color a part or not: `--show=bold=0` leaves the bold text as it is written. The labels are `all`, `header`, `h1` to `h6`, `bold`, `italic`, `strike`, `code_inline`, `blockquote`, `horizontal_rule` and `definition_mark`.
@@ -299,7 +299,7 @@ The name is in UTF-8, and `%`*XX* is a byte of it.
 
 # KEYS
 
-**zup** gives these keys to `less` 661 or later. The arrow keys do the same as `h`, `j`, `k` and `l`.
+**zup** gives these keys to `less` 661 or later. The up and down arrow keys do the same as `k` and `j`, and with **-L** and **-V** the left and right ones the same as `h` and `l`.
 
 | Key                   | Pages      | -L         | -V        | -V --paginate |
 |-----------------------|------------|------------|-----------|---------------|
@@ -318,9 +318,9 @@ The name is in UTF-8, and `%`*XX* is a byte of it.
 
 *page* is a screen, or the height of a pane when there are rows. With **-L**, Space and `b` move by all the pages on the screen. In a single column without pages, all the keys are those of `less`.
 
-For Markdown, ESC 0, ESC 1 and ESC 2 show the text again at that level (see **--level**), at the same place. They are not there with **-L**, nor with **-V** for more than one file, nor when `LESSSECURE` is set.
+For Markdown, ESC 0, ESC 1 and ESC 2 show the text again at that level (see **--level**), at the same place. The pager has to be `less`. They are not there with **-L**, nor with **-V** for more than one file, nor with **--style=pager**, nor when `LESSSECURE` is set.
 
-The keys are put in `LESSKEY_CONTENT`, after those already in it. `ZUP_LESSKEY` has the keys in place of those of **zup**; set it empty to have none.
+The keys are put in `LESSKEY_CONTENT`, after those already in it. `ZUP_LESSKEY` has the keys for **-L** and **-V** in place of those of **zup**. When it is set, also empty, no keys are added for the pages without them. The keys of the levels of Markdown are always there.
 
 `less` 710 or later stops at the right end of a row. A build of `less` with the options `--align-record` and `--align-shift`, <https://github.com/kaz-utashiro/less>, keeps the pages in place when a text is searched and when it is scrolled sideways; **zup** gives it the options when it has them.
 
@@ -336,10 +336,10 @@ When the rows leave some lines of the screen, `LESS_LINES` is set to leave them 
 :   The source as it is.
 
 1
-:   The source in color, with all its marks and lines.
+:   The source in color, with all its marks and lines, and the images.
 
 2
-:   The marks are hidden, the paragraphs are joined and folded, the tables are formatted and the images are shown.
+:   The marks are hidden, the paragraphs are joined and folded, and the tables are formatted.
 
 Links are made hyperlinks of the terminal (OSC 8).
 
@@ -389,15 +389,17 @@ No images are shown in `screen`.
 
 # STREAMING
 
-The text of the standard input and of a command of **-e** is shown as it comes: a page is given to the pager when it is full, before the end of the input. When the input stops for a second, a page which is not full is shown too, and what comes next starts on the page after it; **--no-partial** turns this off. Without a pager, and with **--output**, only full pages are written until the end.
+The text of the standard input and of a command of **-e** is shown as it comes. In a single column without pages, each line is given to the pager at once. In pages, a page is given when it is full, before the end of the input. When the input stops for a second, a page which is not full is shown too, and what comes next starts on the page after it; **--no-partial** turns this off. Without a pager, and with **--output**, only full pages are written until the end.
 
 All of the input is read first
 
 - for Markdown,
 
+- with a **--style** other than `nup`,
+
 - with **-L**, with **-V**, and with **--no-paginate** in two or more columns, and
 
-- when a label given by **--ac** has the number of all the pages.
+- with **--ac --pages --**, or a label given by **--ac** which has the number of all the pages.
 
 An input which ends in the first second is shown as a file is.
 
@@ -442,7 +444,7 @@ The files of `ansicolumn`(1), as `ansicolumnrc`, are not read.
 :   The pager when the text is divided into pages, in place of `ZUP_PAGER`.
 
 `ZUP_LESSKEY`
-:   The keys for `less`, in place of those of **zup**. See [KEYS].
+:   The keys for `less` with **-L** and **-V**, in place of those of **zup**. See [KEYS].
 
 `GETOPTEX_NO_USER_SETTINGS`
 :   With `1`, or a list of names with `zup` in it, the configuration file is not read.
@@ -489,10 +491,10 @@ When images are shown, what they need is added to `LESSUTFCHARDEF`, `LESSANSIOSC
 :   All is shown.
 
 1
-:   A file cannot be read, or a command cannot be run. The other files are shown.
+:   A file cannot be read, and the others are shown; or a command cannot be run, or a file cannot be written.
 
-2
-:   An option is wrong.
+2, 255
+:   An option is wrong; 255 is for those of the layout, as an unknown style of the border, or a width with no room for the columns.
 
 With **-e**, it is the status of the command, or 128 and the number of the signal which ended it: 143 when it is stopped because the pager has ended, or 137 when it does not stop by that. The status of the pager is not told.
 

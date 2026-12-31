@@ -1,4 +1,4 @@
-# Images in lire
+# Images in zup
 
 This paragraph comes before the first image. It is long enough to be
 folded when the pane is narrow, and it is joined with `--refill`.
