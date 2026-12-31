@@ -326,8 +326,13 @@ fn column_opts(argv: Vec<String>) -> (Vec<String>, Vec<String>) {
 /// up to `-e` (or all the arguments), and the command with its
 /// arguments, which are given to it as they are
 pub fn split_exec(mut argv: Vec<String>) -> (Vec<String>, Vec<String>) {
+    let mut column = false;
     for (i, a) in argv.iter().enumerate() {
         match a.as_str() {
+            // those of --ac, up to their "--"
+            "--" if column => column = false,
+            _ if column => {}
+            "--ac" | "--column-opts" => column = true,
             "--" => break,
             "-e" | "--exec" => {
                 let command = argv.split_off(i + 1);
@@ -380,7 +385,11 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "alias" => {}
             "highlight" => o.highlight = Some(if v.is_empty() { "pandoc".into() } else { v }),
             "no_highlight" => o.highlight = None,
-            "pager" => o.pager = Some(v),
+            // the last one of the two wins
+            "pager" => {
+                o.pager = Some(v);
+                o.no_pager = false;
+            }
             "no_pager" => o.no_pager = true,
             "output" if v.to_lowercase().ends_with(".pdf") => {
                 return Err(not_supported("PDF output"));

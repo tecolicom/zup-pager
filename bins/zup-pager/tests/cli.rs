@@ -941,6 +941,39 @@ fn exec_arguments_as_they_are() {
 }
 
 #[test]
+fn exec_after_the_options_for_the_layout() {
+    // the "--" of --ac ends them, and not the options of zup
+    for args in [
+        &["--ac", "--tabstop", "4", "--", "-e", "echo", "-e", "--ac"][..],
+        &["--column-opts", "-e", "--", "--exec", "echo", "-e", "--ac"],
+    ] {
+        let args = [&["-s", "cat"], args].concat();
+        let out = zup_with(&args, (80, 24), &[], None);
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "-e --ac\n");
+    }
+    // the "--" of zup does
+    let out = zup_with(&["-s", "cat", "--", "-e"], (80, 24), &[], None);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("zup: -e:"));
+}
+
+#[test]
+fn the_last_pager_option_wins() {
+    let pager = |env: &str, args: &[&str]| {
+        let args = [&["-n"], args, &["en.txt"]].concat();
+        let out = zup_with(&args, (80, 24), &[("ZUP_OPTS", env)], None);
+        let out = String::from_utf8_lossy(&out.stdout).into_owned();
+        out.lines().nth(1).map(String::from)
+    };
+    assert_eq!(
+        pager("--no-pager", &["--pager=cat"]).as_deref(),
+        Some("cat")
+    );
+    assert_eq!(pager("--pager=", &["--pager=cat"]).as_deref(), Some("cat"));
+    assert_eq!(pager("--pager=cat", &["--no-pager"]), None);
+    assert_eq!(pager("--no-pager", &["--pager="]), None);
+}
+
+#[test]
 fn exec_reads_the_input() {
     let out = zup_with(&["-s", "cat", "-e", "cat"], (80, 24), &[], Some(b"foo\n"));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "foo\n");
