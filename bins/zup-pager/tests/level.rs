@@ -419,11 +419,11 @@ fn real_less(file: &str, keys: &[&str]) -> Option<(String, Option<i32>)> {
         dir.display()
     );
     let mut cmd = std::process::Command::new("sh");
-    // the terminal of script: its size, and TERM for less
-    common::clean(&mut cmd).env_remove("ANSITEXT_NO_TTY");
-    if let Ok(term) = std::env::var("TERM") {
-        cmd.env("TERM", term);
-    }
+    // the terminal of script: its size, and TERM for less, which without
+    // it, as on GitHub, warns and takes a key for the answer
+    common::clean(&mut cmd)
+        .env_remove("ANSITEXT_NO_TTY")
+        .env("TERM", "xterm-256color");
     // the terminal of script, which does not answer, is not asked: the
     // keys would be read meanwhile
     cmd.env("ZUP_PROBE", "")
