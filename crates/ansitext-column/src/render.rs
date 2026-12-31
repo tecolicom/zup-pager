@@ -4,7 +4,7 @@ use crate::border::Place;
 use crate::label::{Label, Labels};
 use crate::layout::{Group, Layout};
 use crate::settings::Settings;
-use ansitext::{FoldOptions, Width, display_width, replace_substr};
+use ansitext::{FoldOptions, Folder, Width, display_width, replace_substr};
 use ansitext_color::Painter;
 use std::borrow::Cow;
 
@@ -125,6 +125,13 @@ fn cut(name: &str, n: usize, keep: Keep) -> String {
     }
 }
 
+/// A label with its place on a line
+struct Placed {
+    at: isize,
+    width: usize,
+    text: String,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Spot {
     Left,
@@ -189,19 +196,60 @@ impl Settings {
         }
     }
 
-    /// Put the labels on a line of the border, between the columns `fs`
-    /// and `fe`; `ml` and `mr` are the margins `@0` reaches
-    #[allow(clippy::too_many_arguments)]
-    fn overlay(
+    /// Put the labels on a line of the border.  The line is divided once
+    /// for all of them, as it may have thousands of panes.  When some are
+    /// over others they are put one by one, the later over the earlier.
+    fn overlay(&self, line: String, labels: &[Placed]) -> String {
+        let mut o = FoldOptions::new(Width::Unlimited);
+        o.ambiguous = self.fold.ambiguous;
+        let mut sorted: Vec<&Placed> = labels.iter().collect();
+        sorted.sort_by_key(|l| l.at);
+        let mut end = 0;
+        let apart = sorted.iter().all(|l| {
+            let apart = l.width > 0 && l.at >= end;
+            end = l.at + l.width as isize;
+            apart
+        });
+        if !apart {
+            return labels.iter().fold(line, |line, l| {
+                match replace_substr(&line, l.at, Some(l.width), &l.text, &o) {
+                    Ok(Some(line)) => line,
+                    _ => line,
+                }
+            });
+        }
+        let Ok(folder) = Folder::new(o) else {
+            return line;
+        };
+        let mut chops = folder.chops(&line);
+        let mut out = String::with_capacity(line.len());
+        let mut take = |width: Width| match chops.next_with(width) {
+            Some(Ok(l)) => l.text,
+            _ => String::new(),
+        };
+        let mut end = 0;
+        for l in sorted {
+            // not negative, as they are in order from 0
+            out.push_str(&take(Width::Columns((l.at - end) as usize)));
+            take(Width::Columns(l.width));
+            out.push_str(&l.text);
+            end = l.at + l.width as isize;
+        }
+        out.push_str(&take(Width::Unlimited));
+        out
+    }
+
+    /// Where to put the labels on a line of the border, between the
+    /// columns `fs` and `fe`; `ml` and `mr` are the margins `@0` reaches
+    fn place(
         &self,
-        mut line: String,
         (fs, fe): (usize, usize),
         (ml, mr): (usize, usize),
         mut v: Values,
         labels: [&Option<Label>; 3],
         // the columns a label with a name can take, when it is less
         room: Option<usize>,
-    ) -> String {
+    ) -> Vec<Placed> {
         self.shorten(&mut v, &labels, room.unwrap_or(fe.saturating_sub(fs)));
         let v = &v;
         let (fs, fe, ml, mr) = (fs as isize, fe as isize, ml as isize, mr as isize);
@@ -210,8 +258,7 @@ impl Settings {
             Spot::Right => fe + mr - offset.map_or(mr, |o| o as isize) - lw,
             Spot::Center => fs + (fe - fs - lw) / 2,
         };
-        let mut o = FoldOptions::new(Width::Unlimited);
-        o.ambiguous = self.fold.ambiguous;
+        let mut placed = vec![];
         for (spot, label) in [
             (Spot::Left, labels[0]),
             (Spot::Right, labels[2]),
@@ -234,12 +281,13 @@ impl Settings {
                     at = pos(spot, label.offset, narrow) - (lw - narrow + 1) / 2;
                 }
             }
-            let colored = paint(&self.colors.border_label, &text);
-            if let Ok(Some(l)) = replace_substr(&line, at, Some(lw as usize), &colored, &o) {
-                line = l;
-            }
+            placed.push(Placed {
+                at,
+                width: lw as usize,
+                text: paint(&self.colors.border_label, &text),
+            });
         }
-        line
+        placed
     }
 }
 
@@ -327,23 +375,24 @@ impl Layout {
             .concat();
             if has_labels(&s.labels, is_top) {
                 let mut fp = bw_l;
+                let mut placed = vec![];
                 for i in 0..npanes {
                     let name = row.names.get(i).copied().unwrap_or("");
                     let more = more(Some(i), row.pages.and_then(|p| p.get(i).copied()));
                     // no label below the last page of a column
                     if row.pages.is_none() || row.page <= more.pages {
                         let n = if row.pages.is_some() { n0 } else { n0 + i };
-                        line = s.overlay(
-                            line,
+                        placed.extend(s.place(
                             (fp, fp + self.span),
                             (bw_l, bw_r),
                             Values::new(n + 1, row.page, name, more),
                             labels_at(&s.labels, is_top),
                             None,
-                        );
+                        ));
                     }
                     fp += self.span + bw_c;
                 }
+                line = s.overlay(line, &placed);
             }
             if has_labels(&s.page_labels, is_top) {
                 let w = s.width_of(&line);
@@ -360,14 +409,14 @@ impl Layout {
                     self.span.saturating_sub(taken.sum())
                 });
                 let v = Values::new(n0 + 1, row.page, name, more(None, None));
-                line = s.overlay(
-                    line,
+                let placed = s.place(
                     (1, w.saturating_sub(1)),
                     (1, 1),
                     v,
                     labels_at(&s.page_labels, is_top),
                     room,
                 );
+                line = s.overlay(line, &placed);
             }
             line
         };

@@ -335,3 +335,36 @@ fn empty_files_side_by_side_have_a_border() {
     let out = layout(docs, &s).unwrap().render_all(&s);
     assert_eq!(out, "┌────────┐┌────────┐\n└────────┘└────────┘\n");
 }
+
+// a row of thousands of panes, as nup -L makes, has a label on each
+#[test]
+fn labels_of_many_panes_in_linear_time() {
+    let time = |panes: usize| {
+        let mut s = Settings {
+            width: panes * 20,
+            panes: Some(panes),
+            widen: true,
+            height: 5,
+            border: Some(Border::parse("box").unwrap()),
+            colors: Colors {
+                border: painter("L10"),
+                border_label: painter("R"),
+                ..Colors::default()
+            },
+            ..Settings::default()
+        };
+        s.labels = Labels::parse(&[("NE".to_string(), "%n".to_string())]);
+        let text = "a\n".repeat(panes * 3);
+        let l = layout(vec![Document::new("a", &text, true)], &s).unwrap();
+        let start = std::time::Instant::now();
+        let out = l.render_all(&s);
+        let time = start.elapsed().as_secs_f64();
+        let top = strip_sequences(out.lines().next().unwrap()).into_owned();
+        assert_eq!(top.matches('┐').count(), panes);
+        assert!(top.ends_with(&format!("{panes}─┐")), "{top}");
+        time
+    };
+    let (small, large) = (time(200), time(1600));
+    // 8 times the size: 64 times if it were quadratic
+    assert!(large < small * 24.0 || large < 0.05, "{small} {large}");
+}
