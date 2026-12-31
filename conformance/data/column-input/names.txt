@@ -1,0 +1,5 @@
+]2674;file=dir/a.md\a
+b
+]2674;file=dir/%E6%97%A5%3B%25.md\]2674;need=2\c
+d
+]2674;file=a%1B%5B2J%0Ab\e

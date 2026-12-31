@@ -1,0 +1,20 @@
+[31mred line[m plain after
+[1;32mbold green starts here and
+continues over the line[m then ends
+[44mblue background[K[m with EL
+[38;5;208m256色のオレンジ[m 日本語
+[38;2;10;200;100m24bit 色の行は長いので段の幅を超えて折り返されるかもしれません[m
+plain line without color
+[7mreverse[m [4munderline[m [3mitalic[m
+[41;37m赤地に白の背景[K[m
+mixed [33myellow [35mmagenta[m end
+
+[36mcyan paragraph line one
+cyan paragraph line two
+cyan paragraph line three[m
+全角文字　と　色　[31m赤[32m緑[34m青[m
+[48;5;236mdark gray background with a very long text that will be folded by the column width[K[m
+tab	here[31m	red tab[m
+last but two
+[1mbold[22m normal
+the last line[m

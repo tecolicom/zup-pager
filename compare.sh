@@ -12,7 +12,7 @@
 set -u
 cd "$(dirname "$0")"
 here=$PWD
-input=${ANSI_CONFORMANCE_DIR:-$here/../conformance}/data/column-input
+input=${ANSI_CONFORMANCE_DIR:-$here/conformance}/data/column-input
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cargo build --release --quiet -p zup-pager -p ansitext-tools || exit

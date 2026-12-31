@@ -8,18 +8,11 @@ use std::process::{Command, Stdio};
 #[test]
 fn conformance_cli() {
     let dir = std::env::var_os("ANSI_CONFORMANCE_DIR").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../conformance"),
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance"),
         PathBuf::from,
     );
     let file = dir.join("data/cli.jsonl");
-    let text = match std::fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(e) if std::env::var_os("ANSI_CONFORMANCE_REQUIRED").is_none() => {
-            eprintln!("skipped: {}: {e}", file.display());
-            return;
-        }
-        Err(e) => panic!("{}: {e}", file.display()),
-    };
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     let records: Vec<Value> = text
         .lines()
         .map(|l| serde_json::from_str::<Value>(l).unwrap())

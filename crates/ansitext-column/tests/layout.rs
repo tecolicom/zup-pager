@@ -7,23 +7,15 @@ use std::path::PathBuf;
 
 fn conformance() -> PathBuf {
     std::env::var_os("ANSI_CONFORMANCE_DIR").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../conformance"),
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance"),
         PathBuf::from,
     )
 }
 
-/// An input of the records, or none if there is no data and it is not
-/// required.
-fn input(name: &str) -> Option<String> {
+/// An input of the records
+fn input(name: &str) -> String {
     let file = conformance().join("data/column-input").join(name);
-    match std::fs::read_to_string(&file) {
-        Ok(text) => Some(text),
-        Err(e) if std::env::var_os("ANSI_CONFORMANCE_REQUIRED").is_none() => {
-            eprintln!("skipped: {}: {e}", file.display());
-            None
-        }
-        Err(e) => panic!("{}: {e}", file.display()),
-    }
+    std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
 }
 
 fn record(id: &str) -> Value {
@@ -124,7 +116,7 @@ fn horizontal() {
 
 #[test]
 fn fold_and_pages() {
-    let Some(text) = input("en.txt") else { return };
+    let text = input("en.txt");
     let s = doc_settings(100, 2, 20);
     let l = layout(vec![Document::new("en.txt", &text, true)], &s).unwrap();
     let g = &l.groups[0];

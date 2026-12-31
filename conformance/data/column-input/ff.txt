@@ -1,0 +1,6 @@
+First part, line 1.
+First part, line 2.
+Second part 第二部、一行目。
+Second part, line 2.
+[31m[mThird part after a colored form feed.
+Third part, line 2.

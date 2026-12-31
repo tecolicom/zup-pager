@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 fn conformance_dir() -> PathBuf {
     std::env::var_os("ANSI_CONFORMANCE_DIR").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../conformance"),
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance"),
         PathBuf::from,
     )
 }
@@ -16,7 +16,7 @@ fn conformance_dir() -> PathBuf {
 fn message(stderr: &str) -> String {
     let line = stderr.lines().next().unwrap_or_default();
     let line = line.strip_prefix("atcolumn: ").unwrap_or(line);
-    match line.find(" at /") {
+    match line.find(" at ANSI-Tools/") {
         Some(at) => line[..at].to_string(),
         None => line.to_string(),
     }
@@ -26,14 +26,7 @@ fn message(stderr: &str) -> String {
 fn column_records() {
     let dir = conformance_dir();
     let file = dir.join("data/column.jsonl");
-    let text = match std::fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(e) if std::env::var_os("ANSI_CONFORMANCE_REQUIRED").is_none() => {
-            eprintln!("skipped: {}: {e}", file.display());
-            return;
-        }
-        Err(e) => panic!("{}: {e}", file.display()),
-    };
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     let known: Vec<String> = std::fs::read_to_string(dir.join("data/column-known.txt"))
         .unwrap_or_default()
         .lines()

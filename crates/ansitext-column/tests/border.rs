@@ -4,21 +4,14 @@ use ansitext_column::{Border, ColumnError, Place};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
-/// The records, or none if there is no data and it is not required.
+/// The records of the file, which are to be there
 fn records(file: &str) -> Vec<Value> {
     let dir = std::env::var_os("ANSI_CONFORMANCE_DIR").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../conformance"),
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance"),
         PathBuf::from,
     );
     let file = dir.join("data").join(file);
-    let text = match std::fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(e) if std::env::var_os("ANSI_CONFORMANCE_REQUIRED").is_none() => {
-            eprintln!("skipped: {}: {e}", file.display());
-            return vec![];
-        }
-        Err(e) => panic!("{}: {e}", file.display()),
-    };
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     text.lines()
         .skip(1)
         .map(|l| serde_json::from_str::<Value>(l).unwrap())

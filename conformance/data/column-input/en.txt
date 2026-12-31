@@ -1,0 +1,73 @@
+# DESCRIPTION
+
+**ansicolumn** is a [column(1)](http://man.he.net/man1/column) command clone that can handle ANSI
+terminal sequences, backspaces, and Asian wide characters.  It
+supports traditional options, some of the Linux extended options, and
+many of its own original options.
+
+In addition to normal operation, table style output (`-t`) is
+supported as well.
+
+In contrast to the original [column(1)](http://man.he.net/man1/column) command which handles mainly
+short item lists, and the Linux variant which has been expanded to have
+rich table style output, **ansicolumn(1)** has been expanded to show
+text files in a multi-column view.  Combined with pagination and a
+document-friendly folding mechanism, it can be used as a document
+viewing preprocessor for a pager program.
+
+To accurately display file contents, blank lines that were ignored by
+the original [column(1)](http://man.he.net/man1/column) command are preserved.
+
+When multiple files are given as arguments, it enters parallel
+view mode and shows all files in parallel.  This is convenient for viewing
+multiple files side-by-side.
+
+# CALCULATION
+
+For the `--height`, `--width`, `--pane`, `--up` and `--pane-width`
+options, besides giving numeric digits, you can calculate the number
+using the terminal size.  If the expression contains a non-digit
+character, it is evaluated as an RPN (Reverse Polish Notation)
+expression with the terminal size pushed on the stack.  The initial
+value for `--height` is the terminal height, and the terminal width
+for others.
+
+    OPTION              VALUE
+    =================   =========================
+    --height 1-         height - 1
+    --height 2/         height / 2
+    --height 1-2/       (height - 1) / 2
+    --height dup2%-2/   (height - height % 2) / 2
+
+Space and comma characters are ignored in the expression.  So `1-2/`
+and `1 - 2 /` and `1,-,2,/` are all the same.  See `perldoc
+Math::RPN` for details.
+
+A `=` before the value is taken away, as [ansifold(1)](https://metacpan.org/pod/App%3A%3Aansifold)
+takes the expression: `-w=2/` is the same as `-w 2/`.
+
+The next example selects the number of panes by dividing the terminal
+width by 85:
+
+    ansicolumn --pane 85/
+
+If you need to handle the case where the terminal width is less than 85:
+
+    ansicolumn --pane 85/,DUP,1,GE,EXCH,1,IF
+
+This RPN means `$width/85 >= 1 ? $width/85 : 1`.
+
+# STARTUP
+
+This command is implemented with the [Getopt::EX](https://metacpan.org/pod/Getopt%3A%3AEX) module, so the
+
+    ~/.ansicolumnrc
+
+file is read at startup.  If you always want to use
+`--no-white-space`, put this line in your `~/.ansicolumnrc`:
+
+    option default --no-white-space
+
+The command can also be extended with custom modules using the `-M`
+option.  See `perldoc Getopt::EX` for details.
+

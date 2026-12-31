@@ -8,30 +8,20 @@ use std::path::PathBuf;
 
 fn conformance() -> PathBuf {
     std::env::var_os("ANSI_CONFORMANCE_DIR").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../conformance"),
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance"),
         PathBuf::from,
     )
 }
 
-fn required() -> bool {
-    std::env::var_os("ANSI_CONFORMANCE_REQUIRED").is_some()
-}
-
-/// The records, or none if there is no data and it is not required
+/// The records
 fn load() -> Vec<Value> {
     let file = conformance().join("data/column.jsonl");
-    match std::fs::read_to_string(&file) {
-        Ok(text) => text
-            .lines()
-            .skip(1)
-            .map(|l| serde_json::from_str(l).unwrap())
-            .collect(),
-        Err(e) if !required() => {
-            eprintln!("skipped: {}: {e}", file.display());
-            vec![]
-        }
-        Err(e) => panic!("{}: {e}", file.display()),
-    }
+    std::fs::read_to_string(&file)
+        .unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+        .lines()
+        .skip(1)
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
 }
 
 fn input(name: &str) -> String {
@@ -206,7 +196,7 @@ fn records() {
             }
         }
     }
-    assert!(n > 0 || !required(), "no record");
+    assert!(n > 0, "no record");
     assert!(
         bad.is_empty(),
         "{} of {n} differ: {}",

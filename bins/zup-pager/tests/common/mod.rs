@@ -101,7 +101,7 @@ pub fn read(dir: &Path, name: &str) -> String {
 /// The directory of the conformance data
 pub fn conformance() -> PathBuf {
     std::env::var_os("ANSI_CONFORMANCE_DIR").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../conformance"),
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance"),
         PathBuf::from,
     )
 }
