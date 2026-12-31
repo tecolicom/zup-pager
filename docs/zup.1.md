@@ -239,6 +239,10 @@ The options may be given after the names of the files too. `--` ends the options
          --[no-]trim        trim the spaces of the cells (default: on)
          --keep TYPE=WHAT   kept in one pane: heading-with=N,
                             item-with=N, table=none|row|head|all
+         --image[=#]        show the images: png, jpeg and gif
+                            (default: all)
+         --no-image         do not show the images
+         --image-inline=#   give an image by its file or data
 
 **--[no-]markdown**
 :   Take the text as Markdown, or not, whatever the names of the files are. The standard input and the output of **-e** are Markdown only with this option.
@@ -312,20 +316,11 @@ The options may be given after the names of the files too. `--` ends the options
     `item-with`
     :   The number of lines of the description kept with a list item or a term (default 1).
 
-## Image Options
-
-         --image[=#]        show the images below the lines which are
-                            images: png, jpeg and gif (default: all)
-                            in herdr, Ghostty, iTerm2 3.7.3 or kitty,
-                            with less 715 or later
-         --no-image         do not show the images
-         --image-inline=#   how the image is given: file or data
-
 **--image**[=*types*], **--no-image**
-:   Show the images. *types* are `png`, `jpeg` and `gif`, separated by commas; the default is all of them. See [IMAGES].
+:   Show an image below the line of Markdown which refers to it. *types* are separated by commas, as `--image=png,gif`. This is the default, but it needs a terminal and a `less` which can; see [IMAGES].
 
 **--image-inline**=*how*
-:   How an image is given to the terminal: `file`, by its path, or `data`, by its contents. Without it, it is decided by what the terminal answers. In tmux it is not used.
+:   How the image reaches the terminal: with `file`, the terminal reads it by its path, and with `data`, its contents are put in the text, as is needed over ssh. The terminal is asked which it can when this is not given, so it is seldom needed. In tmux it is not used.
 
 # LAYOUT
 

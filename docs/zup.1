@@ -361,6 +361,10 @@ See STREAMING.
      \-\-[no\-]trim        trim the spaces of the cells (default: on)
      \-\-keep TYPE=WHAT   kept in one pane: heading\-with=N,
                         item\-with=N, table=none|row|head|all
+     \-\-image[=#]        show the images: png, jpeg and gif
+                        (default: all)
+     \-\-no\-image         do not show the images
+     \-\-image\-inline=#   give an image by its file or data
 .EE
 .TP
 \f[B]\-\-[no\-]markdown\f[R]
@@ -475,27 +479,20 @@ The number of lines kept with the heading above them (default 1).
 The number of lines of the description kept with a list item or a term
 (default 1).
 .RE
-.SS Image Options
-.IP
-.EX
-     \-\-image[=#]        show the images below the lines which are
-                        images: png, jpeg and gif (default: all)
-                        in herdr, Ghostty, iTerm2 3.7.3 or kitty,
-                        with less 715 or later
-     \-\-no\-image         do not show the images
-     \-\-image\-inline=#   how the image is given: file or data
-.EE
 .TP
 \f[B]\-\-image\f[R][=\f[I]types\f[R]], \f[B]\-\-no\-image\f[R]
-Show the images.
-\f[I]types\f[R] are \f[CR]png\f[R], \f[CR]jpeg\f[R] and \f[CR]gif\f[R],
-separated by commas; the default is all of them.
-See IMAGES.
+Show an image below the line of Markdown which refers to it.
+\f[I]types\f[R] are separated by commas, as
+\f[CR]\-\-image=png,gif\f[R].
+This is the default, but it needs a terminal and a \f[CR]less\f[R] which
+can; see IMAGES.
 .TP
 \f[B]\-\-image\-inline\f[R]=\f[I]how\f[R]
-How an image is given to the terminal: \f[CR]file\f[R], by its path, or
-\f[CR]data\f[R], by its contents.
-Without it, it is decided by what the terminal answers.
+How the image reaches the terminal: with \f[CR]file\f[R], the terminal
+reads it by its path, and with \f[CR]data\f[R], its contents are put in
+the text, as is needed over ssh.
+The terminal is asked which it can when this is not given, so it is
+seldom needed.
 In tmux it is not used.
 .SH LAYOUT
 There are three ways to lay out the files.

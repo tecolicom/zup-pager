@@ -143,7 +143,7 @@ fn lists_of_the_manual() {
             d.1.push(o);
         }
     }
-    assert_eq!(divisions.len(), 6, "{divisions:?}");
+    assert_eq!(divisions.len(), 5, "{divisions:?}");
     for (heading, lines) in &divisions {
         assert_eq!(&code_after(&manual, heading), lines, "{heading}");
     }

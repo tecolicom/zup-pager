@@ -84,11 +84,7 @@ Markdown Options:
          --[no-]trim        trim the spaces of the cells (default: on)
          --keep TYPE=WHAT   kept in one pane: heading-with=N,
                             item-with=N, table=none|row|head|all
-
-Image Options:
-         --image[=#]        show the images below the lines which are
-                            images: png, jpeg and gif (default: all)
-                            in herdr, Ghostty, iTerm2 3.7.3 or kitty,
-                            with less 715 or later
+         --image[=#]        show the images: png, jpeg and gif
+                            (default: all)
          --no-image         do not show the images
-         --image-inline=#   how the image is given: file or data
+         --image-inline=#   give an image by its file or data
