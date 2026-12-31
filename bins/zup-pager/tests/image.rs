@@ -61,6 +61,23 @@ fn image_shown() {
 }
 
 #[test]
+fn no_image_in_screen() {
+    // the variables of the terminal outside are inherited, but screen
+    // does not pass the images on
+    let d = temp("screen");
+    let sty = [("STY", "1.pts"), ("TERM_PROGRAM", "ghostty")];
+    let out = run_without(&["--no-pager", &file(&d, "t.md")], &sty, &["HERDR_ENV"]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!stdout(&out).contains('\u{10EEEE}'));
+    let out = run_without(
+        &["--no-pager", &file(&d, "t.md")],
+        &sty[1..],
+        &["HERDR_ENV"],
+    );
+    assert!(stdout(&out).contains('\u{10EEEE}'));
+}
+
+#[test]
 fn image_on_by_default() {
     // as mdee: the images are shown without --image, and --no-image
     // turns them off

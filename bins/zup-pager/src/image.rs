@@ -139,6 +139,11 @@ pub fn images(
         };
         return shown(way, passthrough);
     }
+    // screen does not pass the images on, and the variables which tell the
+    // terminal outside are inherited in it
+    if set(get_env, "STY").is_some() {
+        return None;
+    }
     let probe = match get_env("ZUP_PROBE") {
         Some(f) => Probe::from_fields(&f),
         None if may_ask(get_env) && std::io::stdout().is_terminal() => {
