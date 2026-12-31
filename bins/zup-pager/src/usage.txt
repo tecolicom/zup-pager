@@ -4,22 +4,27 @@ zup [ options ] -e command [ argument ... ]
 Files in panes, paged, as nup shows them, and Markdown formatted,
 as mdee does (the files named .md, .markdown, .mkd and .mdown).
 
+General Options:
      -h  --help             show help
          --version          show version
      -d  --debug            show what is decided
-     -n  --dryrun           print the options of ansicolumn and the pager
-         --geometry         print the size of the terminal and the panes
+     -n  --dryrun           print the options of ansicolumn, and the
+                            pager
+         --geometry         print the size of the terminal and panes
      -e  --exec             run the command, and show its output: the
                             options end at the command
-     -V  --[no-]parallel    each file in a column, the next one on the right
+
+Layout Options:
+     -V  --[no-]parallel    each file in a column, the next one on
+                            the right
          --paginate         divide the columns of -V into pages
      -D  --document         document mode (default: on)
      -F  --no-paginate      disable page mode
-     -A  --auto-paginate    no pages in a single column, but for more than
-                            one file (default: on)
+     -A  --auto-paginate    no pages in a single column, but for more
+                            than one file (default: on)
      -L  --lateral          each file in a row, the next one below
-     -H  --filename         file name on border (default: on), or path by
-                            --filename=path
+     -H  --filename         file name on border (default: on), or
+                            path by --filename=path
      -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
      -G  --grid=#x#         number of columns and rows (e.g., 2x2)
      -R  --row=#            number of rows
@@ -28,54 +33,62 @@ as mdee does (the files named .md, .markdown, .mkd and .mdown).
      -S  --pane-width=#     pane width (default: 85)
      -w  --width=#          output width
     --ac --column-opts      options for ansicolumn, up to --
+
+Style Options:
     --bs --border-style=#   border style (default: heavy-box)
-    --ls --line-style=#     line style (none/truncate/wrap/wordwrap)
+    --ls --line-style=#     none, truncate, wrap or wordwrap
          --runin=#          run-in width for line breaking
          --runout=#         run-out width for line breaking
          --runlen=#         set both run-in and run-out
          --boundary=#       fold boundary: word, space or none
-    --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and BORDER of
-                            the panes, h1 and the others of Markdown,
-                            STDERR of -e (default: R)
+    --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and
+                            BORDER of the panes, h1 and the others
+                            of Markdown, STDERR of -e (default: R)
          --[no-]page-number page number on border (default: on)
     --hi --highlight[=#]    syntax highlight of files (default: on)
          --no-highlight     disable syntax highlight (--no-hi)
-         --pager=#          pager command (empty to disable)
-         --no-pager         disable pager
-         --[no-]partial     show a page not full when the input stops for a
-                            second (default: on)
-     -o  --output=FILE      output file
          --white-board      black on white board
          --black-board      white on black board
          --green-board      white on green board
          --slate-board      white on dark slate board
 
-Markdown:
+Pager Options:
+         --pager=#          pager command (empty to disable)
+         --no-pager         disable pager
+         --[no-]partial     show a page not full when the input stops
+                            for a second (default: on)
+     -o  --output=FILE      output file
+
+Markdown Options:
          --[no-]markdown    Markdown or not, whatever the names are
-         --level=#          0: the source, 1: colored, 2: formatted (default);
-                            ESC 0, ESC 1 and ESC 2 change it in less
+         --level=#          0: the source, 1: colored, 2: formatted
+                            (default); ESC 0, ESC 1 and ESC 2 change
+                            it in less
      -s  --style=#          nup (default), pager, cat, filter or raw
      -f  --filter           same as --style=filter
      -p  --plain            same as --style=pager
      -m  --mode=#           light or dark (default: by TERM_BGCOLOR)
      -B  --base-color=#     base color of the colors
          --[no-]fold        fold the lines (default: on)
-         --[no-]refill[=#]  join the lines of a paragraph: commonmark,
-                            breaks, qiita, zenn or none (default:
-                            commonmark when folding is on)
+         --[no-]refill[=#]  join the lines of a paragraph:
+                            commonmark, breaks, qiita, zenn or none
+                            (default: commonmark when folding is on)
      -r                     reverse the default of --refill
          --fold-width=#     fold width (default: pane width - run-in)
          --[no-]table       format the tables (default: on)
          --[no-]trim        trim the spaces of the cells (default: on)
-         --[no-]rule        rules of box drawing in tables (default: on)
+         --[no-]rule        rules of box drawing in tables
+                            (default: on)
     --ts --table-style=#    lattice (default), 3line or simple
-         --keep TYPE=WHAT   kept in one pane: table=none|row|head|all,
-                            heading-with=N, item-with=N
+         --keep TYPE=WHAT   kept in one pane: heading-with=N,
+                            item-with=N, table=none|row|head|all
     --hm --heading-markup[=#] inline markup in headings (=0 off)
+         --show=LABEL[=#]   color the label or not (e.g., bold=0)
+
+Image Options:
          --image[=#]        show the images below the lines which are
-                            images: png, jpeg and gif (default: all), in
-                            herdr, Ghostty, iTerm2 3.7.3 or kitty, with
-                            less 715 or later (default)
+                            images: png, jpeg and gif (default: all)
+                            in herdr, Ghostty, iTerm2 3.7.3 or kitty,
+                            with less 715 or later
          --no-image         do not show the images
          --image-inline=#   how the image is given: file or data
-         --show=LABEL[=#]   color the label or not (e.g., bold=0, all=)

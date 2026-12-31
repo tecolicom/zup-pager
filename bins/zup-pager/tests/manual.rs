@@ -115,3 +115,58 @@ fn examples_of_the_readme() {
         );
     }
 }
+
+/// The lines of code right after a heading of the manual
+fn code_after<'a>(text: &'a str, heading: &str) -> Vec<&'a str> {
+    let mut code: Vec<_> = text
+        .lines()
+        .skip_while(|l| *l != heading)
+        .skip(2)
+        .take_while(|l| l.is_empty() || l.starts_with("    "))
+        .map(|l| l.strip_prefix("    ").unwrap_or(l))
+        .collect();
+    while code.last().is_some_and(|l| l.is_empty()) {
+        code.pop();
+    }
+    code
+}
+
+#[test]
+fn lists_of_the_manual() {
+    // each division of the options has its lines of the usage first
+    let (usage, manual) = (read("bins/zup-pager/src/usage.txt"), read("docs/zup.1.md"));
+    let mut divisions: Vec<(String, Vec<&str>)> = vec![];
+    for l in usage.lines() {
+        if let Some(name) = l.strip_suffix(':').filter(|l| !l.starts_with(' ')) {
+            divisions.push((format!("## {name}"), vec![]));
+        } else if let (Some(o), Some(d)) = (l.strip_prefix("    "), divisions.last_mut()) {
+            d.1.push(o);
+        }
+    }
+    assert_eq!(divisions.len(), 6, "{divisions:?}");
+    for (heading, lines) in &divisions {
+        assert_eq!(&code_after(&manual, heading), lines, "{heading}");
+    }
+    let of_manual: Vec<_> = manual
+        .lines()
+        .skip_while(|l| *l != "# OPTIONS")
+        .skip(1)
+        .take_while(|l| !l.starts_with("# "))
+        .filter(|l| l.starts_with("## "))
+        .collect();
+    assert_eq!(
+        of_manual,
+        divisions.iter().map(|d| d.0.as_str()).collect::<Vec<_>>()
+    );
+    // and the synopsis has some of them
+    let some: Vec<_> = manual
+        .lines()
+        .skip_while(|l| *l != "# SYNOPSIS")
+        .take_while(|l| *l != "# DESCRIPTION")
+        .filter_map(|l| l.strip_prefix("    "))
+        .collect();
+    assert!(some.len() >= 5, "{some:?}");
+    for l in some {
+        assert!(divisions.iter().any(|d| d.1.contains(&l)), "{l}");
+    }
+}

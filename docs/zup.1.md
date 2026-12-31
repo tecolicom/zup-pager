@@ -16,6 +16,15 @@ zup - show files in columns and pages, and Markdown formatted
 
 *command* | **zup** [*options*]
 
+The options used most; the lists of all are in [OPTIONS]:
+
+     -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
+     -L  --lateral          each file in a row, the next one below
+     -V  --[no-]parallel    each file in a column, the next one on
+                            the right
+     -s  --style=#          nup (default), pager, cat, filter or raw
+     -h  --help             show help
+
 # DESCRIPTION
 
 **zup** lays out text in as many columns as the terminal has room for, divides it into pages as high as the screen, and shows them with `less`(1).
@@ -31,6 +40,15 @@ The options may be given after the names of the files too. `--` ends the options
 # OPTIONS
 
 ## General Options
+
+     -h  --help             show help
+         --version          show version
+     -d  --debug            show what is decided
+     -n  --dryrun           print the options of ansicolumn, and the
+                            pager
+         --geometry         print the size of the terminal and panes
+     -e  --exec             run the command, and show its output: the
+                            options end at the command
 
 **-h**, **--help**
 :   Show the usage.
@@ -55,6 +73,25 @@ The options may be given after the names of the files too. `--` ends the options
 :   Run a command and show its output. The options end here: what follows is the command and its arguments. The lines of the standard error are shown in color, among the others (see **--colormap**).
 
 ## Layout Options
+
+     -V  --[no-]parallel    each file in a column, the next one on
+                            the right
+         --paginate         divide the columns of -V into pages
+     -D  --document         document mode (default: on)
+     -F  --no-paginate      disable page mode
+     -A  --auto-paginate    no pages in a single column, but for more
+                            than one file (default: on)
+     -L  --lateral          each file in a row, the next one below
+     -H  --filename         file name on border (default: on), or
+                            path by --filename=path
+     -C  --pane=#[,#]       number of columns, and rows (e.g., 2,2)
+     -G  --grid=#x#         number of columns and rows (e.g., 2x2)
+     -R  --row=#            number of rows
+     -1 .. -9               same as -C1 .. -C9
+     -P  --page=#           page height in lines
+     -S  --pane-width=#     pane width (default: 85)
+     -w  --width=#          output width
+    --ac --column-opts      options for ansicolumn, up to --
 
 **-V**, **--[no-]parallel**
 :   Show each file in a column of its own, and the next one on the right. See [LAYOUT].
@@ -109,6 +146,23 @@ The options may be given after the names of the files too. `--` ends the options
 
 ## Style Options
 
+    --bs --border-style=#   border style (default: heavy-box)
+    --ls --line-style=#     none, truncate, wrap or wordwrap
+         --runin=#          run-in width for line breaking
+         --runout=#         run-out width for line breaking
+         --runlen=#         set both run-in and run-out
+         --boundary=#       fold boundary: word, space or none
+    --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and
+                            BORDER of the panes, h1 and the others
+                            of Markdown, STDERR of -e (default: R)
+         --[no-]page-number page number on border (default: on)
+    --hi --highlight[=#]    syntax highlight of files (default: on)
+         --no-highlight     disable syntax highlight (--no-hi)
+         --white-board      black on white board
+         --black-board      white on black board
+         --green-board      white on green board
+         --slate-board      white on dark slate board
+
 **--bs**=*style*, **--border-style**=*style*
 :   The style of the border. The default is `heavy-box`, and `none` for a single column without pages. `box`, `round-box`, `frame`, `line`, `hline`, `shadow`, `space` and others are there. The parts to draw may be given after a colon, as `frame:bc` for the bottom line and the lines between the columns. A number at the end, as `box:1` or `frame:bc1`, gives each column lines of its own, with as many spaces between the columns.
 
@@ -139,6 +193,12 @@ The options may be given after the names of the files too. `--` ends the options
 
 ## Pager Options
 
+         --pager=#          pager command (empty to disable)
+         --no-pager         disable pager
+         --[no-]partial     show a page not full when the input stops
+                            for a second (default: on)
+     -o  --output=FILE      output file
+
 **--pager**=*command*
 :   The pager. An empty one is the same as **--no-pager**. Without this option, it is that of `ZUP_PAGER`, or `less --file-size`, which reads all the text before it shows it, so that the percentage is known. `less` stays until `q` is typed, also when the text is short; to end then, give it `-F`:
 
@@ -154,6 +214,31 @@ The options may be given after the names of the files too. `--` ends the options
 :   Write to a file, without the pager. PDF is not supported.
 
 ## Markdown Options
+
+         --[no-]markdown    Markdown or not, whatever the names are
+         --level=#          0: the source, 1: colored, 2: formatted
+                            (default); ESC 0, ESC 1 and ESC 2 change
+                            it in less
+     -s  --style=#          nup (default), pager, cat, filter or raw
+     -f  --filter           same as --style=filter
+     -p  --plain            same as --style=pager
+     -m  --mode=#           light or dark (default: by TERM_BGCOLOR)
+     -B  --base-color=#     base color of the colors
+         --[no-]fold        fold the lines (default: on)
+         --[no-]refill[=#]  join the lines of a paragraph:
+                            commonmark, breaks, qiita, zenn or none
+                            (default: commonmark when folding is on)
+     -r                     reverse the default of --refill
+         --fold-width=#     fold width (default: pane width - run-in)
+         --[no-]table       format the tables (default: on)
+         --[no-]trim        trim the spaces of the cells (default: on)
+         --[no-]rule        rules of box drawing in tables
+                            (default: on)
+    --ts --table-style=#    lattice (default), 3line or simple
+         --keep TYPE=WHAT   kept in one pane: heading-with=N,
+                            item-with=N, table=none|row|head|all
+    --hm --heading-markup[=#] inline markup in headings (=0 off)
+         --show=LABEL[=#]   color the label or not (e.g., bold=0)
 
 **--[no-]markdown**
 :   Take the text as Markdown, or not, whatever the names of the files are. The standard input and the output of **-e** are Markdown only with this option.
@@ -224,14 +309,23 @@ The options may be given after the names of the files too. `--` ends the options
 **--hm**[=**0**], **--heading-markup**[=**0**]
 :   Format the marks in the headings too, as those of bold. `=0` turns it off.
 
+**--show**=*label*[=*N*]
+:   Color a part or not: `--show=bold=0` leaves the bold text as it is written. The labels are `all`, `header`, `h1` to `h6`, `bold`, `italic`, `strike`, `code_inline`, `blockquote`, `horizontal_rule` and `definition_mark`.
+
+## Image Options
+
+         --image[=#]        show the images below the lines which are
+                            images: png, jpeg and gif (default: all)
+                            in herdr, Ghostty, iTerm2 3.7.3 or kitty,
+                            with less 715 or later
+         --no-image         do not show the images
+         --image-inline=#   how the image is given: file or data
+
 **--image**[=*types*], **--no-image**
 :   Show the images. *types* are `png`, `jpeg` and `gif`, separated by commas; the default is all of them. See [IMAGES].
 
 **--image-inline**=*how*
 :   How an image is given to the terminal: `file`, by its path, or `data`, by its contents. Without it, it is decided by what the terminal answers. In tmux it is not used.
-
-**--show**=*label*[=*N*]
-:   Color a part or not: `--show=bold=0` leaves the bold text as it is written. The labels are `all`, `header`, `h1` to `h6`, `bold`, `italic`, `strike`, `code_inline`, `blockquote`, `horizontal_rule` and `definition_mark`.
 
 # LAYOUT
 
@@ -301,20 +395,20 @@ The name is in UTF-8, and `%`*XX* is a byte of it.
 
 **zup** gives these keys to `less` 661 or later. The up and down arrow keys do the same as `k` and `j`, and with **-L** and **-V** the left and right ones the same as `h` and `l`.
 
-| Key                   | Pages      | -L         | -V        | -V --paginate |
-|-----------------------|------------|------------|-----------|---------------|
-| `j` `d` `^D` Return   | next page  | next file  | as usual  | next page     |
-| `k` `u` `^U`          | prev page  | prev file  | as usual  | prev page     |
-| `h` `,`               | as usual   | prev page  | prev file | prev file     |
-| `l` `.`               | as usual   | next page  | next file | next file     |
-| Space `f`             | as usual   | right by   | as usual  | as usual      |
-| `b`                   | as usual   | left by    | as usual  | as usual      |
-| `H` `<`               | as usual   | left end   | left end  | left end      |
-| `L` `>`               | as usual   | right end  | right end | right end     |
-| `g`                   | as usual   | left end   | as usual  | as usual      |
-| `G`                   | as usual   | right end  | as usual  | as usual      |
-| `J`                   | last page  | last file  | as usual  | last page     |
-| `K`                   | first page | first file | as usual  | first page    |
+| Key | Pages | -L | -V | -V --paginate |
+|---|---|---|---|---|
+| `j` `d` `^D` Return | next page | next file | as usual | next page |
+| `k` `u` `^U` | prev page | prev file | as usual | prev page |
+| `h` `,` | as usual | prev page | prev file | prev file |
+| `l` `.` | as usual | next page | next file | next file |
+| Space `f` | as usual | right by | as usual | as usual |
+| `b` | as usual | left by | as usual | as usual |
+| `H` `<` | as usual | left end | left end | left end |
+| `L` `>` | as usual | right end | right end | right end |
+| `g` | as usual | left end | as usual | as usual |
+| `G` | as usual | right end | as usual | as usual |
+| `J` | last page | last file | as usual | last page |
+| `K` | first page | first file | as usual | first page |
 
 *page* is a screen, or the height of a pane when there are rows. With **-L**, Space and `b` move by all the pages on the screen. In a single column without pages, all the keys are those of `less`.
 
@@ -347,15 +441,15 @@ Links are made hyperlinks of the terminal (OSC 8).
 
 **--style** tells what is done with the text. The options **--fold**, **--table** and **--refill** change each part.
 
-| Style    | Fold | Tables | Output                                |
-|----------|------|--------|---------------------------------------|
-| `nup`    | yes  | yes    | columns and pages, to the pager       |
-| `pager`  | yes  | yes    | the width of the terminal, to the pager |
-| `cat`    | yes  | yes    | the width of the terminal, to the standard output |
-| `filter` | no   | yes    | the standard output                   |
-| `raw`    | no   | no     | the standard output                   |
+| Style | Fold | Tables | Output |
+|---|---|---|---|
+| `nup` | yes | yes | columns and pages, to the pager |
+| `pager` | yes | yes | lines, to the pager |
+| `cat` | yes | yes | lines, to the standard output |
+| `filter` | no | yes | the standard output |
+| `raw` | no | no | the standard output |
 
-The pager of the style `pager` is that of **--pager** or `ZUP_PAGER`, or `less`.
+The lines are as wide as the terminal, or as **--width**. The pager of the style `pager` is that of **--pager** or `ZUP_PAGER`, or `less`.
 
 # IMAGES
 
@@ -505,7 +599,7 @@ With **-e**, it is the status of the command, or 128 and the number of the signa
     zup -V en.txt ja.txt          # side by side
     zup -C2,2 file                # two columns and two rows
     zup -e make test              # the output of a command
-    zup -p README.md              # one text in the width of the terminal
+    zup -p README.md              # as wide as the terminal
     zup -s cat README.md          # to the standard output
     git diff --color=always | zup
 

@@ -11,6 +11,17 @@ zup \- show files in columns and pages, and Markdown formatted
 [\f[I]argument\f[R] ...]
 .PP
 \f[I]command\f[R] | \f[B]zup\f[R] [\f[I]options\f[R]]
+.PP
+The options used most; the lists of all are in OPTIONS:
+.IP
+.EX
+ \-C  \-\-pane=#[,#]       number of columns, and rows (e.g., 2,2)
+ \-L  \-\-lateral          each file in a row, the next one below
+ \-V  \-\-[no\-]parallel    each file in a column, the next one on
+                        the right
+ \-s  \-\-style=#          nup (default), pager, cat, filter or raw
+ \-h  \-\-help             show help
+.EE
 .SH DESCRIPTION
 \f[B]zup\f[R] lays out text in as many columns as the terminal has room
 for, divides it into pages as high as the screen, and shows them with
@@ -36,6 +47,17 @@ The options may be given after the names of the files too.
 \f[CR]\-\-\f[R] ends the options.
 .SH OPTIONS
 .SS General Options
+.IP
+.EX
+ \-h  \-\-help             show help
+     \-\-version          show version
+ \-d  \-\-debug            show what is decided
+ \-n  \-\-dryrun           print the options of ansicolumn, and the
+                        pager
+     \-\-geometry         print the size of the terminal and panes
+ \-e  \-\-exec             run the command, and show its output: the
+                        options end at the command
+.EE
 .TP
 \f[B]\-h\f[R], \f[B]\-\-help\f[R]
 Show the usage.
@@ -82,6 +104,27 @@ The options end here: what follows is the command and its arguments.
 The lines of the standard error are shown in color, among the others
 (see \f[B]\-\-colormap\f[R]).
 .SS Layout Options
+.IP
+.EX
+ \-V  \-\-[no\-]parallel    each file in a column, the next one on
+                        the right
+     \-\-paginate         divide the columns of \-V into pages
+ \-D  \-\-document         document mode (default: on)
+ \-F  \-\-no\-paginate      disable page mode
+ \-A  \-\-auto\-paginate    no pages in a single column, but for more
+                        than one file (default: on)
+ \-L  \-\-lateral          each file in a row, the next one below
+ \-H  \-\-filename         file name on border (default: on), or
+                        path by \-\-filename=path
+ \-C  \-\-pane=#[,#]       number of columns, and rows (e.g., 2,2)
+ \-G  \-\-grid=#x#         number of columns and rows (e.g., 2x2)
+ \-R  \-\-row=#            number of rows
+ \-1 .. \-9               same as \-C1 .. \-C9
+ \-P  \-\-page=#           page height in lines
+ \-S  \-\-pane\-width=#     pane width (default: 85)
+ \-w  \-\-width=#          output width
+\-\-ac \-\-column\-opts      options for ansicolumn, up to \-\-
+.EE
 .TP
 \f[B]\-V\f[R], \f[B]\-\-[no\-]parallel\f[R]
 Show each file in a column of its own, and the next one on the right.
@@ -163,6 +206,25 @@ A single option can be given without \f[CR]\-\-\f[R], as
 \f[CR]\-\-ac=\-\-tabstop=4\f[R].
 .RE
 .SS Style Options
+.IP
+.EX
+\-\-bs \-\-border\-style=#   border style (default: heavy\-box)
+\-\-ls \-\-line\-style=#     none, truncate, wrap or wordwrap
+     \-\-runin=#          run\-in width for line breaking
+     \-\-runout=#         run\-out width for line breaking
+     \-\-runlen=#         set both run\-in and run\-out
+     \-\-boundary=#       fold boundary: word, space or none
+\-\-cm \-\-colormap=#       color mapping (LABEL=COLOR): TEXT and
+                        BORDER of the panes, h1 and the others
+                        of Markdown, STDERR of \-e (default: R)
+     \-\-[no\-]page\-number page number on border (default: on)
+\-\-hi \-\-highlight[=#]    syntax highlight of files (default: on)
+     \-\-no\-highlight     disable syntax highlight (\-\-no\-hi)
+     \-\-white\-board      black on white board
+     \-\-black\-board      white on black board
+     \-\-green\-board      white on green board
+     \-\-slate\-board      white on dark slate board
+.EE
 .TP
 \f[B]\-\-bs\f[R]=\f[I]style\f[R], \f[B]\-\-border\-style\f[R]=\f[I]style\f[R]
 The style of the border.
@@ -237,6 +299,14 @@ Without it, the style is \f[CR]ajisai\f[R] on a light background and
 \f[B]\-\-white\-board\f[R], \f[B]\-\-black\-board\f[R], \f[B]\-\-green\-board\f[R], \f[B]\-\-slate\-board\f[R]
 Colors which look like a board.
 .SS Pager Options
+.IP
+.EX
+     \-\-pager=#          pager command (empty to disable)
+     \-\-no\-pager         disable pager
+     \-\-[no\-]partial     show a page not full when the input stops
+                        for a second (default: on)
+ \-o  \-\-output=FILE      output file
+.EE
 .TP
 \f[B]\-\-pager\f[R]=\f[I]command\f[R]
 The pager.
@@ -265,6 +335,33 @@ See STREAMING.
 Write to a file, without the pager.
 PDF is not supported.
 .SS Markdown Options
+.IP
+.EX
+     \-\-[no\-]markdown    Markdown or not, whatever the names are
+     \-\-level=#          0: the source, 1: colored, 2: formatted
+                        (default); ESC 0, ESC 1 and ESC 2 change
+                        it in less
+ \-s  \-\-style=#          nup (default), pager, cat, filter or raw
+ \-f  \-\-filter           same as \-\-style=filter
+ \-p  \-\-plain            same as \-\-style=pager
+ \-m  \-\-mode=#           light or dark (default: by TERM_BGCOLOR)
+ \-B  \-\-base\-color=#     base color of the colors
+     \-\-[no\-]fold        fold the lines (default: on)
+     \-\-[no\-]refill[=#]  join the lines of a paragraph:
+                        commonmark, breaks, qiita, zenn or none
+                        (default: commonmark when folding is on)
+ \-r                     reverse the default of \-\-refill
+     \-\-fold\-width=#     fold width (default: pane width \- run\-in)
+     \-\-[no\-]table       format the tables (default: on)
+     \-\-[no\-]trim        trim the spaces of the cells (default: on)
+     \-\-[no\-]rule        rules of box drawing in tables
+                        (default: on)
+\-\-ts \-\-table\-style=#    lattice (default), 3line or simple
+     \-\-keep TYPE=WHAT   kept in one pane: heading\-with=N,
+                        item\-with=N, table=none|row|head|all
+\-\-hm \-\-heading\-markup[=#] inline markup in headings (=0 off)
+     \-\-show=LABEL[=#]   color the label or not (e.g., bold=0)
+.EE
 .TP
 \f[B]\-\-[no\-]markdown\f[R]
 Take the text as Markdown, or not, whatever the names of the files are.
@@ -371,6 +468,24 @@ The number of lines of the description kept with a list item or a term
 Format the marks in the headings too, as those of bold.
 \f[CR]=0\f[R] turns it off.
 .TP
+\f[B]\-\-show\f[R]=\f[I]label\f[R][=\f[I]N\f[R]]
+Color a part or not: \f[CR]\-\-show=bold=0\f[R] leaves the bold text as
+it is written.
+The labels are \f[CR]all\f[R], \f[CR]header\f[R], \f[CR]h1\f[R] to
+\f[CR]h6\f[R], \f[CR]bold\f[R], \f[CR]italic\f[R], \f[CR]strike\f[R],
+\f[CR]code_inline\f[R], \f[CR]blockquote\f[R],
+\f[CR]horizontal_rule\f[R] and \f[CR]definition_mark\f[R].
+.SS Image Options
+.IP
+.EX
+     \-\-image[=#]        show the images below the lines which are
+                        images: png, jpeg and gif (default: all)
+                        in herdr, Ghostty, iTerm2 3.7.3 or kitty,
+                        with less 715 or later
+     \-\-no\-image         do not show the images
+     \-\-image\-inline=#   how the image is given: file or data
+.EE
+.TP
 \f[B]\-\-image\f[R][=\f[I]types\f[R]], \f[B]\-\-no\-image\f[R]
 Show the images.
 \f[I]types\f[R] are \f[CR]png\f[R], \f[CR]jpeg\f[R] and \f[CR]gif\f[R],
@@ -382,14 +497,6 @@ How an image is given to the terminal: \f[CR]file\f[R], by its path, or
 \f[CR]data\f[R], by its contents.
 Without it, it is decided by what the terminal answers.
 In tmux it is not used.
-.TP
-\f[B]\-\-show\f[R]=\f[I]label\f[R][=\f[I]N\f[R]]
-Color a part or not: \f[CR]\-\-show=bold=0\f[R] leaves the bold text as
-it is written.
-The labels are \f[CR]all\f[R], \f[CR]header\f[R], \f[CR]h1\f[R] to
-\f[CR]h6\f[R], \f[CR]bold\f[R], \f[CR]italic\f[R], \f[CR]strike\f[R],
-\f[CR]code_inline\f[R], \f[CR]blockquote\f[R],
-\f[CR]horizontal_rule\f[R] and \f[CR]definition_mark\f[R].
 .SH LAYOUT
 There are three ways to lay out the files.
 The number of files makes no difference: one file, the standard input
@@ -488,8 +595,8 @@ same as \f[CR]h\f[R] and \f[CR]l\f[R].
 .PP
 .TS
 tab(@);
-lbw(22.1n) lbw(11.5n) lbw(11.5n) lbw(10.5n) lbw(14.4n)
-lw(22.1n) lw(11.5n) lw(11.5n) lw(10.5n) lw(14.4n).
+lb lb lb lb lb
+l l l l l.
 T{
 Key
 T}@T{
@@ -690,8 +797,8 @@ The options \f[B]\-\-fold\f[R], \f[B]\-\-table\f[R] and
 .PP
 .TS
 tab(@);
-lbw(11.1n) lbw(6.7n) lbw(8.9n) lbw(43.3n)
-lw(11.1n) lw(6.7n) lw(8.9n) lw(43.3n).
+lb lb lb lb
+l l l l.
 T{
 Style
 T}@T{
@@ -718,7 +825,7 @@ yes
 T}@T{
 yes
 T}@T{
-the width of the terminal, to the pager
+lines, to the pager
 T}
 T{
 \f[CR]cat\f[R]
@@ -727,7 +834,7 @@ yes
 T}@T{
 yes
 T}@T{
-the width of the terminal, to the standard output
+lines, to the standard output
 T}
 T{
 \f[CR]filter\f[R]
@@ -749,6 +856,7 @@ the standard output
 T}
 .TE
 .PP
+The lines are as wide as the terminal, or as \f[B]\-\-width\f[R].
 The pager of the style \f[CR]pager\f[R] is that of \f[B]\-\-pager\f[R]
 or \f[CR]ZUP_PAGER\f[R], or \f[CR]less\f[R].
 .SH IMAGES
@@ -975,7 +1083,7 @@ zup \-L src/main.rs            # a row of pages, scrolled sideways
 zup \-V en.txt ja.txt          # side by side
 zup \-C2,2 file                # two columns and two rows
 zup \-e make test              # the output of a command
-zup \-p README.md              # one text in the width of the terminal
+zup \-p README.md              # as wide as the terminal
 zup \-s cat README.md          # to the standard output
 git diff \-\-color=always | zup
 .EE
