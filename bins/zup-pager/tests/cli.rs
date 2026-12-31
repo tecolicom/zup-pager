@@ -660,8 +660,9 @@ fn interrupt_while_paging() {
     }
     assert!(started.exists());
     std::thread::sleep(std::time::Duration::from_millis(100));
-    let kill = std::process::Command::new("kill")
-        .args(["-INT", &child.id().to_string()])
+    // kill of the shell: the command is not on every system
+    let kill = std::process::Command::new("sh")
+        .args(["-c", &format!("kill -INT {}", child.id())])
         .status()
         .unwrap();
     assert!(kill.success());
