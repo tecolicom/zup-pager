@@ -48,8 +48,10 @@ git diff --color=always | zup # the standard input
 As the pager of `man`:
 
 ```sh
-export MANPAGER=zup
+export MANPAGER=zup MANWIDTH=80
 ```
+
+`MANWIDTH` makes the lines of the page fit in a column; without it, `man` may make them as wide as the terminal.
 
 `zup --help` shows the options, and the [manual](docs/zup.1.md) tells all of them, with the keys and the settings.
 

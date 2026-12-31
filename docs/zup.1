@@ -983,8 +983,13 @@ git diff \-\-color=always | zup
 As the pager of \f[CR]man\f[R](1):
 .IP
 .EX
-export MANPAGER=zup
+export MANPAGER=zup MANWIDTH=80
 .EE
+.PP
+\f[CR]MANWIDTH\f[R] makes the lines of the page fit in a column, which
+has room for 81 with the default \f[B]\-\-pane\-width\f[R].
+Without it, \f[CR]man\f[R] may make them as wide as the terminal, and
+they are folded in the columns.
 .SH DIFFERENCES FROM nup AND mdee
 \f[B]zup\f[R] does in one command what \f[CR]nup\f[R](1) and
 \f[CR]mdee\f[R](1), which are written in Perl, do together.

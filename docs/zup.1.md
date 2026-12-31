@@ -511,7 +511,9 @@ With **-e**, it is the status of the command, or 128 and the number of the signa
 
 As the pager of `man`(1):
 
-    export MANPAGER=zup
+    export MANPAGER=zup MANWIDTH=80
+
+`MANWIDTH` makes the lines of the page fit in a column, which has room for 81 with the default **--pane-width**. Without it, `man` may make them as wide as the terminal, and they are folded in the columns.
 
 # DIFFERENCES FROM nup AND mdee
 
