@@ -32,8 +32,12 @@ zup=$tmp/$name/zup
 test "$("$zup" --version)" = "Version: $version" || fail "--version"
 "$zup" --pager= "$tmp/$name/README.md" | grep -q Install || fail "README.md is not shown"
 
-# the notices of the crates, the standard library and musl
-for w in "comrak" "Philip Jackson" "The Rust Standard Library" "musl as a whole"; do
+# colors without skylighting
+echo 'my $x = "a";' >"$tmp/a.pl"
+PATH=/usr/bin:/bin "$zup" --no-pager "$tmp/a.pl" | grep -q $'\e\\[38;[0-9;]*m\$x' || fail "a.pl is not colored"
+
+# the notices of the crates, the standard library, musl and the grammars
+for w in "comrak" "Philip Jackson" "The Rust Standard Library" "musl as a whole" "emacs-lisp (ISC)"; do
     grep -q "$w" "$tmp/$name/THIRD-PARTY-LICENSES" || fail "no notice of $w"
 done
 

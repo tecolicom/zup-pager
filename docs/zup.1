@@ -286,21 +286,28 @@ Colors which look like a board.
 \f[B]\-\-hi\f[R][=\f[I]name\f[R]], \f[B]\-\-highlight\f[R][=\f[I]name\f[R]], \f[B]\-\-no\-highlight\f[R]
 Color the source files and the code in Markdown by their syntax.
 This is the default.
-It needs the \f[CR]skylighting\f[R] command; Markdown has its other
-colors without it.
 The language is told from the name of the file, or from the first line
 of a script.
 The standard input, the output of \f[B]\-e\f[R], a file larger than 256
 KB, and the source files in a \f[B]\-\-style\f[R] other than
 \f[CR]nup\f[R] are not colored.
 .RS
-\f[I]name\f[R] is \f[CR]skylighting\f[R], \f[CR]sky\f[R] or
-\f[CR]pandoc\f[R], which are all the same, and may be left out.
+\f[B]zup\f[R] knows the main languages itself.
+One which it does not know, as \f[CR]m4\f[R], is colored by the
+\f[CR]skylighting\f[R] command when it is there.
+With a \f[I]name\f[R], one of the two does it all: \f[CR]irosashi\f[R]
+or \f[CR]iro\f[R] is the one inside \f[B]zup\f[R], and
+\f[CR]skylighting\f[R], \f[CR]sky\f[R] or \f[CR]pandoc\f[R] is the
+command.
 A style may be given after a colon, as
-\f[CR]\-\-highlight=sky:kate\f[R]: the name of a style of
-\f[CR]skylighting\f[R], or a file of a theme.
+\f[CR]\-\-highlight=:hydrangea\f[R] or
+\f[CR]\-\-highlight=sky:kate\f[R].
 Without it, the style is \f[CR]ajisai\f[R] on a light background and
 \f[CR]hydrangea\f[R] on a dark one.
+The other styles are a file of a color theme of VS Code, in JSON, whose
+name has \f[CR]/\f[R] or \f[CR].\f[R] in it; and for
+\f[CR]skylighting\f[R], the name of a style of it, or a file of its
+theme.
 .RE
 .TP
 \f[B]\-\-ls\f[R]=\f[I]style\f[R], \f[B]\-\-line\-style\f[R]=\f[I]style\f[R]
@@ -1102,8 +1109,8 @@ It decides between the light and the dark colors.
 Colors of 24 bits are used when \f[CR]COLORTERM\f[R] is
 \f[CR]truecolor\f[R] or \f[CR]24bit\f[R], and the 256 colors otherwise.
 With \f[CR]NO_COLOR\f[R], the border and Markdown have no color; the
-code highlighted by \f[CR]skylighting\f[R] remains colored unless
-\f[B]\-\-no\-highlight\f[R] is given.
+highlighted code remains colored unless \f[B]\-\-no\-highlight\f[R] is
+given.
 The variables of Term::ANSIColor::Concise, as
 \f[CR]ANSICOLOR_RGB24\f[R], are read too.
 .TP
@@ -1195,7 +1202,9 @@ Output on paper and to PDF (\f[B]\-T\f[R], \f[B]\-o\f[R]
 The options end with an error.
 \f[B]\-\-alias\f[R] is accepted and does nothing.
 .IP \(bu 2
-Files are colored by \f[CR]skylighting\f[R] only.
+Files are colored by \f[B]zup\f[R] itself, or by \f[CR]skylighting\f[R];
+GNU source\-highlight is not supported.
+Some colors are different from those of \f[CR]skylighting\f[R].
 .IP \(bu 2
 \f[CR]ansicolumnrc\f[R] is not read.
 .IP \(bu 2

@@ -10,6 +10,7 @@ The versions 0.x are trial releases: the options and the behavior may change fro
 
 - **Columns and pages.** zup makes full use of a wide terminal: the number of columns follows its width.
 - **Markdown.** Headings and code in color, paragraphs joined and folded, tables drawn to fit the column, and images in iTerm2, Ghostty, kitty and herdr, also in tmux.
+- **Source code in color.** Syntax highlighting of the main languages, in files and in the code of Markdown.
 - **Files side by side.** `-V` puts each file in a column, and `-L` each file in a row which is scrolled sideways.
 - **Any language.** Wide characters and ANSI colors are measured as they are seen, and Japanese text is broken by its rules.
 - **Shown as it comes.** The output of a slow command is shown a page at a time, before it ends.
@@ -66,13 +67,15 @@ export MANPAGER=zup MANWIDTH=80
 
 `zup --help` lists the options. The [manual](https://github.com/tecolicom/zup-pager/blob/main/docs/zup.1.md), also shown by `man zup` when it is installed by Homebrew, describes each of them, the keys and the settings.
 
-## less and skylighting
+## less
 
 zup runs `less`, and gives it keys to move by the page. They need `less` 661 or later, and images need 715 or later. With an older one, zup shows the text without them. A [build of less](https://github.com/kaz-utashiro/less) for text in pages keeps the pages in place when you search; the zup of Homebrew has it inside.
 
 If you see codes like `ESC[1m` instead of colors, your `LESS` variable has no `-R`: zup sets `LESS=-R` only when you have not set `LESS` yourself.
 
-Syntax highlighting of source files and of the code in Markdown needs [skylighting](https://github.com/jgm/skylighting). Everything else, with the other colors of Markdown, works without it.
+## Syntax highlighting
+
+zup highlights some 90 languages by itself, by [irosashi](https://github.com/frostybee/irosashi) and grammars of TextMate. If [skylighting](https://github.com/jgm/skylighting) is installed, it colors the languages which zup does not know.
 
 ## Coming from nup and mdee
 
@@ -88,7 +91,7 @@ zup is made of libraries which can be used without it. They are not on crates.io
 | `ansitext-color` | Converts short color names to ANSI sequences |
 | `ansitext-column` | Lays text out in columns and pages, with borders |
 | `ansitext-markdown` | Formats Markdown for the terminal |
-| `ansitext-highlight` | Colors source code by `skylighting` |
+| `ansitext-highlight` | Colors source code, with grammars of its own or by `skylighting` |
 | `ansitext-image` | Shows images in the terminal, also in tmux |
 | `getopt-ex` | Reads options, and definitions of options in a file |
 

@@ -2,6 +2,9 @@
 
 ## 0.2.0 - Unreleased
 
+- Source files and the code in Markdown are colored without `skylighting`, by grammars inside zup. `skylighting` is used for the other languages when it is installed, and for all of them with `--highlight=sky`. Some colors are different.
+- The styles of `--highlight=:STYLE` are `ajisai`, `hydrangea` and the files of the color themes of VS Code. Those of `skylighting` need its name: `--highlight=sky:STYLE`.
+- Rust 1.94 or later is needed to build it.
 - With `-L`, Return goes to the first page of the next file.
 
 ## 0.1.0 - 2026-12-31

@@ -56,7 +56,7 @@ man-check:
 
 licenses:
 	$(CARGO) about generate --locked --fail -m bins/zup-pager/Cargo.toml -o THIRD-PARTY-LICENSES about.hbs
-	cat licenses/runtime.txt >>THIRD-PARTY-LICENSES
+	cat licenses/runtime.txt crates/ansitext-highlight/grammars/LICENSES.txt >>THIRD-PARTY-LICENSES
 
 dist:
 	./dist.sh $(TARGET)

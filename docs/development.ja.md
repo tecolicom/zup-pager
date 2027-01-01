@@ -10,7 +10,7 @@ zup は、Perl の [App::nup](https://metacpan.org/pod/App::nup) 2.08 と [App::
 | `crates/ansitext-color` | Term::ANSIColor::Concise の記法の色指定（3.09 とほぼ互換） |
 | `crates/ansitext-column` | ansicolumn 2.04 の段組、枠、ページ、ラベル |
 | `crates/ansitext-markdown` | mdee 2.00 の Markdown の整形（段階 0〜2） |
-| `crates/ansitext-highlight` | skylighting によるファイルと Markdown のコードの色付け |
+| `crates/ansitext-highlight` | ファイルと Markdown のコードの色付け。内蔵の irosashi と、skylighting |
 | `crates/getopt-ex` | Getopt::Long の形のオプション、Getopt::EX の設定ファイルと RPN |
 | `crates/ansitext-image` | 端末の画像（kitty の画像のプロトコルの Unicode placeholder）、端末への問い合わせ、tmux |
 | `bins/ansitext-tools` | `atcolumn`（ansicolumn 2.04 の段組）と `atfold`（ansifold 1.43 の折り返し）のコマンドと、ansicolumn のオプションを読むライブラリ |
@@ -51,7 +51,7 @@ ansitext-tools      ← atcolumn、atfold、ansicolumn のオプション
 zup-pager           ← zup（上の全部）
 ```
 
-外の crate は、comrak（Markdown の解析）、image（画像の読み書き）、
+外の crate は、comrak（Markdown の解析）、irosashi（コードの色付け）、image（画像の読み書き）、
 unicode-segmentation、fancy-regex、terminal_size、libc。
 
 ### 各部分
@@ -61,12 +61,22 @@ unicode-segmentation、fancy-regex、terminal_size、libc。
 | ansitext | `fold`（折り返し）、`kinsoku`（禁則と単語）、`indent`、`unfold`（行の連結）、`substr`（切り出し）、`width`、`seq`（制御列）。`tables.rs` は文字の幅と性質の表で、`conformance/bin/gen-tables.pl` が作る（手で直さない） |
 | ansitext-color | `spec`（記法の字句解析）、`numbers`、`paint`、`rgb`、`space`（色空間と変換）、`names`（色の名前の表）、`anstyle`（feature） |
 | ansitext-column | `layout`（段への割り付け）、`render`（枠とラベルを付けて描く）、`stream`（数行ずつ組む）、`styles` と `border`（枠の定義）、`label`、`table`（`-t`）、`document`、`settings` |
-| ansitext-highlight | skylighting による色付け。`themes` に色の組 |
+| ansitext-highlight | `irosashi`（内蔵の色付け）、`grammars`（文法の表。`build.rs` が圧縮して埋め込む）、`lib`（skylighting、言語の判別、Markdown のコード）。`themes` に色の組（`.json` が irosashi、`.theme` が skylighting） |
 | getopt-ex | `getopt`（Getopt::Long の読み方）、`rc`（Getopt::EX の設定ファイル）、`rpn` |
 | ansitext-markdown | `parse`（comrak の解析を元の位置に）、`role`、`inline`（色を元の文に付ける）、`render`（段階ごとの描画）、`table`、`refill`、`fold`、`keep`（段に一緒に入れるもの）、`image`（画像の行）、`colormap`、`settings` |
 | ansitext-image | `lib`（画像を placeholder の行にする）、`probe`（端末への問い合わせ）、`terminal`（描ける端末か）、`tmux`（passthrough）、`send`（送り方とキャッシュ）、`diacritics` |
 | ansitext-tools | `column_opts`（ansicolumn のオプション → ansitext-column の設定）、`table`、`output`、`term`。コマンドは `src/bin/` の `atcolumn` と `atfold`（`args`、`widths`（幅の並びと RPN）、`run`） |
 | zup-pager | 下を見よ |
+
+### 色付けの文法
+
+`crates/ansitext-highlight/grammars` の文法は、`update-grammars.pl` が [tm-grammars](https://github.com/shikijs/textmate-grammars-themes) から取ってくる。手で直さない。
+
+- 言語を足すときは、スクリプトの `@GRAMMARS` に名前を書いて動かす。MIT、Apache-2.0、BSD、ISC、TextMate の bundle の許諾文のほかは、止まる。GPL などの文法は、バイナリに入れて配るので入れない。
+- 出どころ、ライセンス、ハッシュは `SOURCES.tsv`、ライセンスの文は `LICENSES.txt` に書かれる。足したら `make licenses` で `THIRD-PARTY-LICENSES` も作り直す。
+- 自分で直すところは `patches/NAME.patch` に置く。今は `perl` だけ（正規表現の中のコメントと、数）。
+- ファイルの拡張子と文法の名前の対応は、`src/irosashi.rs` の `NAMES`。
+- `themes/ajisai.json` と `hydrangea.json` は、規則が同じで色だけが違う。片方を直したら、もう片方も直す（試験が比べる）。
 
 ### zup の流れ
 
@@ -234,7 +244,8 @@ mdee と同じくデフォルトで（`--image`。`--image=png,gif` のように
 | atcolumn: RPN の `WIDTH` と `HEIGHT` | 高さと幅が入れ替わる | 幅と高さ |
 | atcolumn: 設定ファイル | `define` などと Perl のコードも読む | `option` の行だけ |
 | atcolumn: 端末がないとき | 80x24 | `COLUMNS` と `LINES` を見て、なければ 80x24 |
-| ハイライト | pandoc、skylighting、source-highlight | skylighting だけ。色は同じで、制御列の書き方が違う |
+| ハイライト（atcolumn） | pandoc、skylighting、source-highlight | skylighting だけ。色は同じで、制御列の書き方が違う |
+| ハイライト（zup） | pandoc、skylighting、source-highlight | 内蔵の irosashi と、文法のない言語は skylighting。色が一部違う |
 | zup: `-T`、PDF の出力、`--textconv`、テーマ | ある | 「not supported」 |
 | zup: コマンドの実行 | 引数がコマンドなら実行する | `-e` を付けたときだけ |
 | zup: 画面の幅を herdr に合わせる | する | しない |

@@ -186,9 +186,11 @@ The options may be given after the names of the files too. `--` ends the options
 :   Colors which look like a board.
 
 **--hi**[=*name*], **--highlight**[=*name*], **--no-highlight**
-:   Color the source files and the code in Markdown by their syntax. This is the default. It needs the `skylighting` command; Markdown has its other colors without it. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
+:   Color the source files and the code in Markdown by their syntax. This is the default. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
 
-    *name* is `skylighting`, `sky` or `pandoc`, which are all the same, and may be left out. A style may be given after a colon, as `--highlight=sky:kate`: the name of a style of `skylighting`, or a file of a theme. Without it, the style is `ajisai` on a light background and `hydrangea` on a dark one.
+    **zup** knows the main languages itself. One which it does not know, as `m4`, is colored by the `skylighting` command when it is there. With a *name*, one of the two does it all: `irosashi` or `iro` is the one inside **zup**, and `skylighting`, `sky` or `pandoc` is the command.
+
+    A style may be given after a colon, as `--highlight=:hydrangea` or `--highlight=sky:kate`. Without it, the style is `ajisai` on a light background and `hydrangea` on a dark one. The other styles are a file of a color theme of VS Code, in JSON, whose name has `/` or `.` in it; and for `skylighting`, the name of a style of it, or a file of its theme.
 
 **--ls**=*style*, **--line-style**=*style*
 :   What is done to a line longer than a column: `none`, `truncate`, `wrap` or `wordwrap`.
@@ -579,7 +581,7 @@ The files of `ansicolumn`(1), as `ansicolumnrc`, are not read.
 :   The color of the background, as `#000000`. It decides between the light and the dark colors.
 
 `COLORTERM`, `NO_COLOR`
-:   Colors of 24 bits are used when `COLORTERM` is `truecolor` or `24bit`, and the 256 colors otherwise. With `NO_COLOR`, the border and Markdown have no color; the code highlighted by `skylighting` remains colored unless **--no-highlight** is given. The variables of Term::ANSIColor::Concise, as `ANSICOLOR_RGB24`, are read too.
+:   Colors of 24 bits are used when `COLORTERM` is `truecolor` or `24bit`, and the 256 colors otherwise. With `NO_COLOR`, the border and Markdown have no color; the highlighted code remains colored unless **--no-highlight** is given. The variables of Term::ANSIColor::Concise, as `ANSICOLOR_RGB24`, are read too.
 
 `TERM_CELLSIZE`
 :   The size of a character in pixels of an image, as `10x20`. See [IMAGES].
@@ -647,7 +649,7 @@ As the pager of `man`(1):
 
 - Output on paper and to PDF (**-T**, **-o** *file*`.pdf`), **--textconv**, the themes and **--config** of mdee, **--expand**, **--cat-v**, SVG and Mermaid are not supported. The options end with an error. **--alias** is accepted and does nothing.
 
-- Files are colored by `skylighting` only.
+- Files are colored by **zup** itself, or by `skylighting`; GNU source-highlight is not supported. Some colors are different from those of `skylighting`.
 
 - `ansicolumnrc` is not read.
 
