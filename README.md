@@ -31,7 +31,7 @@ It comes with a `less` of its own, which zup alone uses. Otherwise you also need
 
 The [releases](https://github.com/tecolicom/zup-pager/releases) have binaries for macOS and Linux, on ARM and Intel: put `zup` in a directory of your `PATH`.
 
-From the source, with Rust 1.93 or later:
+From the source, with Rust 1.94 or later:
 
 ```sh
 git clone https://github.com/tecolicom/zup-pager

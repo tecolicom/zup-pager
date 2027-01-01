@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+mod grammars;
+
 use std::fmt;
 use std::io::Write;
 use std::path::PathBuf;

@@ -1,6 +1,6 @@
 [package]
 name = "ansitext-highlight"
-description = "Highlight files and the code in Markdown by the skylighting command, in ANSI colors"
+description = "Highlight files and the code in Markdown in ANSI colors"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,3 +9,13 @@ publish.workspace = true
 
 [dependencies]
 ansitext-color.workspace = true
+irosashi = { version = "=0.6.0", default-features = false }
+miniz_oxide = "0.9"
+serde_json.workspace = true
+
+[build-dependencies]
+miniz_oxide = "0.9"
+serde_json.workspace = true
+
+[dev-dependencies]
+sha2 = "0.10"
