@@ -1,14 +1,18 @@
-//! Syntax highlighting by the skylighting command, by the rules of
-//! Text::ANSI::Highlight and its skylighting module.
+//! Syntax highlighting by the rules of Text::ANSI::Highlight: by
+//! irosashi with the grammars in this crate, or by the skylighting
+//! command.
 
 #![forbid(unsafe_code)]
 
 mod grammars;
+mod irosashi;
 
 use std::fmt;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+
+pub use irosashi::Irosashi;
 
 /// The name of a highlighter which is not there
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -381,17 +385,17 @@ pub fn interpreter(line: &str) -> Option<String> {
     )
 }
 
-/// The language of a name for the highlighter: the alias first, and
-/// then the name as it is.  Markdown is not a language here.
+/// The language of a name for the highlighter: the name as it is, and
+/// then the alias.  Markdown is not a language here.
 pub fn language(h: &dyn Highlighter, name: &str) -> Option<String> {
     let name = name.to_lowercase();
     if name.is_empty() {
         return None;
     }
     let alias = ALIAS.iter().find(|(k, _)| *k == name).map(|(_, v)| *v);
-    alias
+    [name.as_str()]
         .into_iter()
-        .chain([name.as_str()])
+        .chain(alias)
         .filter(|n| *n != "markdown")
         .find_map(|n| h.language(n))
 }
@@ -829,4 +833,17 @@ fn embedz_parts<'a>(info: &'a str, text: &'a str) -> Vec<(Option<&'a str>, &'a s
     }
     parts.retain(|(_, t)| !t.is_empty());
     parts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// So that the order of the name and its alias does not matter
+    /// for skylighting
+    #[test]
+    fn no_alias_is_a_language_of_skylighting() {
+        let mut languages = LANGUAGES.split_whitespace();
+        assert!(!languages.any(|l| ALIAS.iter().any(|(k, _)| *k == l)));
+    }
 }

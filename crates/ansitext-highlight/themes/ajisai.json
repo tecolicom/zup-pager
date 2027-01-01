@@ -1,0 +1,29 @@
+{
+  "name": "ajisai",
+  "type": "light",
+  "colors": {"editor.foreground": "#1f1f1f", "editor.background": "#ffffff"},
+  "tokenColors": [
+    {"scope": ["comment", "comment punctuation.definition.comment"], "settings": {"foreground": "#60a0b0", "fontStyle": "italic"}},
+    {"scope": ["string", "string punctuation.definition.string"], "settings": {"foreground": "#4070a0", "fontStyle": ""}},
+    {"scope": ["string.regexp", "support.function.perl"], "settings": {"foreground": "#007020", "fontStyle": ""}},
+    {"scope": ["string.regexp constant.character.escape", "string.regexp keyword.control.set", "string.regexp keyword.control.group", "string.regexp keyword.operator", "string.regexp constant.other"], "settings": {"foreground": "#4070a0", "fontStyle": ""}},
+    {"scope": ["string.regexp comment", "string.regexp comment punctuation"], "settings": {"foreground": "#60a0b0", "fontStyle": "italic"}},
+    {"scope": ["constant.numeric"], "settings": {"foreground": "#40a070", "fontStyle": ""}},
+    {"scope": ["constant.character.escape"], "settings": {"foreground": "#4070a0", "fontStyle": ""}},
+    {"scope": ["keyword.control", "keyword.other", "keyword.declaration", "storage", "storage.modifier.perl", "storage.type.sub.perl"], "settings": {"foreground": "#007020", "fontStyle": "bold"}},
+    {"scope": ["string.regexp keyword.control"], "settings": {"foreground": "#4070a0", "fontStyle": ""}},
+    {"scope": ["keyword.operator", "punctuation.accessor", "punctuation.separator.rust"], "settings": {"foreground": "#666666", "fontStyle": ""}},
+    {"scope": ["keyword.control.import", "keyword.control.import.use"], "settings": {"foreground": "#008000", "fontStyle": "bold"}},
+    {"scope": ["storage.type.rust"], "settings": {"foreground": "#007020", "fontStyle": "bold"}},
+    {"scope": ["support.function.builtin", "storage.modifier.local", "storage.modifier.shell", "support.function.shell", "support.function.command", "support.function.echo", "support.function.exec", "support.function.exit", "support.function.shift"], "settings": {"foreground": "#008000", "fontStyle": ""}},
+    {"scope": ["entity.name.function"], "settings": {"foreground": "#06287e", "fontStyle": ""}},
+    {"scope": ["source.rust entity.name.function", "source.rust support.function"], "settings": {"foreground": "#1f1f1f", "fontStyle": ""}},
+    {"scope": ["entity.name.function.macro", "support.macro", "entity.name.namespace", "source.rust meta.path", "source.rust entity.name.type"], "settings": {"foreground": "#a020a0", "fontStyle": ""}},
+    {"scope": ["entity.name.type.option", "entity.name.type.result", "entity.name.type.primitive", "entity.name.type.numeric", "support.type.rust"], "settings": {"foreground": "#902000", "fontStyle": ""}},
+    {"scope": ["source.perl variable", "source.perl variable punctuation.definition.variable"], "settings": {"foreground": "#902000", "fontStyle": ""}},
+    {"scope": ["source.shell variable", "source.shell punctuation.definition.variable", "source.shell meta.group.expansion punctuation"], "settings": {"foreground": "#19177c", "fontStyle": ""}},
+    {"scope": ["source.shell variable.function"], "settings": {"foreground": "#1f1f1f", "fontStyle": ""}},
+    {"scope": ["constant.other.option", "variable.parameter.option"], "settings": {"foreground": "#a020a0", "fontStyle": ""}},
+    {"scope": ["source.shell keyword.operator.logical", "source.shell punctuation.separator.statement", "source.shell punctuation.section.arithmetic", "source.shell punctuation.definition.logical-expression", "support.function.double-brace", "source.shell keyword.operator.pipe"], "settings": {"foreground": "#007020", "fontStyle": "bold"}}
+  ]
+}
