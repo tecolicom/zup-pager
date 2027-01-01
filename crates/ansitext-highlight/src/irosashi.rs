@@ -263,3 +263,60 @@ fn rgb(color: &str) -> Option<Rgb> {
     };
     Some(Rgb(part(0)?, part(1)?, part(2)?))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    fn rules(name: &str) -> (Value, Vec<Value>) {
+        let text = THEMES.iter().find(|(n, _)| *n == name).unwrap().1;
+        let theme: Value = serde_json::from_str(text).unwrap();
+        let rules = theme["tokenColors"].as_array().unwrap().clone();
+        (theme, rules)
+    }
+
+    /// The contrast ratio of WCAG to a background of a luminance
+    fn contrast(color: &str, background: f64) -> f64 {
+        let Rgb(r, g, b) = rgb(color).unwrap();
+        let l = |c: u8| {
+            let c = f64::from(c) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let y = 0.2126 * l(r) + 0.7152 * l(g) + 0.0722 * l(b);
+        (y.max(background) + 0.05) / (y.min(background) + 0.05)
+    }
+
+    /// hydrangea is ajisai in light colors: the same rules, and a color
+    /// of one for a color of the other
+    #[test]
+    fn themes_match() {
+        let (_, light) = rules("ajisai");
+        let (_, dark) = rules("hydrangea");
+        assert_eq!(light.len(), dark.len());
+        let mut colors: HashMap<String, String> = HashMap::new();
+        for (l, d) in light.iter().zip(&dark) {
+            assert_eq!(l["scope"], d["scope"]);
+            let (l, d) = (&l["settings"], &d["settings"]);
+            assert_eq!(l["fontStyle"], d["fontStyle"]);
+            let color = |v: &Value| v["foreground"].as_str().unwrap().to_string();
+            let before = colors.entry(color(l)).or_insert_with(|| color(d));
+            assert_eq!(*before, color(d));
+        }
+    }
+
+    #[test]
+    fn colors_can_be_read() {
+        for (name, background, least) in [("ajisai", 1.0, 2.8), ("hydrangea", 0.0, 4.5)] {
+            for rule in rules(name).1 {
+                let color = rule["settings"]["foreground"].as_str().unwrap();
+                let c = contrast(color, background);
+                assert!(c >= least, "{name}: {color}: {c}");
+            }
+        }
+    }
+}
