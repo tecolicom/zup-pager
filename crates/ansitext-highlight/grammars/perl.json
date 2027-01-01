@@ -44,7 +44,7 @@
       },
       "patterns": [
         {
-          "begin": "(qr)\\s*\\{(?=(?:\\s[^}]*)?$)",
+          "begin": "(qr)\\s*\\{(?=(?:\\\\.|[^{}\\\\]|\\{[^{}]*})*$)",
           "captures": {
             "0": {
               "name": "punctuation.definition.string.perl"
@@ -57,7 +57,7 @@
           "name": "string.regexp.compile.nested_braces.perl",
           "patterns": [
             {
-              "include": "#regexp_extended"
+              "include": "#regexp_extended_braces"
             }
           ]
         },
@@ -134,7 +134,7 @@
           ]
         },
         {
-          "begin": "(qr)\\s*\\((?=(?:\\s[^)]*)?$)",
+          "begin": "(qr)\\s*\\((?=(?:\\\\.|[^()\\\\]|\\([^()]*\\))*$)",
           "captures": {
             "0": {
               "name": "punctuation.definition.string.perl"
@@ -147,7 +147,7 @@
           "name": "string.regexp.compile.nested_parens.perl",
           "patterns": [
             {
-              "include": "#regexp_extended"
+              "include": "#regexp_extended_parens"
             }
           ]
         },
@@ -243,7 +243,7 @@
       },
       "patterns": [
         {
-          "begin": "(m)\\s*\\{(?=(?:\\s[^}]*)?$)",
+          "begin": "(m)\\s*\\{(?=(?:\\\\.|[^{}\\\\]|\\{[^{}]*})*$)",
           "captures": {
             "0": {
               "name": "punctuation.definition.string.perl"
@@ -256,7 +256,7 @@
           "name": "string.regexp.find-m.nested_braces.perl",
           "patterns": [
             {
-              "include": "#regexp_extended"
+              "include": "#regexp_extended_braces"
             }
           ]
         },
@@ -333,7 +333,7 @@
           ]
         },
         {
-          "begin": "(m)\\s*\\((?=(?:\\s[^)]*)?$)",
+          "begin": "(m)\\s*\\((?=(?:\\\\.|[^()\\\\]|\\([^()]*\\))*$)",
           "captures": {
             "0": {
               "name": "punctuation.definition.string.perl"
@@ -346,7 +346,7 @@
           "name": "string.regexp.find-m.nested_parens.perl",
           "patterns": [
             {
-              "include": "#regexp_extended"
+              "include": "#regexp_extended_parens"
             }
           ]
         },
@@ -463,7 +463,7 @@
       },
       "patterns": [
         {
-          "begin": "(s)\\s*\\{(?=(?:\\s[^}]*)?$)",
+          "begin": "(s)\\s*\\{(?=(?:\\\\.|[^{}\\\\]|\\{[^{}]*})*$)",
           "captures": {
             "0": {
               "name": "punctuation.definition.string.perl"
@@ -476,7 +476,7 @@
           "name": "string.regexp.nested_braces.perl",
           "patterns": [
             {
-              "include": "#regexp_extended"
+              "include": "#regexp_extended_braces"
             }
           ]
         },
@@ -544,7 +544,7 @@
           ]
         },
         {
-          "begin": "(s)\\s*\\((?=(?:\\s[^)]*)?$)",
+          "begin": "(s)\\s*\\((?=(?:\\\\.|[^()\\\\]|\\([^()]*\\))*$)",
           "captures": {
             "0": {
               "name": "punctuation.definition.string.perl"
@@ -557,7 +557,7 @@
           "name": "string.regexp.nested_parens.perl",
           "patterns": [
             {
-              "include": "#regexp_extended"
+              "include": "#regexp_extended_parens"
             }
           ]
         },
@@ -3065,11 +3065,14 @@
         }
       ]
     },
-    "regexp_extended": {
+    "regexp_extended_braces": {
       "patterns": [
         {
-          "match": "(?:^|(?<=\\s)(?<!\\\\\\s))#.*$",
+          "match": "(?:^|(?<=\\s)(?<!\\\\\\s))#(?:\\\\.|[^{}\\\\]|\\{[^{}]*})*",
           "name": "comment.line.number-sign.perl"
+        },
+        {
+          "match": "\\$(?=[)\\]])"
         },
         {
           "include": "#escaped_char"
@@ -3078,9 +3081,12 @@
           "include": "#variable"
         },
         {
-          "begin": "\\[\\^?]?",
+          "begin": "\\[\\^?]?(?=(?:\\\\.|[^]\\\\]){0,200}])",
           "end": "]",
           "patterns": [
+            {
+              "match": "\\$(?=[)\\]])"
+            },
             {
               "include": "#escaped_char"
             },
@@ -3099,7 +3105,39 @@
           "end": "}",
           "patterns": [
             {
-              "include": "#regexp_extended"
+              "include": "#regexp_extended_braces"
+            }
+          ]
+        }
+      ]
+    },
+    "regexp_extended_parens": {
+      "patterns": [
+        {
+          "match": "(?:^|(?<=\\s)(?<!\\\\\\s))#(?:\\\\.|[^()\\\\]|\\([^()]*\\))*",
+          "name": "comment.line.number-sign.perl"
+        },
+        {
+          "match": "\\$(?=[)\\]])"
+        },
+        {
+          "include": "#escaped_char"
+        },
+        {
+          "include": "#variable"
+        },
+        {
+          "begin": "\\[\\^?]?(?=(?:\\\\.|[^]\\\\]){0,200}])",
+          "end": "]",
+          "patterns": [
+            {
+              "match": "\\$(?=[)\\]])"
+            },
+            {
+              "include": "#escaped_char"
+            },
+            {
+              "include": "#variable"
             }
           ]
         },
@@ -3113,7 +3151,7 @@
           "end": "\\)",
           "patterns": [
             {
-              "include": "#regexp_extended"
+              "include": "#regexp_extended_parens"
             }
           ]
         }

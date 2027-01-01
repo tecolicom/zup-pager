@@ -107,7 +107,7 @@ for (split /^={50,}\n(?=Files?:)/m, slurp("$package/NOTICE")) {
 	/\AFiles?:\s+(.*?)\nLicense:\s*(.*?)\nSPDX:\s*(.*?)\n-{50,}\n(.*)\z/s or next;
     $text =~ s/^={50,}\s*\z//m;
     for my $name ($files =~ /([^\s,]+)\.json/g) {
-	$license{$name} = $ASSERTED{$name} // $spdx;
+	$license{$name} = $spdx eq 'NOASSERTION' ? $ASSERTED{$name} : $spdx;
 	$block{$name} = [ $url, $text ];
     }
 }

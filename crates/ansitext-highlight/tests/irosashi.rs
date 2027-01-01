@@ -150,6 +150,32 @@ fn perl() {
     assert_eq!(out.matches(NUMBER).count(), 3, "{out:?}");
 }
 
+/// Only the delimiter is counted in a regex of Perl, as Perl does
+#[test]
+fn perl_regex_ends() {
+    const NUMBER: &str = "\x1b[38;2;64;160;112m42\x1b[0m";
+    const COMMENT: &str = "\x1b[38;2;96;160;176;3m";
+    let h = iro();
+    for (regex, comment) in [
+        ("qr{\n  \\Q(\\E # note\n}x", true),
+        ("qr{\n  \\Q[\\E # note\n}x", true),
+        ("qr{\n  \\( [(] [^]a] [a$] # note\n}x", true),
+        ("qr(\n  a$) ", false),
+        ("qr(\n  (a$) \\{ {1 # note\n)x", true),
+        ("qr{\n  a # note }x", true),
+        ("qr{\n  a # {1} \\} b\n  c}x", true),
+        ("qr{foo\n  bar # note\n}x", true),
+        ("qr{ \\p{L} a{2}\n  bar # note\n}x", true),
+        ("qr{a{2}}", false),
+    ] {
+        let text = format!("my $r = {regex};\nmy $z = 42;\n");
+        let out = highlight_file(&h, "a.pl", &text).unwrap();
+        assert_eq!(strip(&out), text);
+        assert!(out.contains(NUMBER), "{regex}: {out:?}");
+        assert_eq!(out.contains(COMMENT), comment, "{regex}: {out:?}");
+    }
+}
+
 const SAMPLE: &str = "# a \"b\" 'c' /* d */ // e\n<a href=\"x\">1 + 2</a>\n\
     def f(x): { return 10; }\nlet $y = `z`;\n\n\tend -- \u{65e5}\u{672c}\u{8a9e}\n";
 

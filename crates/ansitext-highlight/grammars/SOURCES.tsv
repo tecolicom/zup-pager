@@ -53,7 +53,7 @@ nix	MIT	https://github.com/nix-community/vscode-nix-ide/blob/main/dist/nix.tmLan
 objective-c	MIT	https://github.com/microsoft/vscode/blob/main/extensions/objective-c/syntaxes/objective-c.tmLanguage.json	b4d74efae95f6320e43e77a7d2f944b6ad08a647ea9818aa846fea89601ece31
 ocaml	Apache-2.0	https://github.com/reasonml-editor/vscode-reasonml/blob/master/syntaxes/ocaml.json	663942ddd7e33be24edf4dd2029642e171a54bb42aeb3074b542fa2b67410a7b
 pascal	MIT	https://github.com/alefragnani/vscode-language-pascal/blob/master/syntaxes/pascal.tmLanguage	a7fb5cdb176b58d998c4af0eb61976c2d487201e2691fc2b3cedbb6e2ed1b7a1
-perl	MIT	https://github.com/microsoft/vscode/blob/main/extensions/perl/syntaxes/perl.tmLanguage.json	5b9952cc54fd8a5c37432e268fd5aec192e06c64359550d809d49945d756cb17
+perl	MIT	https://github.com/microsoft/vscode/blob/main/extensions/perl/syntaxes/perl.tmLanguage.json	00e7ed2b9a14d850f217fb56ac5262721b880f3aa5b752b58434036713ec7349
 php	MIT	https://github.com/microsoft/vscode/blob/main/extensions/php/syntaxes/php.tmLanguage.json	f2981c0553e5c0b95f11cc5d2435d6022fcf3bf0a2179c4e52407e8b61d7089f
 powershell	MIT	https://github.com/microsoft/vscode/blob/main/extensions/powershell/syntaxes/powershell.tmLanguage.json	4e01664d850d278e259858fd436eb969aae620f70c4d925ffe3c8d0a188c1479
 prolog	MIT	https://github.com/arthwang/vsc-prolog/blob/master/syntaxes/prolog.swi.tmLanguage.json	490a5743f8a293cd0bb18db7a79701837869f84595520abc04c01f69fbcd9ffc

@@ -186,7 +186,7 @@ The options may be given after the names of the files too. `--` ends the options
 :   Colors which look like a board.
 
 **--hi**[=*name*], **--highlight**[=*name*], **--no-highlight**
-:   Color the source files and the code in Markdown by their syntax. This is the default. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
+:   Color the source files and the code in Markdown by their syntax. This is the default. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a source file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
 
     **zup** knows the main languages itself. One which it does not know, as `m4`, is colored by the `skylighting` command when it is there. With a *name*, one of the two does it all: `irosashi` or `iro` is the one inside **zup**, and `skylighting`, `sky` or `pandoc` is the command.
 
