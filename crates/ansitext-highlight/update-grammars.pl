@@ -2,7 +2,8 @@
 
 # Make grammars/ from tm-grammars: the grammars in the list below, with
 # the source, the license and the hash of each in SOURCES.tsv, and the
-# texts of the licenses in LICENSES.txt.  It stops at a grammar whose
+# texts of the licenses in LICENSES.txt.  The changes of our own are in
+# patches/NAME.patch, and the hash is of the changed one.  It stops at a grammar whose
 # license is not a permissive one which is known here.
 #
 # usage: ./update-grammars.pl [DIRECTORY of textmate-grammars-themes]
@@ -136,8 +137,13 @@ unlink glob "$out/*.json";
 my @sources;
 my %text;
 for my $name (sort @GRAMMARS) {
-    my $json = slurp("$package/grammars/$name.json");
-    spew("$out/$name.json", $json);
+    spew("$out/$name.json", slurp("$package/grammars/$name.json"));
+    my $patch = dirname($out) . "/patches/$name.patch";
+    if (-f $patch) {
+	system('patch', '-s', "$out/$name.json", $patch) == 0
+	    or die "$patch: failed\n";
+    }
+    my $json = slurp("$out/$name.json");
     push @sources, join "\t", $name, $license{$name}, $source{$name}, sha256_hex($json);
     my($url, $text) = $block{$name}->@*;
     $text =~ s/\r\n?/\n/g;

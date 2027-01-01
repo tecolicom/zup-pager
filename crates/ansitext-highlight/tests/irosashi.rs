@@ -106,6 +106,50 @@ fn names() {
     assert_eq!(file("dir/Dockerfile").as_deref(), Some("docker"));
 }
 
+/// What is added to the grammar of Perl (patches/perl.patch): the comments in
+/// the regexes of many lines, and the numbers
+#[test]
+fn perl() {
+    const COMMENT: &str = "\x1b[38;2;96;160;176;3m";
+    const NUMBER: &str = "\x1b[38;2;64;160;112m";
+    let h = iro();
+    let color = |t: &str| {
+        let out = highlight_file(&h, "a.pl", t).unwrap();
+        assert_eq!(strip(&out), t);
+        out
+    };
+    for (begin, end) in [
+        ("qr{", "}x"),
+        ("qr(", ")x"),
+        ("$y =~ m{", "}x"),
+        ("$y =~ s{", "}{}x"),
+        ("qr{ (?<a> b )", "}x"),
+    ] {
+        let out = color(&format!(
+            "my $x = {begin}\n  # one (two)\n  (?: a {{2}} # three\n    [ #b] \\# ) # four's\n{end};\nprint \"a\";\n"
+        ));
+        for c in ["# one (two)", "# three", "# four's"] {
+            assert!(
+                out.contains(&format!("{COMMENT}{c}\x1b[0m")),
+                "{begin} {c}: {out:?}"
+            );
+        }
+        assert_eq!(out.matches(COMMENT).count(), 3, "{begin}: {out:?}");
+        assert!(out.contains("m\"a\"\x1b[0m;"), "{begin}: {out:?}");
+    }
+    // not a comment in a line: it may be without /x
+    assert!(!color("my $x = qr{a # b};\n").contains(COMMENT));
+    for n in ["1", "0x1F", "1_000", "3.14", "1e-5", ".5", "0b101"] {
+        let out = color(&format!("$a = {n};\n"));
+        assert!(out.contains(&format!("{NUMBER}{n}\x1b[0m")), "{out:?}");
+    }
+    let out = color("for (1..10) { $x1[2] = $1 . \"3\" . a4 }\n");
+    for n in ["1", "10", "2"] {
+        assert!(out.contains(&format!("{NUMBER}{n}\x1b[0m")), "{out:?}");
+    }
+    assert_eq!(out.matches(NUMBER).count(), 3, "{out:?}");
+}
+
 const SAMPLE: &str = "# a \"b\" 'c' /* d */ // e\n<a href=\"x\">1 + 2</a>\n\
     def f(x): { return 10; }\nlet $y = `z`;\n\n\tend -- \u{65e5}\u{672c}\u{8a9e}\n";
 

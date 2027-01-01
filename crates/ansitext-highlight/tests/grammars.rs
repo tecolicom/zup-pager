@@ -80,7 +80,7 @@ fn no_copyleft() {
     }
 }
 
-/// They are as they came; `update-grammars.pl` makes the record
+/// They are what `update-grammars.pl` made, which makes the record too
 #[test]
 fn hashes() {
     for [name, _, _, hash] in sources() {
