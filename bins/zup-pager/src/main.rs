@@ -11,6 +11,7 @@ mod stream;
 
 use ansitext_color::Config;
 use ansitext_column::Place;
+use ansitext_highlight::Highlighter;
 use ansitext_markdown::Level;
 use ansitext_tools::CliError;
 use ansitext_tools::column_opts::{Action as ColumnAction, ColumnOpts, parse_column_opts};
@@ -22,6 +23,7 @@ use std::io::{self, IsTerminal, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Child, ExitCode, Stdio};
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
@@ -150,12 +152,9 @@ fn debug_head(o: &ZupOpts, args: &[String], skylighting: bool) {
     eprintln!("debug: mode=file view ({why})");
     match &o.highlight {
         Some(h) => eprintln!(
-            "debug: highlight={h} command=skylighting {}",
-            if skylighting {
-                "found"
-            } else {
-                "not found: off"
-            }
+            "debug: highlight={} skylighting={}",
+            if h.is_empty() { "irosashi" } else { h },
+            if skylighting { "found" } else { "not found" }
         ),
         None => eprintln!("debug: highlight=off"),
     }
@@ -189,9 +188,11 @@ fn run() -> Result<u8, CliError> {
         config.clone(),
     )?;
     // and so is the name of the highlighter
-    if let Some(h) = &o.highlight {
-        ansitext_highlight::highlighter(h, false, None)?;
+    let highlighter: Option<Arc<dyn Highlighter>> = match &o.highlight {
+        Some(h) => ansitext_highlight::choose(h, config.rgb24, bg.as_deref(), skylighting)?,
+        None => None,
     }
+    .map(Arc::from);
     // the styles but that of nup show the text without ansicolumn
     if o.style != Style::Nup && !o.geometry {
         let pager = show_pager(&o);
@@ -201,14 +202,14 @@ fn run() -> Result<u8, CliError> {
         if o.dryrun {
             return print(&pager.map_or(String::new(), |p| p + "\n"));
         }
-        return show(&o, &names, size, config, bg.as_deref());
+        return show(&o, &names, size, config, bg.as_deref(), highlighter);
     }
     Nup {
         o: &o,
         names,
         size,
         source,
-        skylighting,
+        highlighter,
         config,
         bg,
         rc: Rc::parse(default_rc::ANSICOLUMN),
@@ -225,7 +226,7 @@ struct Nup<'a> {
     /// The size of the terminal, and where it is from
     size: (usize, usize),
     source: term::Source,
-    skylighting: bool,
+    highlighter: Option<Arc<dyn Highlighter>>,
     config: Config,
     bg: Option<String>,
     /// The definitions built in ansicolumn; its rc file is not read: the
@@ -253,7 +254,7 @@ impl Nup<'_> {
             self.size,
             self.source,
             &env,
-            self.skylighting,
+            self.highlighter.is_some(),
             pager::less_features,
             stream,
         )
@@ -474,7 +475,7 @@ impl Nup<'_> {
         opts: &ColumnOpts,
         mdee: bool,
         images: Option<&image::Images>,
-    ) -> Result<(ansitext_markdown::Settings, Option<markdown::Sky>), CliError> {
+    ) -> Result<(ansitext_markdown::Settings, Option<markdown::Code>), CliError> {
         let (o, n) = (self.o, self.names.len());
         let mut cs = opts.settings(n, &self.config)?;
         if cs.parallel && cs.panes.is_none() {
@@ -504,8 +505,7 @@ impl Nup<'_> {
                 format!("{}:image", s.intact)
             };
         }
-        let sky = markdown::sky(o.highlight.as_deref(), self.config.rgb24, bg)?;
-        Ok((s, sky))
+        Ok((s, self.highlighter.clone().map(markdown::Code::new)))
     }
 
     /// Show the texts in the pager, again at another level of Markdown
@@ -549,18 +549,18 @@ impl Nup<'_> {
             for (i, input) in drawn.iter_mut().enumerate() {
                 let marks = marker.as_ref().map(|m| (m, i));
                 match &md {
-                    Some((s, sky)) if markdown::is_markdown(&input.name, o.markdown) => {
+                    Some((s, code)) if markdown::is_markdown(&input.name, o.markdown) => {
                         let s = &with_dir(s, &input.name, o.exec);
-                        input.text = markdown::format(&input.text, s, level, sky.as_ref(), marks);
+                        input.text = markdown::format(&input.text, s, level, code.as_ref(), marks);
                         input.highlight = false;
                     }
                     // a text to highlight is not marked: the marks would go
                     // to the highlighter; one which it does not color is
                     _ => {
-                        let sky = md.as_ref().and_then(|(_, sky)| sky.as_ref());
+                        let code = md.as_ref().and_then(|(_, code)| code.as_ref());
                         let highlighted = input.highlight
                             && input.name != "-"
-                            && sky.is_some_and(|h| h.knows(&input.name, &input.text));
+                            && code.is_some_and(|h| h.knows(&input.name, &input.text));
                         if let Some((m, i)) = marks
                             && !highlighted
                         {
@@ -573,7 +573,8 @@ impl Nup<'_> {
                 Some(m) if level != Level::Source => m,
                 _ => &opts,
             };
-            let text = column_text(layout, drawn, &self.config, self.bg.as_deref())?;
+            let highlighter = (layout.highlight.as_ref()).and(self.highlighter.as_deref());
+            let text = column_text(layout, drawn, &self.config, highlighter)?;
             // those sent once, before they are shown
             if let (Some(im), Some((s, _))) = (&images, &md) {
                 image::send_queued(im, &s.image.queue, &env);
@@ -635,7 +636,7 @@ struct Shown {
     inputs: Vec<Input>,
     /// The settings of Markdown and its highlighter, made once: the
     /// highlighter keeps the code it has colored, the images the PNGs
-    md: Option<(ansitext_markdown::Settings, Option<markdown::Sky>)>,
+    md: Option<(ansitext_markdown::Settings, Option<markdown::Code>)>,
     /// The layout of mdee, and that of the others
     md_opts: Option<ColumnOpts>,
     opts: ColumnOpts,
@@ -961,6 +962,7 @@ fn show(
     term: (usize, usize),
     config: Config,
     bg: Option<&str>,
+    highlighter: Option<Arc<dyn Highlighter>>,
 ) -> Result<u8, CliError> {
     let width = o.width.unwrap_or(term.0);
     let pager = show_pager(o);
@@ -997,11 +999,11 @@ fn show(
             s.image = image::settings(im, term, &env);
             queue = Some(s.image.queue.clone());
         }
-        let sky = markdown::sky(o.highlight.as_deref(), config.rgb24, bg)?;
+        let code = highlighter.map(markdown::Code::new);
         for input in &inputs {
             if markdown::is_markdown(&input.name, o.markdown) {
                 let s = with_dir(&s, &input.name, o.exec);
-                text += &markdown::format(&input.text, &s, level(o), sky.as_ref(), None);
+                text += &markdown::format(&input.text, &s, level(o), code.as_ref(), None);
             } else {
                 text += &input.text;
             }

@@ -4,6 +4,7 @@ use crate::CliError;
 use crate::column_opts::ColumnOpts;
 use ansitext_color::Config;
 use ansitext_column::{Document, layout};
+use ansitext_highlight::Highlighter;
 use std::io::Read;
 
 /// A text to lay out: the name of its file, the text, and whether the
@@ -44,22 +45,14 @@ pub fn read_inputs(prog: &str, files: &[String]) -> (Vec<Input>, u8) {
     (inputs, status)
 }
 
-/// The texts laid out by the options
+/// The texts laid out by the options, in the colors of the highlighter
 pub fn column_text(
     opts: &ColumnOpts,
     inputs: Vec<Input>,
     config: &Config,
-    term_bgcolor: Option<&str>,
+    highlighter: Option<&dyn Highlighter>,
 ) -> Result<String, CliError> {
     let settings = opts.settings(inputs.len(), config)?;
-    let highlighter = match &opts.highlight {
-        Some(name) => Some(ansitext_highlight::highlighter(
-            name,
-            config.rgb24,
-            term_bgcolor,
-        )?),
-        None => None,
-    };
     // --pages divides the text at form feeds in any case, and makes a
     // file of every part
     let formfeed =
@@ -69,7 +62,7 @@ pub fn column_text(
         let mut text = input.text;
         // not the standard input: Text::ANSI::Highlight reads only files
         if input.highlight
-            && let Some(h) = highlighter.as_ref().filter(|_| input.name != "-")
+            && let Some(h) = highlighter.filter(|_| input.name != "-")
             && let Some(colored) = ansitext_highlight::highlight_file(h, &input.name, &text)
         {
             text = colored;
@@ -98,5 +91,14 @@ pub fn column_output(
     // the options are checked before the files are read
     opts.settings(files.len().max(1), config)?;
     let (inputs, status) = read_inputs(prog, files);
-    Ok((column_text(opts, inputs, config, term_bgcolor)?, status))
+    let sky = match &opts.highlight {
+        Some(name) => Some(ansitext_highlight::highlighter(
+            name,
+            config.rgb24,
+            term_bgcolor,
+        )?),
+        None => None,
+    };
+    let sky = sky.as_ref().map(|h| h as &dyn Highlighter);
+    Ok((column_text(opts, inputs, config, sky)?, status))
 }

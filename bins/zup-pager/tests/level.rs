@@ -454,11 +454,11 @@ fn level_keys_with_real_less() {
     assert!(!screen.contains("Escaped: \\**not"));
 }
 
-// the place in a text which is not highlighted is found again: without
-// skylighting, and in a language it does not know
+// the place in a text which is not highlighted is found again: in no
+// language, and in one which no highlighter here knows
 #[test]
 fn level_position_in_a_text() {
-    for (name, path) in [("a.txt", None), ("a.pl", Some("/usr/bin:/bin"))] {
+    for (name, path) in [("a.txt", None), ("a.m4", Some("/usr/bin:/bin"))] {
         let dir = temp("text");
         let less = fake_less(&dir);
         let md = dir.join("a.md");
@@ -504,7 +504,7 @@ fn code_colored_once() {
     fs::write(dir.join("level.1"), "1").unwrap();
     let path = path_with(&dir);
     let out = run(
-        &["--pager", &less, md.to_str().unwrap()],
+        &["--highlight=sky", "--pager", &less, md.to_str().unwrap()],
         None,
         &[("PATH", &path)],
     );
@@ -537,7 +537,7 @@ fn code_colored_together() {
     let path = path_with(&dir);
     let start = std::time::Instant::now();
     let out = run(
-        &["--no-pager", md.to_str().unwrap()],
+        &["--highlight=sky", "--no-pager", md.to_str().unwrap()],
         None,
         &[("PATH", &path)],
     );

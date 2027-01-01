@@ -173,7 +173,8 @@ pub struct ZupOpts {
     pub stderr_color: String,
     pub debug: usize,
     pub dryrun: bool,
-    /// The highlighter: pandoc by default
+    /// The highlighter, `NAME[:STYLE]`; empty for the one inside, with
+    /// skylighting for the languages which it does not know
     pub highlight: Option<String>,
     /// The pager of `--pager`
     pub pager: Option<String>,
@@ -228,7 +229,7 @@ impl Default for ZupOpts {
             stderr_color: "R".into(),
             debug: 0,
             dryrun: false,
-            highlight: Some("pandoc".into()),
+            highlight: Some(String::new()),
             pager: None,
             no_pager: false,
             output: None,
@@ -383,7 +384,7 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "debug" => o.debug += 1,
             "dryrun" => o.dryrun = true,
             "alias" => {}
-            "highlight" => o.highlight = Some(if v.is_empty() { "pandoc".into() } else { v }),
+            "highlight" => o.highlight = Some(v),
             "no_highlight" => o.highlight = None,
             // the last one of the two wins
             "pager" => {

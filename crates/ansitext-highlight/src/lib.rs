@@ -530,6 +530,67 @@ pub fn highlighter(
     }
 }
 
+/// irosashi inside, and skylighting for the languages which have no
+/// grammar inside
+struct Auto {
+    iro: Irosashi,
+    sky: Option<Skylighting>,
+}
+
+impl Highlighter for Auto {
+    fn markdown(&self) -> bool {
+        true
+    }
+
+    fn language(&self, name: &str) -> Option<String> {
+        self.iro
+            .language(name)
+            .or_else(|| self.sky.as_ref()?.language(name))
+    }
+
+    fn highlight(&self, language: &str, text: &str) -> Option<String> {
+        if grammars::find(language).is_some() {
+            return self.iro.highlight(language, text);
+        }
+        self.sky.as_ref()?.highlight(language, text)
+    }
+}
+
+/// The highlighter of zup of `NAME[:STYLE]`: irosashi and iro are the
+/// one inside, the names of [`highlighter`] are skylighting, and no name
+/// is the one inside with skylighting for the other languages.
+/// `skylighting` is whether the command is there; without it there is
+/// no highlighter of its names.
+pub fn choose(
+    name: &str,
+    rgb24: bool,
+    term_bgcolor: Option<&str>,
+    skylighting: bool,
+) -> Result<Option<Box<dyn Highlighter>>, Error> {
+    let (kind, style) = name.split_once(':').unwrap_or((name, ""));
+    let inside = || {
+        let style = (!style.is_empty()).then(|| style.to_string());
+        Irosashi::new(rgb24, style, background_is_dark(term_bgcolor))
+    };
+    Ok(match kind {
+        "" => {
+            // a style which both have
+            let both = THEMES.iter().any(|(n, _)| *n == style);
+            let sky = if both { name } else { "" };
+            let sky = highlighter(sky, rgb24, term_bgcolor)?;
+            Some(Box::new(Auto {
+                iro: inside()?,
+                sky: skylighting.then_some(sky),
+            }))
+        }
+        "irosashi" | "iro" => Some(Box::new(inside()?)),
+        _ => {
+            let sky = highlighter(name, rgb24, term_bgcolor)?;
+            skylighting.then(|| Box::new(sky) as Box<dyn Highlighter>)
+        }
+    })
+}
+
 /// The code of a block in colors by the info of its fence, as the code
 /// in a fence is: by the name in the forms of pandoc (`{.sh}`) and by
 /// the other names of the languages too, and without the colors of the

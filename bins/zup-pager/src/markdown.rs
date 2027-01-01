@@ -3,7 +3,7 @@
 
 use crate::args::{Style, ZupOpts};
 use crate::position::Marker;
-use ansitext_highlight::{Skylighting, highlighter};
+use ansitext_highlight::Highlighter;
 use ansitext_markdown::{
     Document, Highlight, KeepTable, Level, Mode, NoHighlight, ParseOptions, RefillMode, Settings,
     TableStyle, render, render_lines,
@@ -11,6 +11,7 @@ use ansitext_markdown::{
 use ansitext_tools::CliError;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The names of the files of Markdown, without the case
 const EXTENSIONS: &[&str] = &["md", "markdown", "mkd", "mdown"];
@@ -220,26 +221,33 @@ pub fn settings(
 
 /// The highlighter of ansitext-highlight for the code blocks, which keeps what
 /// it has colored: a block is colored once, not again at another level
-pub struct Sky {
-    hl: Skylighting,
+pub struct Code {
+    hl: Arc<dyn Highlighter>,
     /// The colored code, by the language and the code
     memo: RefCell<HashMap<(String, String), Option<String>>>,
 }
 
-impl Sky {
+impl Code {
+    pub fn new(hl: Arc<dyn Highlighter>) -> Code {
+        Code {
+            hl,
+            memo: RefCell::default(),
+        }
+    }
+
     /// Whether it knows the language of a file, which it colors then
     pub fn knows(&self, file: &str, content: &str) -> bool {
-        ansitext_highlight::file_language(&self.hl, file, content).is_some()
+        ansitext_highlight::file_language(&*self.hl, file, content).is_some()
     }
 }
 
-impl Highlight for Sky {
+impl Highlight for Code {
     fn highlight(&self, lang: &str, code: &str) -> Option<String> {
         let key = (lang.to_string(), code.to_string());
         if let Some(c) = self.memo.borrow().get(&key) {
             return c.clone();
         }
-        let colored = ansitext_highlight::code(&self.hl, lang, code);
+        let colored = ansitext_highlight::code(&*self.hl, lang, code);
         self.memo.borrow_mut().insert(key, colored.clone());
         colored
     }
@@ -261,7 +269,7 @@ impl Highlight for Sky {
             return;
         }
         let n = std::thread::available_parallelism().map_or(2, |n| n.get().max(2));
-        let hl = &self.hl;
+        let hl = &*self.hl;
         for chunk in wanted.chunks(n) {
             let colored: Vec<Option<String>> = std::thread::scope(|scope| {
                 let threads: Vec<_> = chunk
@@ -281,22 +289,6 @@ impl Highlight for Sky {
     }
 }
 
-/// The highlighter of the code blocks, of `--highlight=NAME[:STYLE]`,
-/// when it is wanted and skylighting is there
-pub fn sky(
-    name: Option<&str>,
-    rgb24: bool,
-    term_bgcolor: Option<&str>,
-) -> Result<Option<Sky>, CliError> {
-    let Some(name) = name.filter(|_| crate::is_command("skylighting")) else {
-        return Ok(None);
-    };
-    Ok(Some(Sky {
-        hl: highlighter(name, rgb24, term_bgcolor)?,
-        memo: RefCell::default(),
-    }))
-}
-
 /// The text of a file of Markdown, formatted in the stage
 ///
 /// With a marker and the number of the file, every line which is not
@@ -308,11 +300,11 @@ pub fn format(
     text: &str,
     s: &Settings,
     level: Level,
-    sky: Option<&Sky>,
+    code: Option<&Code>,
     marks: Option<(&Marker, usize)>,
 ) -> String {
     let doc = Document::parse(text, &ParseOptions::default());
-    let hl: &dyn Highlight = match sky {
+    let hl: &dyn Highlight = match code {
         Some(h) => h,
         None => &NoHighlight,
     };

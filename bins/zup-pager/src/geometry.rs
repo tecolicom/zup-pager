@@ -516,7 +516,10 @@ pub fn plan(
     }
     let mut ac_args = vec![];
     if highlight && let Some(name) = &o.highlight {
-        ac_args.push(format!("--highlight={name}"));
+        ac_args.push(match name.as_str() {
+            "" => "--highlight".into(),
+            name => format!("--highlight={name}"),
+        });
     }
     ac_args.extend(border);
     ac_args.extend(["--cm=BORDER=L13".into(), "-DBP".into()]);

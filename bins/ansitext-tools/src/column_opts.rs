@@ -141,8 +141,17 @@ pub const TABSTYLES: &[&str] = &[
     "white-arrow",
 ];
 
-/// The names `--highlight` takes, before `:STYLE`
-pub const HIGHLIGHTERS: &[&str] = &["pandoc", "skylighting", "sky", "sourcehighlight", "gnu"];
+/// The names `--highlight` takes, before `:STYLE`; the first two are for
+/// zup only
+pub const HIGHLIGHTERS: &[&str] = &[
+    "irosashi",
+    "iro",
+    "pandoc",
+    "skylighting",
+    "sky",
+    "sourcehighlight",
+    "gnu",
+];
 
 /// Whether the name is of a highlighter
 pub fn is_highlighter(name: &str) -> bool {
