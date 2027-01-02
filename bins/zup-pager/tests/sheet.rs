@@ -104,6 +104,8 @@ fn colors() {
         );
     }
     assert_eq!(sheet("--sheet"), sheet("--sheet=white"));
+    assert_eq!(sheet("--sheet=light"), sheet("--sheet"));
+    assert_eq!(sheet("--sheet=dark"), sheet("--sheet=black"));
     let ivory = sheet("--sheet=ivory");
     assert!(ivory.contains("48;2;255;255;240"), "{ivory:?}");
     assert_eq!(ivory, sheet("--sheet=#fffff0"));

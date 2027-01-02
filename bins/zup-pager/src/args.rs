@@ -358,13 +358,13 @@ pub struct Sheet {
 }
 
 impl Sheet {
-    /// The sheet of a color: one of the boards, the name of a color, or
+    /// The sheet of a color: light or dark, one of the boards, the name of a color, or
     /// a color as in --cm
     fn new(color: &str) -> Result<Sheet, CliError> {
         let named = format!("<{color}>");
         let bg = match color {
-            "" | "white" => "L24",
-            "black" => "L05",
+            "" | "light" | "white" => "L24",
+            "dark" | "black" => "L05",
             "green" => "(30,77,43)",
             "slate" => "<dark_slategray>",
             _ if ansitext_color::color_object(&named).is_ok() => &named,
