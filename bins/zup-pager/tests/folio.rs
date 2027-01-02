@@ -144,6 +144,9 @@ fn code() {
         // not in the file as it is, nor without the folio
         assert!(!run(&dir, &["c.md"]).contains(block));
     }
+    // the name of the language was too dark to read on a dark one
+    let out = run(&dir, &["--folio=black", "a.md"]);
+    assert!(out.contains("38;2;152;152;152mjson"), "{out:?}");
     let out = run(&dir, &["--folio", "--cm=code_block=/500;E", "c.md"]);
     assert!(
         out.contains("48;5;196") && !out.contains("226;226;226"),

@@ -401,9 +401,9 @@ impl Folio {
     }
 
     /// The colors of the code in Markdown, which are seen on the folio
-    pub fn code_colors(&self) -> [(&'static str, String); 4] {
+    pub fn code_colors(&self) -> Vec<(&'static str, String)> {
         let inline = self.shade(10);
-        [
+        let mut colors = vec![
             ("code_mark", self.shade(35)),
             ("code_tick", format!("{}/{inline}", self.shade(45))),
             ("code_block", format!("/{};E", self.shade(5))),
@@ -411,7 +411,12 @@ impl Folio {
                 "code_inline",
                 format!("{}/{inline}", if self.light { "L00" } else { "L25" }),
             ),
-        ]
+        ];
+        // that of the light mode is seen on a light one
+        if !self.light {
+            colors.push(("code_info", self.shade(50)));
+        }
+        colors
     }
 
     /// TEXT of --cm
