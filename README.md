@@ -20,6 +20,10 @@ Two files, one above the other, each in a row of pages (`zup -L -C2,2`):
 
 ![Two source files in rows of pages](docs/images/lateral.png)
 
+Light pages in a dark terminal, as the leaves of a book (`zup --folio`):
+
+![The README of zup on light pages in a dark terminal](docs/images/folio.png)
+
 ## Install
 
 With Homebrew, on macOS and Linux:
@@ -47,6 +51,7 @@ zup README.md                 # Markdown, in columns
 zup -L src/main.rs            # a row of pages, scrolled sideways
 zup -V en.txt ja.txt          # files side by side
 zup -C2,2 file.txt            # two columns and two rows
+zup --folio README.md         # on light pages in a dark terminal
 zup -e make test              # the output of a command
 zup -s cat README.md          # Markdown to the standard output
 zup --no-pager README.md      # without less
@@ -64,6 +69,8 @@ export MANPAGER=zup MANWIDTH=80
 ```
 
 `MANWIDTH` makes the lines of the page fit in a column; without it, `man` may make them as wide as the terminal.
+
+`--folio` without a color makes the pages the opposite of the terminal, which is known by `TERM_BGCOLOR`, as `#000000`, and light when that is not set. `--folio=light`, `--folio=dark` or a color as `--folio=ivory` chooses them. To have them always, write `option default --folio` in `~/.config/zup/zuprc`.
 
 `zup --help` lists the options. The [manual](https://github.com/tecolicom/zup-pager/blob/main/docs/zup.1.md), also shown by `man zup` when it is installed by Homebrew, describes each of them, the keys and the settings.
 
