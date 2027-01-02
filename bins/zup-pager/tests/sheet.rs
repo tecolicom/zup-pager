@@ -1,4 +1,4 @@
-//! The boards: a background in the panes with their margins, and no
+//! --sheet: a background in the panes with their margins, and no
 //! border but the blank one around them.
 
 mod common;
@@ -21,7 +21,7 @@ fn run(dir: &Temp, args: &[&str]) -> String {
     String::from_utf8(output(&mut cmd, None).stdout).unwrap()
 }
 
-/// What is on the background of the board is in { }
+/// What is on the background of the sheet is in { }
 fn shown(text: &str) -> Vec<String> {
     let mut out = String::new();
     let mut on = false;
@@ -48,9 +48,9 @@ fn shown(text: &str) -> Vec<String> {
 /// The margins have the background, and the frame has none
 #[test]
 fn margins() {
-    let dir = files("board-margins");
-    for board in ["white", "black", "green", "slate"] {
-        let out = run(&dir, &[&format!("--{board}-board"), "a.txt"]);
+    let dir = files("sheet-margins");
+    for sheet in ["", "=black", "=ivory", "=#fffff0"] {
+        let out = run(&dir, &[&format!("--sheet{sheet}"), "a.txt"]);
         let lines = shown(&out);
         assert!(
             !lines[0].contains('{') && lines[0].contains("1/"),
@@ -66,18 +66,18 @@ fn margins() {
         );
         assert!(lines[2].ends_with("  }  "), "{lines:?}");
         assert!(!out.contains(['▄', '█', '─', '━']), "{out:?}");
-        // the label, an empty line of the board, the text, and another
+        // the label, an empty line of the sheet, the text, and another
         assert_eq!(lines.len(), 5, "{lines:?}");
         assert_eq!(lines[4], lines[1]);
     }
 }
 
-/// The colors follow the board and not the terminal
+/// The colors follow the sheet and not the terminal
 #[test]
 fn mode() {
-    let dir = files("board-mode");
-    let light = run(&dir, &["--white-board", "a.md"]);
-    let dark = run(&dir, &["--black-board", "a.md"]);
+    let dir = files("sheet-mode");
+    let light = run(&dir, &["--sheet", "a.md"]);
+    let dark = run(&dir, &["--sheet=black", "a.md"]);
     assert!(light.contains("38;2;64;160;112m1"), "{light:?}");
     assert!(!dark.contains("38;2;64;160;112m1"), "{dark:?}");
 }
@@ -85,9 +85,37 @@ fn mode() {
 /// The options of the user win
 #[test]
 fn options_win() {
-    let dir = files("board-options_win");
-    let out = run(&dir, &["--bs=box", "--white-board", "a.txt"]);
+    let dir = files("sheet-options_win");
+    let out = run(&dir, &["--bs=box", "--sheet", "a.txt"]);
     assert!(out.contains('┌'), "{out:?}");
-    let out = run(&dir, &["--cm=TEXT=000/F00", "--white-board", "a.txt"]);
+    let out = run(&dir, &["--cm=TEXT=000/F00", "--sheet", "a.txt"]);
     assert!(!out.contains("48;5;255"), "{out:?}");
+}
+
+/// The colors, and the names of the boards
+#[test]
+fn colors() {
+    let dir = files("sheet-colors");
+    let sheet = |a: &str| run(&dir, &[a, "a.txt"]);
+    for c in ["white", "black", "green", "slate"] {
+        assert_eq!(
+            sheet(&format!("--{c}-board")),
+            sheet(&format!("--sheet={c}"))
+        );
+    }
+    assert_eq!(sheet("--sheet"), sheet("--sheet=white"));
+    let ivory = sheet("--sheet=ivory");
+    assert!(ivory.contains("48;2;255;255;240"), "{ivory:?}");
+    assert_eq!(ivory, sheet("--sheet=#fffff0"));
+    // the last one wins, as over one in zuprc
+    let plain = run(&dir, &["a.txt"]);
+    assert_eq!(run(&dir, &["--sheet", "--no-sheet", "a.txt"]), plain);
+    let mut cmd = zup();
+    let out = output(
+        cmd.args(["--no-pager", "--sheet=nosuch", "a.txt"])
+            .current_dir(dir.to_path_buf()),
+        None,
+    );
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--sheet: no such color 'nosuch'"));
 }

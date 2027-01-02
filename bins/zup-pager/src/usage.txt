@@ -40,10 +40,13 @@ Style Options:
     --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and
                             BORDER of the panes, h1 and the others
                             of Markdown, STDERR of -e (default: R)
-         --white-board      black on white board
-         --black-board      white on black board
-         --green-board      white on green board
-         --slate-board      white on dark slate board
+         --sheet[=#]        text on sheets of a color: white (default),
+                            black, green, slate, ivory or any other
+         --no-sheet         no sheets
+         --white-board      same as --sheet=white
+         --black-board      same as --sheet=black
+         --green-board      same as --sheet=green
+         --slate-board      same as --sheet=slate
     --hi --highlight[=#]    syntax highlight of files (default: on)
          --no-highlight     disable syntax highlight (--no-hi)
     --ls --line-style=#     none, truncate, wrap or wordwrap

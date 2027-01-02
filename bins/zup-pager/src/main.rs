@@ -177,9 +177,9 @@ fn run() -> Result<u8, CliError> {
     } else {
         o.files.clone()
     };
-    // the colors are for the board, and not for the terminal around it
-    let bg = match o.board {
-        Some(b) if o.style == Style::Nup => Some(b.bg.to_string()),
+    // the colors are for the sheet, and not for the terminal around it
+    let bg = match &o.sheet {
+        Some(s) if o.style == Style::Nup => Some(s.background().to_string()),
         _ => env("TERM_BGCOLOR"),
     };
     let config = Config::from_env(env);

@@ -234,10 +234,13 @@ A single option can be given without \f[CR]\-\-\f[R], as
 \-\-cm \-\-colormap=#       color mapping (LABEL=COLOR): TEXT and
                         BORDER of the panes, h1 and the others
                         of Markdown, STDERR of \-e (default: R)
-     \-\-white\-board      black on white board
-     \-\-black\-board      white on black board
-     \-\-green\-board      white on green board
-     \-\-slate\-board      white on dark slate board
+     \-\-sheet[=#]        text on sheets of a color: white (default),
+                        black, green, slate, ivory or any other
+     \-\-no\-sheet         no sheets
+     \-\-white\-board      same as \-\-sheet=white
+     \-\-black\-board      same as \-\-sheet=black
+     \-\-green\-board      same as \-\-sheet=green
+     \-\-slate\-board      same as \-\-sheet=slate
 \-\-hi \-\-highlight[=#]    syntax highlight of files (default: on)
      \-\-no\-highlight     disable syntax highlight (\-\-no\-hi)
 \-\-ls \-\-line\-style=#     none, truncate, wrap or wordwrap
@@ -280,8 +283,19 @@ red, \f[CR]DB\f[R] is bold blue, \f[CR]W/R\f[R] is white on red, and
 \f[CR]<orange>\f[R] is a name.
 .RE
 .TP
+\f[B]\-\-sheet\f[R][=\f[I]color\f[R]], \f[B]\-\-no\-sheet\f[R]
+Show the text on sheets of a color, side by side, without a border.
+It is good for reading a document on light sheets in a dark terminal.
+The color is \f[CR]white\f[R] when it is left out; \f[CR]black\f[R],
+\f[CR]green\f[R], \f[CR]slate\f[R], a name as \f[CR]ivory\f[R], or a
+color as \f[CR]#fffff0\f[R] may be given.
+The colors of the text, Markdown and the code are chosen for the sheet,
+and not for the background of the terminal.
+\f[B]\-\-border\-style\f[R] and \f[B]\-\-colormap\f[R] are used in place
+of those of the sheet.
+.TP
 \f[B]\-\-white\-board\f[R], \f[B]\-\-black\-board\f[R], \f[B]\-\-green\-board\f[R], \f[B]\-\-slate\-board\f[R]
-Colors which look like a board.
+The same as \f[B]\-\-sheet\f[R] of the color.
 .TP
 \f[B]\-\-hi\f[R][=\f[I]name\f[R]], \f[B]\-\-highlight\f[R][=\f[I]name\f[R]], \f[B]\-\-no\-highlight\f[R]
 Color the source files and the code in Markdown by their syntax.

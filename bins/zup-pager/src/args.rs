@@ -46,6 +46,8 @@ const SPECS: &[Spec] = &[
     spec("boundary", &[], Kind::Required),
     spec("colormap", &["cm"], Kind::Required),
     spec("page_number", &[], Kind::Negatable),
+    spec("sheet", &[], Kind::Attached),
+    spec("no_sheet", &[], Kind::Flag),
     spec("white_board", &[], Kind::Flag),
     spec("black_board", &[], Kind::Flag),
     spec("green_board", &[], Kind::Flag),
@@ -199,8 +201,7 @@ pub struct ZupOpts {
     /// The width of the layout, when it is a number
     pub width: Option<usize>,
     pub border_style: Option<String>,
-    /// --white-board and the others
-    pub board: Option<&'static Board>,
+    pub sheet: Option<Sheet>,
     pub page_number: bool,
     /// The names of the files, when there are more than one
     pub filename: Option<FileName>,
@@ -246,7 +247,7 @@ impl Default for ZupOpts {
             pane_width: 85,
             width: None,
             border_style: None,
-            board: None,
+            sheet: None,
             page_number: true,
             geometry: false,
             filename: Some(FileName::Base),
@@ -348,29 +349,59 @@ pub fn split_exec(mut argv: Vec<String>) -> (Vec<String>, Vec<String>) {
     (argv, vec![])
 }
 
-/// The colors of a board
-#[derive(Debug)]
-pub struct Board {
-    name: &'static str,
+/// --sheet: the text on sheets of a color
+#[derive(Clone, Debug)]
+pub struct Sheet {
+    /// The background
+    color: String,
+    light: bool,
+}
+
+impl Sheet {
+    /// The sheet of a color: one of the boards, the name of a color, or
+    /// a color as in --cm
+    fn new(color: &str) -> Result<Sheet, CliError> {
+        let named = format!("<{color}>");
+        let bg = match color {
+            "" | "white" => "L24",
+            "black" => "L05",
+            "green" => "(30,77,43)",
+            "slate" => "<dark_slategray>",
+            _ if ansitext_color::color_object(&named).is_ok() => &named,
+            _ => color,
+        };
+        // L00 to L25: the grays from black to white
+        let gray = bg
+            .strip_prefix('L')
+            .filter(|n| n.len() == 2)
+            .and_then(|n| n.parse::<u8>().ok())
+            .filter(|&n| n <= 25);
+        let light = match gray {
+            Some(n) => n > 12,
+            None => ansitext_color::color_object(bg)
+                .map(|rgb| ansitext_color::luminance(rgb) >= 50.0)
+                .map_err(|_| invalid(format!("--sheet: no such color '{color}'")))?,
+        };
+        Ok(Sheet {
+            color: bg.into(),
+            light,
+        })
+    }
+
     /// TEXT of --cm
-    text: &'static str,
+    fn text(&self) -> String {
+        let fg = if self.light { "000" } else { "555" };
+        format!("{fg}/{}", self.color)
+    }
+
     /// What the other colors are chosen for, as TERM_BGCOLOR
-    pub bg: &'static str,
+    pub fn background(&self) -> &'static str {
+        if self.light { "#ffffff" } else { "#000000" }
+    }
 }
-
-const fn board(name: &'static str, text: &'static str, bg: &'static str) -> Board {
-    Board { name, text, bg }
-}
-
-const BOARDS: &[Board] = &[
-    board("white_board", "000/L24", "#ffffff"),
-    board("black_board", "555/L05", "#000000"),
-    board("green_board", "555/(30,77,43)", "#000000"),
-    board("slate_board", "555/<dark_slategray>", "#000000"),
-];
 
 /// A wide frame, blank, and without the bottom
-const BOARD_BORDER: &str = "very-fat-frame:-lcrtb:lcrt";
+const SHEET_BORDER: &str = "very-fat-frame:-lcrtb:lcrt";
 
 /// Read the arguments of nup: the options can follow the files
 pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
@@ -411,6 +442,8 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "debug" => o.debug += 1,
             "dryrun" => o.dryrun = true,
             "alias" => {}
+            "sheet" => o.sheet = Some(Sheet::new(&v)?),
+            "no_sheet" => o.sheet = None,
             "highlight" => o.highlight = Some(v),
             "no_highlight" => o.highlight = None,
             // the last one of the two wins
@@ -517,7 +550,7 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             }
             "page_number" => o.page_number = on,
             "white_board" | "black_board" | "green_board" | "slate_board" => {
-                o.board = BOARDS.iter().find(|b| b.name == name)
+                o.sheet = Some(Sheet::new(name.trim_end_matches("_board"))?)
             }
             n if n.len() == 1 && n.as_bytes()[0].is_ascii_digit() => o.pane = Some(n.into()),
             "markdown" => o.markdown = Some(on),
@@ -566,9 +599,9 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
     }
     // before the options given, which win
     let mut first = vec!["--paint-margin".to_string()];
-    if let Some(b) = o.board {
-        o.border_style.get_or_insert_with(|| BOARD_BORDER.into());
-        first.push(format!("--cm=TEXT={}", b.text));
+    if let Some(sheet) = &o.sheet {
+        o.border_style.get_or_insert_with(|| SHEET_BORDER.into());
+        first.push(format!("--cm=TEXT={}", sheet.text()));
         first.push("--inset=2,2,1,1".into());
     }
     o.pass.splice(0..0, first);

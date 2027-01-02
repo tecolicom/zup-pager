@@ -162,10 +162,13 @@ The options may be given after the names of the files too. `--` ends the options
     --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and
                             BORDER of the panes, h1 and the others
                             of Markdown, STDERR of -e (default: R)
-         --white-board      black on white board
-         --black-board      white on black board
-         --green-board      white on green board
-         --slate-board      white on dark slate board
+         --sheet[=#]        text on sheets of a color: white (default),
+                            black, green, slate, ivory or any other
+         --no-sheet         no sheets
+         --white-board      same as --sheet=white
+         --black-board      same as --sheet=black
+         --green-board      same as --sheet=green
+         --slate-board      same as --sheet=slate
     --hi --highlight[=#]    syntax highlight of files (default: on)
          --no-highlight     disable syntax highlight (--no-hi)
     --ls --line-style=#     none, truncate, wrap or wordwrap
@@ -182,8 +185,11 @@ The options may be given after the names of the files too. `--` ends the options
 
     The colors are written as in Term::ANSIColor::Concise: `R` is red, `DB` is bold blue, `W/R` is white on red, and `<orange>` is a name.
 
+**--sheet**[=*color*], **--no-sheet**
+:   Show the text on sheets of a color, side by side, without a border. It is good for reading a document on light sheets in a dark terminal. The color is `white` when it is left out; `black`, `green`, `slate`, a name as `ivory`, or a color as `#fffff0` may be given. The colors of the text, Markdown and the code are chosen for the sheet, and not for the background of the terminal. **--border-style** and **--colormap** are used in place of those of the sheet.
+
 **--white-board**, **--black-board**, **--green-board**, **--slate-board**
-:   Colors which look like a board.
+:   The same as **--sheet** of the color.
 
 **--hi**[=*name*], **--highlight**[=*name*], **--no-highlight**
 :   Color the source files and the code in Markdown by their syntax. This is the default. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a source file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
