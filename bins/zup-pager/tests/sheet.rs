@@ -88,8 +88,11 @@ fn options_win() {
     let dir = files("sheet-options_win");
     let out = run(&dir, &["--bs=box", "--sheet", "a.txt"]);
     assert!(out.contains('┌'), "{out:?}");
-    let out = run(&dir, &["--cm=TEXT=000/F00", "--sheet", "a.txt"]);
-    assert!(!out.contains("48;5;255"), "{out:?}");
+    let out = run(&dir, &["--cm=TEXT=000/500", "--sheet", "a.txt"]);
+    assert!(
+        out.contains("48;5;196") && !out.contains("48;5;255"),
+        "{out:?}"
+    );
 }
 
 /// The colors, and the names of the boards
