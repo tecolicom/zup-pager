@@ -279,6 +279,38 @@ fn image_kept_in_a_pane() {
     }
 }
 
+/// The empty lines of --inset are not of the room of an image
+#[test]
+fn image_kept_with_the_inset() {
+    let d = temp("inset");
+    image::RgbImage::new(200, 2000)
+        .save(d.join("tall.png"))
+        .unwrap();
+    fs::write(d.join("i.md"), "a\n\n![a](tall.png)\n\nb\n").unwrap();
+    let f = file(&d, "i.md");
+    for (args, page) in [
+        (vec![], 19),
+        (vec!["--white-board"], 19),
+        (vec!["--white-board", "--page=14"], 14),
+        (vec!["--ac", "--inset=1,1,3,3", "--"], 19),
+    ] {
+        let mut a = vec!["--no-pager", "--image", "-C1", "--no-auto-paginate"];
+        a.extend(&args);
+        a.push(&f);
+        let out = stdout(&run(&a, &[("COLUMNS", "100"), ("LINES", "20")]));
+        let on = |c: &str| -> Vec<usize> {
+            let at = out.lines().enumerate().filter(|(_, l)| l.contains(c));
+            at.map(|(i, _)| i / page).collect()
+        };
+        let (line, rows) = (on("tall.png"), on("\u{10EEEE}"));
+        assert!(!rows.is_empty(), "{args:?}");
+        assert!(
+            rows.iter().all(|p| *p == line[0]),
+            "{args:?}: {line:?} {rows:?}"
+        );
+    }
+}
+
 #[test]
 fn mixed_text_unchanged() {
     let d = temp("mixed");

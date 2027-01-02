@@ -15,7 +15,7 @@ fn files(name: &str) -> Temp {
 fn run(dir: &Temp, args: &[&str]) -> String {
     let mut cmd = zup();
     cmd.env("COLORTERM", "truecolor")
-        .args(["--no-pager", "-C2", "-S20", "--page=4"])
+        .args(["--no-pager", "-C2", "-S20", "--page=5"])
         .args(args)
         .current_dir(dir.to_path_buf());
     String::from_utf8(output(&mut cmd, None).stdout).unwrap()
@@ -57,18 +57,18 @@ fn margins() {
             "{lines:?}"
         );
         assert!(
-            lines[1].starts_with("  {   ") && !lines[1].contains("one"),
+            lines[1].starts_with("  {    ") && !lines[1].contains("one"),
             "{lines:?}"
         );
         assert!(
-            lines[2].starts_with("  { one ") && lines[2].contains(" }  {"),
+            lines[2].starts_with("  {  one ") && lines[2].contains("  }  {"),
             "{lines:?}"
         );
-        assert!(lines[2].ends_with(" }  "), "{lines:?}");
+        assert!(lines[2].ends_with("  }  "), "{lines:?}");
         assert!(!out.contains(['▄', '█', '─', '━']), "{out:?}");
-        // four rows: that of the label, an empty one of the board, and the text
-        assert_eq!(lines.len(), 4, "{lines:?}");
-        assert!(lines[3].contains('{'), "{lines:?}");
+        // the label, an empty line of the board, the text, and another
+        assert_eq!(lines.len(), 5, "{lines:?}");
+        assert_eq!(lines[4], lines[1]);
     }
 }
 
