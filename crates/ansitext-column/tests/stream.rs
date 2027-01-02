@@ -168,6 +168,37 @@ fn stream_same_as_layout_one_pane_no_page() {
     same(&seq(1, 100), &s);
     same(&paragraphs(), &s);
     same(&format!("\n\n{}\n\n", seq(1, 5)), &s);
+    same("   \n", &s);
+}
+
+#[test]
+fn stream_same_as_layout_one_pane_with_border() {
+    // the top is drawn with the first line, and the bottom at the end
+    for (style, blank) in [
+        ("box", (0, 0)),
+        ("heavy-box", (1, 1)),
+        ("very-fat-frame:-lcrtb:lcrt", (1, 1)),
+        ("very-fat-frame:-lcrtb:lcrt", (0, 0)),
+    ] {
+        for fillup in [Fillup::None, Fillup::Pane] {
+            let mut s = doc_settings(80, 1, 0);
+            s.border = Some(Border::parse(style).unwrap().with_inset(2, 2));
+            s.blank = blank;
+            s.fillup = fillup;
+            same(&seq(1, 100), &s);
+            same("one\n", &s);
+            same("", &s);
+            same("   \n", &s);
+            same(&paragraphs(), &s);
+            same(&format!("\n  \n{}\n\n", seq(1, 5)), &s);
+        }
+    }
+    let mut s = doc_settings(80, 1, 0);
+    s.blank = (1, 1);
+    let mut st = Stream::new(&s, "-").unwrap();
+    assert_eq!(st.push("one").unwrap().len(), 3);
+    assert_eq!(st.push("two").unwrap().len(), 1);
+    assert_eq!(st.finish().unwrap().len(), 2);
 }
 
 #[test]
