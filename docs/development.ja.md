@@ -2,7 +2,7 @@
 
 このリポジトリを直す人のための文書。使い方は [README](../README.md) と [マニュアル](zup.1.md) にある。
 
-zup は、Perl の [App::nup](https://metacpan.org/pod/App::nup) 2.08 と [App::mdee](https://metacpan.org/pod/App::mdee) 2.00 の表示を一つにしたコマンド。土台のライブラリは、[Text::ANSI::Fold](https://metacpan.org/pod/Text::ANSI::Fold) 2.47（のあとの `5bf1cc0` まで）、[App::ansifold](https://metacpan.org/pod/App::ansifold) 1.43、[App::ansicolumn](https://metacpan.org/pod/App::ansicolumn) 2.04 と同じ結果を返す（違いは「Perl 版との違い」）。
+zup は、Perl の [App::nup](https://metacpan.org/pod/App::nup) 2.08 と [App::mdee](https://metacpan.org/pod/App::mdee) 2.00 の表示を一つにしたコマンド。土台のライブラリは、[Text::ANSI::Fold](https://metacpan.org/pod/Text::ANSI::Fold) 2.47（のあとの `8780815` まで）、[App::ansifold](https://metacpan.org/pod/App::ansifold) 1.43、[App::ansicolumn](https://metacpan.org/pod/App::ansicolumn) 2.04 と同じ結果を返す（違いは「Perl 版との違い」）。
 
 | | 内容 |
 |---|---|
