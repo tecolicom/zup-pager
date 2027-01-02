@@ -35,7 +35,7 @@ The most common options are these. See [OPTIONS] for all of them.
 
 **zup** lays out text in as many columns as the terminal has room for, divides it into pages as high as the screen, and shows them with `less`(1).
 
-A file whose name ends with `.md`, `.markdown`, `.mkd` or `.mdown` is formatted as Markdown: the headings and the code are colored, the paragraphs are joined and folded, the tables are drawn with rules, and the images are shown in the terminals which can. Other files are shown as they are, and source files are colored by their syntax when the `skylighting` command is installed.
+A file whose name ends with `.md`, `.markdown`, `.mkd` or `.mdown` is formatted as Markdown: the headings and the code are colored, the paragraphs are joined and folded, the tables are drawn with rules, and the images are shown in the terminals which can. Other files are shown as they are, and source files are colored by their syntax.
 
 The arguments are always files. Without a file, or for the name `-`, the standard input is read; without a file on a terminal, the usage is shown. A command is run only with **-e**.
 
