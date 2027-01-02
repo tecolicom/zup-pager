@@ -628,8 +628,9 @@ impl ColumnOpts {
                 let bad = || column_error(ColumnError::BadInset(i.clone()));
                 let num = |x: &str| {
                     (!x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()))
-                        .then(|| x.parse::<usize>().ok())
+                        .then(|| x.parse::<u16>().ok())
                         .flatten()
+                        .map(usize::from)
                 };
                 // LEFT[,RIGHT[,TOP[,BOTTOM]]]; the lines are none when left out
                 let n: Vec<usize> = i

@@ -61,6 +61,12 @@ fn errors() {
         o.settings(1, &Default::default()).unwrap_err().message,
         "x: Invalid inset."
     );
+    // not more than a terminal can have
+    let (o, _) = opts(&["--inset=0,0,18446744073709551615,0", "-B"]);
+    assert_eq!(
+        o.settings(1, &Default::default()).unwrap_err().message,
+        "0,0,18446744073709551615,0: Invalid inset."
+    );
 }
 
 #[test]
