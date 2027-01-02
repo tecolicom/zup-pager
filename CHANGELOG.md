@@ -7,6 +7,7 @@
 - Rust 1.94 or later is needed to build it.
 - `--folio` shows the text on pages of a color, light in a dark terminal, as the leaves of a book. `--white-board` and the other three are now names of it, and have no border.
 - The color of a code block no longer runs over the screen at the last page of `-L`, which happened when a line ended with a punctuation mark brought back from the next one.
+- In a single column, more than one file is not divided into pages either: each is in a border as long as the file. The number of the page, always 1/1, is not shown there. `-P` divides a single column into pages.
 - With `-L`, Return goes to the first page of the next file.
 
 ## 0.1.0 - 2026-12-31

@@ -60,7 +60,7 @@ git diff --color=always | zup # the standard input
 
 Type `q` to quit, as in `less`.
 
-When there is room for a single column only, as in a terminal of 80 columns, one file is shown as plain `less` shows it, without pages and borders, also with `-L`. Give `--no-auto-paginate` to have the pages there too.
+When there is room for a single column only, as in a terminal of 80 columns, one file is shown as plain `less` shows it, without pages and borders, also with `-L`. More files are shown each in a border, as long as the file. Give `--no-auto-paginate` to have the pages there too.
 
 As the pager of `man`:
 

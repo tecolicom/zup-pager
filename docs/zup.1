@@ -128,8 +128,7 @@ border is told, as with \f[B]\-\-no\-auto\-paginate\f[R].
                         the right
      \-\-paginate         divide the columns of \-V into pages
  \-F  \-\-no\-paginate      disable page mode
- \-A  \-\-auto\-paginate    no pages in a single column, but for more
-                        than one file (default: on)
+ \-A  \-\-auto\-paginate    no pages in a single column (default: on)
  \-H  \-\-filename         file name on border (default: on), or
                         path by \-\-filename=path
      \-\-[no\-]page\-number page number on border (default: on)
@@ -161,8 +160,8 @@ The width of the output, in place of that of the terminal.
 .TP
 \f[B]\-P\f[R] \f[I]N\f[R], \f[B]\-\-page\f[R]=\f[I]N\f[R]
 The height of a page in lines.
-It has no effect where there are no pages: in a single column, and with
-\f[B]\-V\f[R] but not \f[B]\-\-paginate\f[R].
+A single column is divided into pages too when it is given.
+It has no effect with \f[B]\-V\f[R] but not \f[B]\-\-paginate\f[R].
 .TP
 \f[B]\-L\f[R], \f[B]\-\-lateral\f[R]
 Show each file in a row of its own, and the next one below.
@@ -172,9 +171,9 @@ See LAYOUT.
 It is ignored with \f[B]\-\-output\f[R] and with
 \f[B]\-\-no\-paginate\f[R].
 One file in a single column has no pages (see
-\f[B]\-\-auto\-paginate\f[R]), and is not scrolled sideways either: with
-the default \f[B]\-\-pane\-width\f[R] of 85, this is so in a terminal
-narrower than 170 columns.
+\f[B]\-\-auto\-paginate\f[R]), unless \f[B]\-P\f[R] is given, and is not
+scrolled sideways either: with the default \f[B]\-\-pane\-width\f[R] of
+85, this is so in a terminal narrower than 170 columns.
 To have a row of pages there, add \f[B]\-\-no\-auto\-paginate\f[R].
 A program which gives several files in one text gives \f[B]\-\-ac
 \-\-pages \-\-\f[R] with it.
@@ -198,8 +197,13 @@ Do not divide the text into pages when there is room for a single column
 only, and draw no border then, unless \f[B]\-\-border\-style\f[R] is
 given.
 This is the default, and \f[B]\-\-no\-auto\-paginate\f[R] turns it off.
-It does nothing for more than one file, whose names are on the border,
-nor when the number of rows is given.
+With more than one file, a border is drawn around each file, as long as
+the file, with its name on the top.
+.RS
+The pages are kept when the number of rows or the height of a page
+(\f[B]\-P\f[R]) is given, and for more than one file with \f[B]\-L\f[R].
+It does nothing for more than one file with \f[B]\-V\f[R].
+.RE
 .TP
 \f[B]\-H\f[R], \f[B]\-\-filename\f[R], \f[B]\-\-filename=path\f[R]
 Show the name of each file on the border when there is more than one.
@@ -252,8 +256,8 @@ A single option can be given without \f[CR]\-\-\f[R], as
 .TP
 \f[B]\-\-bs\f[R]=\f[I]style\f[R], \f[B]\-\-border\-style\f[R]=\f[I]style\f[R]
 The style of the border.
-The default is \f[CR]heavy\-box\f[R], and \f[CR]none\f[R] for a single
-column without pages.
+The default is \f[CR]heavy\-box\f[R], and \f[CR]none\f[R] for one file
+in a single column without pages.
 \f[CR]box\f[R], \f[CR]round\-box\f[R], \f[CR]frame\f[R],
 \f[CR]line\f[R], \f[CR]hline\f[R], \f[CR]shadow\f[R], \f[CR]space\f[R]
 and others are there.
@@ -1208,8 +1212,6 @@ Those who know them will find these differences:
 .IP \(bu 2
 A command is run only with \f[B]\-e\f[R]; \f[CR]nup man ls\f[R] is
 \f[CR]zup \-e man ls\f[R].
-.IP \(bu 2
-\f[B]\-\-auto\-paginate\f[R] is the default.
 .IP \(bu 2
 The default pager is \f[CR]less \-\-file\-size\f[R], in place of
 \f[CR]less +Gg\f[R].

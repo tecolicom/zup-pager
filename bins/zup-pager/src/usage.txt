@@ -27,8 +27,7 @@ Layout Options:
                             the right
          --paginate         divide the columns of -V into pages
      -F  --no-paginate      disable page mode
-     -A  --auto-paginate    no pages in a single column, but for more
-                            than one file (default: on)
+     -A  --auto-paginate    no pages in a single column (default: on)
      -H  --filename         file name on border (default: on), or
                             path by --filename=path
          --[no-]page-number page number on border (default: on)

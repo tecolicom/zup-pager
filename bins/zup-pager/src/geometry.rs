@@ -158,6 +158,8 @@ struct Files {
     paginate: bool,
     /// In a row which goes on out of the screen
     lateral: bool,
+    /// In a single column without pages
+    single: bool,
 }
 
 /// The options of ansicolumn for the files and the labels.  The name of
@@ -214,14 +216,15 @@ fn labels(o: &ZupOpts, f: &Files, marked: bool, stream: bool, top: bool) -> Vec<
         };
         args.extend([label.into(), format!("NW= {name} @1")]);
     }
-    let mut number = match (o.page_number, stream) {
+    // without pages it is always 1/1
+    let mut number = match (o.page_number && !f.single, stream) {
         (false, _) => "",
         // the total is not known
         (true, true) => "%n",
         (true, false) => "%n/%N",
     }
     .to_string();
-    if marked {
+    if marked && !f.single {
         number = format!("%L{number}%R");
     }
     if !number.is_empty() {
@@ -268,9 +271,9 @@ pub fn plan(
     let side_by_side = o.parallel;
     // a column is divided into pages only by --paginate
     let paginate = o.paginate.unwrap_or(!side_by_side);
-    // -A is not for more than one file: the border has their names, and
-    // without it nothing would tell where a file ends
-    let auto_paginate = o.auto_paginate && !several;
+    // files one after another: each is in a border of its own, which has
+    // its name and tells where it ends
+    let one_by_one = several && !side_by_side;
     // up.pm
     let (mut pane, mut row) = (None, None);
     if let Some(p) = &o.pane {
@@ -298,6 +301,9 @@ pub fn plan(
             return Err(invalid(format!("Invalid number of {name}: 0")));
         }
     }
+    // -A is not for more than one file side by side, nor with the height of
+    // a page or the number of rows, which are for the pages
+    let auto_paginate = o.auto_paginate && !(side_by_side && several) && !o.page && row.is_none();
     // The row goes on out of the screen, for the pager: not in a file.
     // --no-lateral with --pages tells that there is one file.
     let mut lateral = o.output.is_none()
@@ -338,8 +344,8 @@ pub fn plan(
         show(row),
         show(height)
     ));
-    // not with the number of rows, which is for the pages
-    if lateral && auto_paginate && cols <= 1 && row.is_none() {
+    // not for files one after another, each of which is a row
+    if lateral && auto_paginate && cols <= 1 && !one_by_one {
         lateral = false;
         pass.extend([
             "--mark".into(),
@@ -348,9 +354,10 @@ pub fn plan(
             "RIGHT_END=".into(),
         ]);
     }
-    let single = auto_paginate && cols <= 1 && !lateral && row.is_none();
+    let single = auto_paginate && cols <= 1 && !lateral;
     let no_page = !paginate || single;
-    let border: Vec<String> = match (&o.border_style, single) {
+    // nothing for the border to part, but the files
+    let border: Vec<String> = match (&o.border_style, single && !one_by_one) {
         (Some(bs), _) => vec![format!("--bs={bs}")],
         (None, true) => vec!["--bs=none".into(), "--inset=0".into()],
         (None, false) => vec!["--bs=heavy-box".into()],
@@ -544,6 +551,7 @@ pub fn plan(
             side_by_side,
             paginate,
             lateral,
+            single,
         },
         marked,
         stream,

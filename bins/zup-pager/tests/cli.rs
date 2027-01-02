@@ -102,6 +102,36 @@ fn auto_paginate_by_default() {
     assert!(strip(&zup(&["--no-auto-paginate", "en.txt"], (80, 40))).starts_with('┏'));
 }
 
+// files one after another in one column: a border around each whole file,
+// without the number of the page
+#[test]
+fn one_column_of_files() {
+    let count = |args: &[&str]| tops(&zup(args, (80, 24)));
+    let out = strip(&zup(&["en.txt", "code.pl"], (80, 24)));
+    let t = tops(&out);
+    assert_eq!(t.len(), 2, "{t:?}");
+    assert!(t[0].starts_with("┏ ▵ en.txt ▾ ━"), "{}", t[0]);
+    assert!(t[1].starts_with("┏ ▴ code.pl ▿ ━"), "{}", t[1]);
+    assert!(t.iter().all(|t| t.ends_with("━┓")), "{t:?}");
+    // one file with a border has no number either
+    let t = count(&["--bs=heavy-box", "en.txt"]);
+    assert_eq!(t.len(), 1);
+    assert!(t[0].ends_with("━┓"), "{t:?}");
+    // in pages: by the height of a page, the rows and -L
+    for args in [
+        &["-P20", "en.txt"][..],
+        &["-C1,2", "en.txt"],
+        &["--no-auto-paginate", "en.txt"],
+        &["-P20", "en.txt", "code.pl"],
+        &["-L", "en.txt", "code.pl"],
+    ] {
+        let t = count(args);
+        assert!(t[0].contains(" 1/"), "{args:?}: {t:?}");
+    }
+    // -L of one file stays in pages with -P
+    assert!(count(&["-L", "-P20", "en.txt"])[0].contains("◃ 1/"));
+}
+
 /// The first line of the output, without the colors
 fn top(args: &[&str]) -> String {
     strip(zup(args, (170, 24)).lines().next().unwrap())
@@ -444,9 +474,10 @@ fn geometry_line() {
     let head = "device=tty width=170 lines=24 ";
     let two = "panes=2 top=1 bottom=1 left=1 center=2 right=1 inset=1,1 span=81 ";
     let one = "panes=1 top=1 bottom=1 left=1 center=2 right=1 inset=1,1 span=166 ";
-    let cases: [(&[&str], String); 9] = [
+    let cases: [(&[&str], String); 10] = [
         // the number of the files is not known: -A may not take the border
-        (&["-A", "-C1"], format!("{head}{one}height=23\n")),
+        (&["-A", "-C1"], format!("{head}{}\n", one.trim_end())),
+        (&["-A", "-C1", "-P10"], format!("{head}{one}height=10\n")),
         (&["-V", "--paginate"], format!("{head}{two}height=23\n")),
         (&["-V", "en.txt"], format!("{head}{}\n", one.trim_end())),
         (&[], format!("{head}{two}height=23\n")),

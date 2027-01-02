@@ -92,8 +92,7 @@ The options may be given after the names of the files too. `--` ends the options
                             the right
          --paginate         divide the columns of -V into pages
      -F  --no-paginate      disable page mode
-     -A  --auto-paginate    no pages in a single column, but for more
-                            than one file (default: on)
+     -A  --auto-paginate    no pages in a single column (default: on)
      -H  --filename         file name on border (default: on), or
                             path by --filename=path
          --[no-]page-number page number on border (default: on)
@@ -119,12 +118,12 @@ The options may be given after the names of the files too. `--` ends the options
 :   The width of the output, in place of that of the terminal.
 
 **-P** *N*, **--page**=*N*
-:   The height of a page in lines. It has no effect where there are no pages: in a single column, and with **-V** but not **--paginate**.
+:   The height of a page in lines. A single column is divided into pages too when it is given. It has no effect with **-V** but not **--paginate**.
 
 **-L**, **--lateral**
 :   Show each file in a row of its own, and the next one below. See [LAYOUT]. **--no-lateral** turns it off.
 
-    It is ignored with **--output** and with **--no-paginate**. One file in a single column has no pages (see **--auto-paginate**), and is not scrolled sideways either: with the default **--pane-width** of 85, this is so in a terminal narrower than 170 columns. To have a row of pages there, add **--no-auto-paginate**.
+    It is ignored with **--output** and with **--no-paginate**. One file in a single column has no pages (see **--auto-paginate**), unless **-P** is given, and is not scrolled sideways either: with the default **--pane-width** of 85, this is so in a terminal narrower than 170 columns. To have a row of pages there, add **--no-auto-paginate**.
 
     A program which gives several files in one text gives **--ac --pages --** with it. With **-V** in place of **-L**, such a text is scrolled sideways too, unless **--no-lateral** is given.
 
@@ -138,7 +137,9 @@ The options may be given after the names of the files too. `--` ends the options
 :   Do not divide the text into pages: the whole of it is split evenly into the columns.
 
 **-A**, **--auto-paginate**
-:   Do not divide the text into pages when there is room for a single column only, and draw no border then, unless **--border-style** is given. This is the default, and **--no-auto-paginate** turns it off. It does nothing for more than one file, whose names are on the border, nor when the number of rows is given.
+:   Do not divide the text into pages when there is room for a single column only, and draw no border then, unless **--border-style** is given. This is the default, and **--no-auto-paginate** turns it off. With more than one file, a border is drawn around each file, as long as the file, with its name on the top.
+
+    The pages are kept when the number of rows or the height of a page (**-P**) is given, and for more than one file with **-L**. It does nothing for more than one file with **-V**.
 
 **-H**, **--filename**, **--filename=path**
 :   Show the name of each file on the border when there is more than one. This is the default, and **--no-filename** turns it off. Only the last part of the path is shown; **--filename=path** shows all of it.
@@ -178,7 +179,7 @@ The options may be given after the names of the files too. `--` ends the options
          --runlen=#         set both run-in and run-out
 
 **--bs**=*style*, **--border-style**=*style*
-:   The style of the border. The default is `heavy-box`, and `none` for a single column without pages. `box`, `round-box`, `frame`, `line`, `hline`, `shadow`, `space` and others are there. The parts to draw may be given after a colon, as `frame:bc` for the bottom line and the lines between the columns. A number at the end, as `box:1` or `frame:bc1`, gives each column lines of its own, with as many spaces between the columns.
+:   The style of the border. The default is `heavy-box`, and `none` for one file in a single column without pages. `box`, `round-box`, `frame`, `line`, `hline`, `shadow`, `space` and others are there. The parts to draw may be given after a colon, as `frame:bc` for the bottom line and the lines between the columns. A number at the end, as `box:1` or `frame:bc1`, gives each column lines of its own, with as many spaces between the columns.
 
 **--cm**=*label*=*color*, **--colormap**=*label*=*color*
 :   Set a color. The labels in upper case are those of the columns: `TEXT`, `BORDER`, and `STDERR` for the standard error of the command of **-e** (default `R`, red). Those in lower case are the parts of Markdown: `h1` to `h6`, `bold`, `italic`, `strike`, `link`, `image`, `image_link`, `image_missing`, `code_inline`, `code_block`, `code_mark`, `code_tick`, `code_info`, `emphasis_mark`, `bold_mark`, `italic_mark`, `strike_mark`, `link_mark`, `br_mark`, `definition_mark`, `blockquote`, `horizontal_rule`, `comment`, `meta_mark` and `meta_block`.
@@ -648,8 +649,6 @@ As the pager of `man`(1):
 **zup** does in one command what `nup`(1) and `mdee`(1), which are written in Perl, do together. Those who know them will find these differences:
 
 - A command is run only with **-e**; `nup man ls` is `zup -e man ls`.
-
-- **--auto-paginate** is the default.
 
 - The default pager is `less --file-size`, in place of `less +Gg`.
 
