@@ -162,8 +162,8 @@ The options may be given after the names of the files too. `--` ends the options
     --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and
                             BORDER of the panes, h1 and the others
                             of Markdown, STDERR of -e (default: R)
-         --sheet[=#]        text on sheets: light (default), dark, or
-                            a color as ivory
+         --sheet[=#]        text on sheets: light, dark, or a color
+                            (default: the opposite of the terminal)
          --no-sheet         no sheets
          --white-board      same as --sheet=white
          --black-board      same as --sheet=black
@@ -186,7 +186,7 @@ The options may be given after the names of the files too. `--` ends the options
     The colors are written as in Term::ANSIColor::Concise: `R` is red, `DB` is bold blue, `W/R` is white on red, and `<orange>` is a name.
 
 **--sheet**[=*color*], **--no-sheet**
-:   Show the text on sheets, side by side, without a border. The sheets are `light`, which is the default and good for reading a document in a dark terminal, or `dark`. A color may be given in place of them: `white`, `black`, `green`, `slate`, another name as `ivory`, or a color as `#fffff0`. The colors of the text, Markdown and the code are chosen for the sheet, and not for the background of the terminal. **--border-style** and **--colormap** are used in place of those of the sheet.
+:   Show the text on sheets, side by side, without a border. The sheets are `light` or `dark`. When the color is left out, they are the opposite of the terminal, by **--mode** or `TERM_BGCOLOR`: light in a dark terminal, which is good for reading a document, and dark in a light one. They are light when the background is not known. A color may be given in place of them: `white`, `black`, `green`, `slate`, another name as `ivory`, or a color as `#fffff0`. The colors of the text, Markdown and the code are chosen for the sheet, and not for the background of the terminal. **--border-style** and **--colormap** are used in place of those of the sheet.
 
 **--white-board**, **--black-board**, **--green-board**, **--slate-board**
 :   The same as **--sheet** of the color.

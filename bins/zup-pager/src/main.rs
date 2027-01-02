@@ -113,7 +113,7 @@ fn options() -> Result<Start, CliError> {
     // the command of -e and its arguments are not read, nor expanded
     let (args, command) = args::split_exec(args);
     let args = Rc::load("zup", env).expand(args)?;
-    let mut o = match parse_zup(args.clone())? {
+    let mut o = match parse_zup(args.clone(), env("TERM_BGCOLOR").as_deref())? {
         Action::Help => return Ok(Start::Done(print(USAGE)?)),
         Action::Version => {
             return Ok(Start::Done(print(concat!(

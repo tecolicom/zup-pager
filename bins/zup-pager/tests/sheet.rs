@@ -150,3 +150,36 @@ fn code() {
         "{out:?}"
     );
 }
+
+/// Without a color, the sheet is the opposite of the terminal, and light
+/// when that is not known
+#[test]
+fn opposite() {
+    let dir = files("sheet-opposite");
+    let sheet = |bg: Option<&str>, args: &[&str]| {
+        let mut cmd = zup();
+        cmd.args(["--no-pager", "-C2", "-S20", "--page=5", "a.md"])
+            .args(args)
+            .env("COLORTERM", "truecolor")
+            .current_dir(dir.to_path_buf());
+        match bg {
+            Some(bg) => cmd.env("TERM_BGCOLOR", bg),
+            None => cmd.env_remove("TERM_BGCOLOR"),
+        };
+        String::from_utf8(output(&mut cmd, None).stdout).unwrap()
+    };
+    let light = sheet(None, &["--sheet=light"]);
+    let dark = sheet(None, &["--sheet=dark"]);
+    assert_ne!(light, dark);
+    assert_eq!(sheet(None, &["--sheet"]), light);
+    assert_eq!(sheet(Some("#000000"), &["--sheet"]), light);
+    assert_eq!(sheet(Some("#ffffff"), &["--sheet"]), dark);
+    // --mode tells of the terminal, and the colors are for the sheet
+    assert_eq!(sheet(Some("#ffffff"), &["--sheet", "--mode=dark"]), light);
+    assert_eq!(sheet(None, &["--mode=light", "--sheet"]), dark);
+    assert_eq!(sheet(None, &["--mode=dark", "--sheet=dark"]), dark);
+    assert_eq!(sheet(None, &["--mode=dark", "--sheet=light"]), light);
+    // the one given stays
+    assert_eq!(sheet(Some("#ffffff"), &["--sheet=light"]), light);
+    assert_eq!(sheet(Some("#ffffff"), &["--sheet", "--sheet=light"]), light);
+}

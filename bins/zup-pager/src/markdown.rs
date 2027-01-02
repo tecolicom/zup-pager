@@ -31,9 +31,12 @@ pub fn is_markdown(name: &str, force: Option<bool>) -> bool {
     })
 }
 
-/// The mode: by `--mode`, or else by the background of the terminal
+/// The mode: by `--mode`, or else by the background of the terminal.
+/// On a sheet it is by that of the sheet, as `--mode` tells of the
+/// terminal.
 pub fn mode(o: &ZupOpts, term_bgcolor: Option<&str>) -> Mode {
-    o.mode.unwrap_or_else(|| {
+    let on_sheet = o.sheet.is_some() && o.style == Style::Nup;
+    o.mode.filter(|_| !on_sheet).unwrap_or_else(|| {
         if ansitext_highlight::background_is_dark(term_bgcolor) {
             Mode::Dark
         } else {

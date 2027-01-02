@@ -234,8 +234,8 @@ A single option can be given without \f[CR]\-\-\f[R], as
 \-\-cm \-\-colormap=#       color mapping (LABEL=COLOR): TEXT and
                         BORDER of the panes, h1 and the others
                         of Markdown, STDERR of \-e (default: R)
-     \-\-sheet[=#]        text on sheets: light (default), dark, or
-                        a color as ivory
+     \-\-sheet[=#]        text on sheets: light, dark, or a color
+                        (default: the opposite of the terminal)
      \-\-no\-sheet         no sheets
      \-\-white\-board      same as \-\-sheet=white
      \-\-black\-board      same as \-\-sheet=black
@@ -285,8 +285,11 @@ red, \f[CR]DB\f[R] is bold blue, \f[CR]W/R\f[R] is white on red, and
 .TP
 \f[B]\-\-sheet\f[R][=\f[I]color\f[R]], \f[B]\-\-no\-sheet\f[R]
 Show the text on sheets, side by side, without a border.
-The sheets are \f[CR]light\f[R], which is the default and good for
-reading a document in a dark terminal, or \f[CR]dark\f[R].
+The sheets are \f[CR]light\f[R] or \f[CR]dark\f[R].
+When the color is left out, they are the opposite of the terminal, by
+\f[B]\-\-mode\f[R] or \f[CR]TERM_BGCOLOR\f[R]: light in a dark terminal,
+which is good for reading a document, and dark in a light one.
+They are light when the background is not known.
 A color may be given in place of them: \f[CR]white\f[R],
 \f[CR]black\f[R], \f[CR]green\f[R], \f[CR]slate\f[R], another name as
 \f[CR]ivory\f[R], or a color as \f[CR]#fffff0\f[R].

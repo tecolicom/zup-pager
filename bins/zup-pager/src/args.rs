@@ -430,12 +430,16 @@ impl Sheet {
 const SHEET_BORDER: &str = "very-fat-frame:-lcrtb:lcrt";
 
 /// Read the arguments of nup: the options can follow the files
-pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
+///
+/// `term_bgcolor` is the background of the terminal, for --sheet
+pub fn parse_zup(argv: Vec<String>, term_bgcolor: Option<&str>) -> Result<Action, CliError> {
     let (argv, column_args) = column_opts(argv);
     let mut o = ZupOpts {
         column_args,
         ..ZupOpts::default()
     };
+    // --sheet without a color
+    let mut opposite = false;
     // with -e, the options end at the command, whose arguments follow
     let items = match parse(SPECS, &argv, false) {
         Ok(items)
@@ -468,7 +472,10 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "debug" => o.debug += 1,
             "dryrun" => o.dryrun = true,
             "alias" => {}
-            "sheet" => o.sheet = Some(Sheet::new(&v)?),
+            "sheet" => {
+                opposite = v.is_empty();
+                o.sheet = Some(Sheet::new(&v)?);
+            }
             "no_sheet" => o.sheet = None,
             "highlight" => o.highlight = Some(v),
             "no_highlight" => o.highlight = None,
@@ -576,6 +583,7 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             }
             "page_number" => o.page_number = on,
             "white_board" | "black_board" | "green_board" | "slate_board" => {
+                opposite = false;
                 o.sheet = Some(Sheet::new(name.trim_end_matches("_board"))?)
             }
             n if n.len() == 1 && n.as_bytes()[0].is_ascii_digit() => o.pane = Some(n.into()),
@@ -622,6 +630,16 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "geometry" => o.geometry = true,
             _ => unreachable!("{name}"),
         }
+    }
+    // the opposite of the terminal; light when that is not known
+    if opposite && o.sheet.is_some() {
+        let light = match o.mode {
+            Some(mode) => mode == Mode::Light,
+            None => term_bgcolor
+                .and_then(|bg| ansitext_color::color_object(bg).ok())
+                .is_some_and(|rgb| ansitext_color::luminance(rgb) >= 50.0),
+        };
+        o.sheet = Some(Sheet::new(if light { "dark" } else { "light" })?);
     }
     // before the options given, which win
     let mut first = vec!["--paint-margin".to_string()];
