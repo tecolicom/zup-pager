@@ -369,8 +369,8 @@ const BOARDS: &[Board] = &[
     board("slate_board", "555/<dark_slategray>", "#000000"),
 ];
 
-/// A wide frame, all blank
-const BOARD_BORDER: &str = "very-fat-frame::lcrtb";
+/// A wide frame, blank, and without the bottom
+const BOARD_BORDER: &str = "very-fat-frame:-lcrtb:lcrt";
 
 /// Read the arguments of nup: the options can follow the files
 pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {

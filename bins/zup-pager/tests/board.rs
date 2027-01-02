@@ -62,6 +62,9 @@ fn margins() {
         );
         assert!(lines[1].ends_with(" }  "), "{lines:?}");
         assert!(!out.contains(['▄', '█', '─', '━']), "{out:?}");
+        // four rows: the blank one with the label, and the text to the end
+        assert_eq!(lines.len(), 4, "{lines:?}");
+        assert!(lines[3].contains('{'), "{lines:?}");
     }
 }
 
