@@ -325,6 +325,19 @@ impl Layout {
         let top = s.border_get(Place::Top, 0);
         let bottom = s.border_get(Place::Bottom, 0);
         let border = |place, pos| paint(&s.colors.border, &s.border_get(place, pos));
+        // the margins which go with the text, and the border without them
+        let (ml, mr) = match &s.border {
+            Some(b) if s.paint_margin && s.colors.text.is_some() => b.inset(),
+            _ => (0, 0),
+        };
+        let bare = |place, pos| {
+            let t = s.border_get(place, pos);
+            let n = t.chars().count();
+            let skip = if place == Place::Left { 0 } else { mr };
+            let end = if place == Place::Right { n } else { n - ml };
+            let t: String = t.chars().take(end).skip(skip).collect();
+            paint(&s.colors.border, &t)
+        };
         // the panes of a column of pages are numbered in it
         let n0 = match row.pages {
             Some(_) => row.page - 1,
@@ -440,14 +453,15 @@ impl Layout {
                     let line = p.get(i)?;
                     let w = *spans.next().unwrap_or(&self.span);
                     let pad = w.saturating_sub(s.width_of(line));
-                    Some(paint(&s.colors.text, &format!("{line}{}", " ".repeat(pad))))
+                    let (l, r) = (" ".repeat(ml), " ".repeat(pad + mr));
+                    Some(paint(&s.colors.text, &format!("{l}{line}{r}")))
                 })
                 .collect();
             out.push(
                 [
-                    border(Place::Left, pos),
-                    panes.join(&border(Place::Center, pos)),
-                    border(Place::Right, pos),
+                    bare(Place::Left, pos),
+                    panes.join(&bare(Place::Center, pos)),
+                    bare(Place::Right, pos),
                 ]
                 .concat(),
             );

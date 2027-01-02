@@ -177,7 +177,11 @@ fn run() -> Result<u8, CliError> {
     } else {
         o.files.clone()
     };
-    let bg = env("TERM_BGCOLOR");
+    // the colors are for the board, and not for the terminal around it
+    let bg = match o.board {
+        Some(b) if o.style == Style::Nup => Some(b.bg.to_string()),
+        _ => env("TERM_BGCOLOR"),
+    };
     let config = Config::from_env(env);
     // the options of Markdown are checked before anything is read or run
     markdown::settings(

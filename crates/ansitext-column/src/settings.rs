@@ -54,6 +54,9 @@ pub struct Settings {
     /// takes
     pub height: usize,
     pub border: Option<Border>,
+    /// The margins of the text at the border have the color of the text, if any,
+    /// and not of the border
+    pub paint_margin: bool,
     pub fillup: Fillup,
     pub fillup_str: String,
     pub linestyle: LineStyle,
@@ -98,6 +101,7 @@ impl Default for Settings {
             widen: false,
             height: 0,
             border: None,
+            paint_margin: false,
             fillup: Fillup::None,
             fillup_str: String::new(),
             linestyle: LineStyle::None,

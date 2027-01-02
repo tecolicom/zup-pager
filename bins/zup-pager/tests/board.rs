@@ -1,0 +1,86 @@
+//! The boards: a background in the panes with their margins, and no
+//! border but the blank one around them.
+
+mod common;
+
+use common::{Temp, output, zup};
+
+fn files(name: &str) -> Temp {
+    let dir = Temp::new(name);
+    std::fs::write(dir.join("a.txt"), "one\ntwo\n\nthree\n").unwrap();
+    std::fs::write(dir.join("a.md"), "# T\n\n```json\n1\n```\n").unwrap();
+    dir
+}
+
+fn run(dir: &Temp, args: &[&str]) -> String {
+    let mut cmd = zup();
+    cmd.env("COLORTERM", "truecolor")
+        .args(["--no-pager", "-C2", "-S20", "--page=4"])
+        .args(args)
+        .current_dir(dir.to_path_buf());
+    String::from_utf8(output(&mut cmd, None).stdout).unwrap()
+}
+
+/// What is on the background of the board is in { }
+fn shown(text: &str) -> Vec<String> {
+    let mut out = String::new();
+    let mut on = false;
+    let mut rest = text;
+    while let Some(i) = rest.find('\x1b') {
+        out.push_str(&rest[..i]);
+        let end = i + rest[i..].find(['m', 'K']).unwrap();
+        let seq = &rest[i + 2..end];
+        let now = match rest.as_bytes()[end] {
+            b'm' if seq.contains("48;") => true,
+            b'm' if seq.is_empty() || seq == "0" => false,
+            _ => on,
+        };
+        if now != on {
+            out.push(if now { '{' } else { '}' });
+        }
+        on = now;
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out.lines().map(|l| l.to_string()).collect()
+}
+
+/// The margins have the background, and the frame has none
+#[test]
+fn margins() {
+    let dir = files("board-margins");
+    for board in ["white", "black", "green", "slate"] {
+        let out = run(&dir, &[&format!("--{board}-board"), "a.txt"]);
+        let lines = shown(&out);
+        assert!(
+            !lines[0].contains('{') && lines[0].contains("1/"),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].starts_with("  { one ") && lines[1].contains(" }  {"),
+            "{lines:?}"
+        );
+        assert!(lines[1].ends_with(" }  "), "{lines:?}");
+        assert!(!out.contains(['▄', '█', '─', '━']), "{out:?}");
+    }
+}
+
+/// The colors follow the board and not the terminal
+#[test]
+fn mode() {
+    let dir = files("board-mode");
+    let light = run(&dir, &["--white-board", "a.md"]);
+    let dark = run(&dir, &["--black-board", "a.md"]);
+    assert!(light.contains("38;2;64;160;112m1"), "{light:?}");
+    assert!(!dark.contains("38;2;64;160;112m1"), "{dark:?}");
+}
+
+/// The options of the user win
+#[test]
+fn options_win() {
+    let dir = files("board-options_win");
+    let out = run(&dir, &["--bs=box", "--white-board", "a.txt"]);
+    assert!(out.contains('┌'), "{out:?}");
+    let out = run(&dir, &["--cm=TEXT=000/F00", "--white-board", "a.txt"]);
+    assert!(!out.contains("48;5;255"), "{out:?}");
+}

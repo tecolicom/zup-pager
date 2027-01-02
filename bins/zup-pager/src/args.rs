@@ -199,6 +199,8 @@ pub struct ZupOpts {
     /// The width of the layout, when it is a number
     pub width: Option<usize>,
     pub border_style: Option<String>,
+    /// --white-board and the others
+    pub board: Option<&'static Board>,
     pub page_number: bool,
     /// The names of the files, when there are more than one
     pub filename: Option<FileName>,
@@ -244,6 +246,7 @@ impl Default for ZupOpts {
             pane_width: 85,
             width: None,
             border_style: None,
+            board: None,
             page_number: true,
             geometry: false,
             filename: Some(FileName::Base),
@@ -344,6 +347,30 @@ pub fn split_exec(mut argv: Vec<String>) -> (Vec<String>, Vec<String>) {
     }
     (argv, vec![])
 }
+
+/// The colors of a board
+#[derive(Debug)]
+pub struct Board {
+    name: &'static str,
+    /// TEXT of --cm
+    text: &'static str,
+    /// What the other colors are chosen for, as TERM_BGCOLOR
+    pub bg: &'static str,
+}
+
+const fn board(name: &'static str, text: &'static str, bg: &'static str) -> Board {
+    Board { name, text, bg }
+}
+
+const BOARDS: &[Board] = &[
+    board("white_board", "000/L24", "#ffffff"),
+    board("black_board", "555/L05", "#000000"),
+    board("green_board", "555/(30,77,43)", "#000000"),
+    board("slate_board", "555/<dark_slategray>", "#000000"),
+];
+
+/// A wide frame, all blank
+const BOARD_BORDER: &str = "very-fat-frame::lcrtb";
 
 /// Read the arguments of nup: the options can follow the files
 pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
@@ -490,7 +517,7 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             }
             "page_number" => o.page_number = on,
             "white_board" | "black_board" | "green_board" | "slate_board" => {
-                pass(vec![format!("--{}", name.replace('_', "-"))])
+                o.board = BOARDS.iter().find(|b| b.name == name)
             }
             n if n.len() == 1 && n.as_bytes()[0].is_ascii_digit() => o.pane = Some(n.into()),
             "markdown" => o.markdown = Some(on),
@@ -537,5 +564,12 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             _ => unreachable!("{name}"),
         }
     }
+    // before the options given, which win
+    let mut first = vec!["--paint-margin".to_string()];
+    if let Some(b) = o.board {
+        o.border_style.get_or_insert_with(|| BOARD_BORDER.into());
+        first.push(format!("--cm=TEXT={}", b.text));
+    }
+    o.pass.splice(0..0, first);
     Ok(Action::Run(Box::new(o)))
 }
