@@ -11,7 +11,7 @@ pub enum ColumnError {
     ManyGaps(String),
     /// A gap over 1000 in a border style
     GapTooLarge(String),
-    /// An inset which is not one or two numbers
+    /// An inset which is not one to four numbers
     BadInset(String),
     /// A mark not known
     UnknownMark(String),

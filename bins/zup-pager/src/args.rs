@@ -569,7 +569,7 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
     if let Some(b) = o.board {
         o.border_style.get_or_insert_with(|| BOARD_BORDER.into());
         first.push(format!("--cm=TEXT={}", b.text));
-        first.push("--blank=1,0".into());
+        first.push("--inset=1,1,1".into());
     }
     o.pass.splice(0..0, first);
     Ok(Action::Run(Box::new(o)))
