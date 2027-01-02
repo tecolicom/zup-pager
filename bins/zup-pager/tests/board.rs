@@ -57,12 +57,16 @@ fn margins() {
             "{lines:?}"
         );
         assert!(
-            lines[1].starts_with("  { one ") && lines[1].contains(" }  {"),
+            lines[1].starts_with("  {   ") && !lines[1].contains("one"),
             "{lines:?}"
         );
-        assert!(lines[1].ends_with(" }  "), "{lines:?}");
+        assert!(
+            lines[2].starts_with("  { one ") && lines[2].contains(" }  {"),
+            "{lines:?}"
+        );
+        assert!(lines[2].ends_with(" }  "), "{lines:?}");
         assert!(!out.contains(['▄', '█', '─', '━']), "{out:?}");
-        // four rows: the blank one with the label, and the text to the end
+        // four rows: that of the label, an empty one of the board, and the text
         assert_eq!(lines.len(), 4, "{lines:?}");
         assert!(lines[3].contains('{'), "{lines:?}");
     }

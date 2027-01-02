@@ -436,8 +436,11 @@ impl Layout {
         if !top.is_empty() {
             out.push(line_of(&top, 0, true));
         }
-        let max = row.panes.iter().map(|p| p.len()).max().unwrap_or(0);
+        let text = row.panes.iter().map(|p| p.len()).max().unwrap_or(0);
+        let (above, below) = s.blank;
+        let max = above + text + below;
         for i in 0..max {
+            let blank = i < above || i >= above + text;
             let pos = if top.is_empty() && i == 0 {
                 0
             } else if bottom.is_empty() && i + 1 == max {
@@ -450,7 +453,7 @@ impl Layout {
                 .panes
                 .iter()
                 .filter_map(|p| {
-                    let line = p.get(i)?;
+                    let line = if blank { "" } else { p.get(i - above)? };
                     let w = *spans.next().unwrap_or(&self.span);
                     let pad = w.saturating_sub(s.width_of(line));
                     let (l, r) = (" ".repeat(ml), " ".repeat(pad + mr));

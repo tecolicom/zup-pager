@@ -70,6 +70,9 @@ pub struct Settings {
     pub ignore_empty: bool,
     /// Keep empty lines at the top of a pane
     pub white_space: bool,
+    /// The empty lines put at the top and the bottom of every pane, which
+    /// are in its height
+    pub blank: (usize, usize),
     /// --intact: the lines joined by US are laid out as they are, and
     /// the lines joined by GS are kept in one pane
     pub intact: bool,
@@ -111,6 +114,7 @@ impl Default for Settings {
             pagebreak: true,
             ignore_empty: false,
             white_space: true,
+            blank: (0, 0),
             intact: false,
             isolation: true,
             parallel: false,
@@ -131,11 +135,12 @@ impl Settings {
         self.border.as_ref().map_or(0, |b| b.width(place))
     }
 
-    /// The lines of the top and the bottom
+    /// The lines of the top and the bottom, with the empty lines of a pane
     pub(crate) fn border_height(&self) -> usize {
-        self.border.as_ref().map_or(0, |b| {
+        let lines = self.border.as_ref().map_or(0, |b| {
             b.has_line(crate::Place::Top) as usize + b.has_line(crate::Place::Bottom) as usize
-        })
+        });
+        lines + self.blank.0 + self.blank.1
     }
 
     /// The room kept for run-in characters

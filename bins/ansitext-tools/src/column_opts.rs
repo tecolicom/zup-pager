@@ -51,6 +51,7 @@ const SPECS: &[Spec] = &[
     spec("border_style", &["bs"], Kind::Required),
     spec("inset", &[], Kind::Required),
     spec("paint_margin", &[], Kind::Flag),
+    spec("blank", &[], Kind::Required),
     spec("label", &[], Kind::Hash),
     spec("page_label", &[], Kind::Hash),
     spec("mark", &[], Kind::Hash),
@@ -191,6 +192,8 @@ pub struct ColumnOpts {
     pub border_style: String,
     pub inset: Option<String>,
     pub paint_margin: bool,
+    /// --blank=TOP,BOTTOM: the empty lines of every pane
+    pub blank: (usize, usize),
     pub label: Vec<(String, String)>,
     pub page_label: Vec<(String, String)>,
     pub mark: Vec<(String, String)>,
@@ -261,6 +264,7 @@ impl ColumnOpts {
             border_style: "box".into(),
             inset: None,
             paint_margin: false,
+            blank: (0, 0),
             label: vec![],
             page_label: vec![],
             mark: vec![],
@@ -402,6 +406,14 @@ pub fn parse_column_opts(
             "border_style" => o.border_style = v,
             "inset" => o.inset = Some(v),
             "paint_margin" => o.paint_margin = true,
+            "blank" => {
+                let (t, b) = v.split_once(',').unwrap_or((&v, &v));
+                let num = |x: &str| {
+                    x.parse()
+                        .map_err(|_| CliError::new(format!("{v}: Invalid blank."), 255))
+                };
+                o.blank = (num(t)?, num(b)?);
+            }
             "label" => o.label.push(pair()),
             "page_label" => o.page_label.push(pair()),
             "mark" => o.mark.push(pair()),
@@ -619,6 +631,7 @@ impl ColumnOpts {
                 .map(Some)
                 .map_err(|e| err(format!("{spec}: {e}")))
         };
+        s.blank = self.blank;
         s.colors.border = paint(&c_border)?;
         s.colors.border_label = paint(&c_label)?;
         s.colors.text = paint(&c_text)?;
