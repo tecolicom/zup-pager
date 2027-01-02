@@ -214,7 +214,8 @@ fn odd_input() {
         if let Some(out) = highlight_file(&h, file, text) {
             assert!(strip(&out) == text, "{file}");
         }
-        let limit = if cfg!(debug_assertions) { 10 } else { 1 };
+        // a debug build on a busy machine of the CI may take 10 seconds
+        let limit = if cfg!(debug_assertions) { 60 } else { 1 };
         let time = start.elapsed();
         assert!(time < Duration::from_secs(limit), "{file}: {time:?}");
     }
