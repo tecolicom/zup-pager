@@ -188,6 +188,13 @@ pub fn settings(
             }
         }
     }
+    if let (Some(sheet), Style::Nup) = (&o.sheet, style) {
+        for (label, spec) in sheet.code_colors() {
+            s.colormap
+                .set(label, &spec)
+                .map_err(|e| invalid(format!("--sheet: {}", e.0)))?;
+        }
+    }
     for cm in &m.colormap {
         let (label, spec) = cm.split_once('=').unwrap_or((cm, ""));
         s.colormap

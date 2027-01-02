@@ -1,5 +1,6 @@
 //! The options of nup, as script/nup has them.
 
+use ansitext_color::Rgb;
 use ansitext_markdown::{Level, Mode};
 use ansitext_tools::CliError;
 use getopt_ex::getopt::{Item, Kind, Spec, parse};
@@ -354,12 +355,13 @@ pub fn split_exec(mut argv: Vec<String>) -> (Vec<String>, Vec<String>) {
 pub struct Sheet {
     /// The background
     color: String,
+    rgb: Rgb,
     light: bool,
 }
 
 impl Sheet {
-    /// The sheet of a color: light or dark, one of the boards, the name of a color, or
-    /// a color as in --cm
+    /// The sheet of a color: light or dark, one of the boards, the name
+    /// of a color, or a color as in --cm
     fn new(color: &str) -> Result<Sheet, CliError> {
         let named = format!("<{color}>");
         let bg = match color {
@@ -376,16 +378,40 @@ impl Sheet {
             .filter(|n| n.len() == 2)
             .and_then(|n| n.parse::<u8>().ok())
             .filter(|&n| n <= 25);
-        let light = match gray {
-            Some(n) => n > 12,
+        let rgb = match gray {
+            Some(0) => Rgb(0, 0, 0),
+            Some(25) => Rgb(255, 255, 255),
+            Some(n) => Rgb(n * 10 - 2, n * 10 - 2, n * 10 - 2),
             None => ansitext_color::color_object(bg)
-                .map(|rgb| ansitext_color::luminance(rgb) >= 50.0)
                 .map_err(|_| invalid(format!("--sheet: no such color '{color}'")))?,
         };
         Ok(Sheet {
             color: bg.into(),
-            light,
+            rgb,
+            light: ansitext_color::luminance(rgb) >= 50.0,
         })
+    }
+
+    /// The color of the sheet, nearer to that of the text by the percent
+    fn shade(&self, percent: u32) -> String {
+        let to = if self.light { 0 } else { 255 };
+        let mix = |c: u8| (c as u32 * (100 - percent) + to * percent + 50) / 100;
+        let Rgb(r, g, b) = self.rgb;
+        format!("({},{},{})", mix(r), mix(g), mix(b))
+    }
+
+    /// The colors of the code in Markdown, which are seen on the sheet
+    pub fn code_colors(&self) -> [(&'static str, String); 4] {
+        let inline = self.shade(10);
+        [
+            ("code_mark", self.shade(35)),
+            ("code_tick", format!("{}/{inline}", self.shade(45))),
+            ("code_block", format!("/{};E", self.shade(5))),
+            (
+                "code_inline",
+                format!("{}/{inline}", if self.light { "L00" } else { "L25" }),
+            ),
+        ]
     }
 
     /// TEXT of --cm

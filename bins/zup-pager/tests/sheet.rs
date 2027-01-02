@@ -124,3 +124,29 @@ fn colors() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("--sheet: no such color 'nosuch'"));
 }
+
+/// The background of the code in Markdown is made from the sheet: a
+/// little darker on a light one, and lighter on a dark one
+#[test]
+fn code() {
+    let dir = files("sheet-code");
+    std::fs::write(dir.join("c.md"), "a `b` c\n\n```\nd\n```\n").unwrap();
+    for (sheet, block, inline) in [
+        ("--sheet", "226;226;226", "214;214;214"),
+        ("--sheet=ivory", "242;242;228", "230;230;216"),
+        ("--sheet=black", "58;58;58", "69;69;69"),
+        ("--sheet=green", "41;86;54", "53;95;64"),
+    ] {
+        let out = run(&dir, &[sheet, "c.md"]);
+        for c in [block, inline] {
+            assert!(out.contains(&format!("48;2;{c}m")), "{sheet} {c}: {out:?}");
+        }
+        // not in the file as it is, nor without the sheet
+        assert!(!run(&dir, &["c.md"]).contains(block));
+    }
+    let out = run(&dir, &["--sheet", "--cm=code_block=/500;E", "c.md"]);
+    assert!(
+        out.contains("48;5;196") && !out.contains("226;226;226"),
+        "{out:?}"
+    );
+}
