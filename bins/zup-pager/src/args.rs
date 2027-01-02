@@ -1,5 +1,6 @@
 //! The options of nup, as script/nup has them.
 
+use ansitext_color::Rgb;
 use ansitext_markdown::{Level, Mode};
 use ansitext_tools::CliError;
 use getopt_ex::getopt::{Item, Kind, Spec, parse};
@@ -46,6 +47,8 @@ const SPECS: &[Spec] = &[
     spec("boundary", &[], Kind::Required),
     spec("colormap", &["cm"], Kind::Required),
     spec("page_number", &[], Kind::Negatable),
+    spec("folio", &[], Kind::Attached),
+    spec("no_folio", &[], Kind::Flag),
     spec("white_board", &[], Kind::Flag),
     spec("black_board", &[], Kind::Flag),
     spec("green_board", &[], Kind::Flag),
@@ -199,6 +202,7 @@ pub struct ZupOpts {
     /// The width of the layout, when it is a number
     pub width: Option<usize>,
     pub border_style: Option<String>,
+    pub folio: Option<Folio>,
     pub page_number: bool,
     /// The names of the files, when there are more than one
     pub filename: Option<FileName>,
@@ -244,6 +248,7 @@ impl Default for ZupOpts {
             pane_width: 85,
             width: None,
             border_style: None,
+            folio: None,
             page_number: true,
             geometry: false,
             filename: Some(FileName::Base),
@@ -345,13 +350,101 @@ pub fn split_exec(mut argv: Vec<String>) -> (Vec<String>, Vec<String>) {
     (argv, vec![])
 }
 
+/// --folio: the text on folios of a color
+#[derive(Clone, Debug)]
+pub struct Folio {
+    /// The background
+    color: String,
+    rgb: Rgb,
+    light: bool,
+}
+
+impl Folio {
+    /// The folio of a color: light or dark, one of the boards, the name
+    /// of a color, or a color as in --cm
+    fn new(color: &str) -> Result<Folio, CliError> {
+        let named = format!("<{color}>");
+        let bg = match color {
+            "" | "light" | "white" => "L24",
+            "dark" | "black" => "L05",
+            "green" => "(30,77,43)",
+            "slate" => "<dark_slategray>",
+            _ if ansitext_color::color_object(&named).is_ok() => &named,
+            _ => color,
+        };
+        // L00 to L25: the grays from black to white
+        let gray = bg
+            .strip_prefix('L')
+            .filter(|n| n.len() == 2)
+            .and_then(|n| n.parse::<u8>().ok())
+            .filter(|&n| n <= 25);
+        let rgb = match gray {
+            Some(0) => Rgb(0, 0, 0),
+            Some(25) => Rgb(255, 255, 255),
+            Some(n) => Rgb(n * 10 - 2, n * 10 - 2, n * 10 - 2),
+            None => ansitext_color::color_object(bg)
+                .map_err(|_| invalid(format!("--folio: no such color '{color}'")))?,
+        };
+        Ok(Folio {
+            color: bg.into(),
+            rgb,
+            light: ansitext_color::luminance(rgb) >= 50.0,
+        })
+    }
+
+    /// The color of the folio, nearer to that of the text by the percent
+    fn shade(&self, percent: u32) -> String {
+        let to = if self.light { 0 } else { 255 };
+        let mix = |c: u8| (c as u32 * (100 - percent) + to * percent + 50) / 100;
+        let Rgb(r, g, b) = self.rgb;
+        format!("({},{},{})", mix(r), mix(g), mix(b))
+    }
+
+    /// The colors of the code in Markdown, which are seen on the folio
+    pub fn code_colors(&self) -> Vec<(&'static str, String)> {
+        let inline = self.shade(10);
+        let mut colors = vec![
+            ("code_mark", self.shade(35)),
+            ("code_tick", format!("{}/{inline}", self.shade(45))),
+            ("code_block", format!("/{};E", self.shade(5))),
+            (
+                "code_inline",
+                format!("{}/{inline}", if self.light { "L00" } else { "L25" }),
+            ),
+        ];
+        // that of the light mode is seen on a light one
+        if !self.light {
+            colors.push(("code_info", self.shade(50)));
+        }
+        colors
+    }
+
+    /// TEXT of --cm
+    fn text(&self) -> String {
+        let fg = if self.light { "000" } else { "555" };
+        format!("{fg}/{}", self.color)
+    }
+
+    /// What the other colors are chosen for, as TERM_BGCOLOR
+    pub fn background(&self) -> &'static str {
+        if self.light { "#ffffff" } else { "#000000" }
+    }
+}
+
+/// A wide frame, blank, and without the bottom
+const FOLIO_BORDER: &str = "very-fat-frame:-lcrtb:lcrt";
+
 /// Read the arguments of nup: the options can follow the files
-pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
+///
+/// `term_bgcolor` is the background of the terminal, for --folio
+pub fn parse_zup(argv: Vec<String>, term_bgcolor: Option<&str>) -> Result<Action, CliError> {
     let (argv, column_args) = column_opts(argv);
     let mut o = ZupOpts {
         column_args,
         ..ZupOpts::default()
     };
+    // --folio without a color
+    let mut opposite = false;
     // with -e, the options end at the command, whose arguments follow
     let items = match parse(SPECS, &argv, false) {
         Ok(items)
@@ -384,6 +477,11 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             "debug" => o.debug += 1,
             "dryrun" => o.dryrun = true,
             "alias" => {}
+            "folio" => {
+                opposite = v.is_empty();
+                o.folio = Some(Folio::new(&v)?);
+            }
+            "no_folio" => o.folio = None,
             "highlight" => o.highlight = Some(v),
             "no_highlight" => o.highlight = None,
             // the last one of the two wins
@@ -490,7 +588,8 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             }
             "page_number" => o.page_number = on,
             "white_board" | "black_board" | "green_board" | "slate_board" => {
-                pass(vec![format!("--{}", name.replace('_', "-"))])
+                opposite = false;
+                o.folio = Some(Folio::new(name.trim_end_matches("_board"))?)
             }
             n if n.len() == 1 && n.as_bytes()[0].is_ascii_digit() => o.pane = Some(n.into()),
             "markdown" => o.markdown = Some(on),
@@ -537,5 +636,23 @@ pub fn parse_zup(argv: Vec<String>) -> Result<Action, CliError> {
             _ => unreachable!("{name}"),
         }
     }
+    // the opposite of the terminal; light when that is not known
+    if opposite && o.folio.is_some() {
+        let light = match o.mode {
+            Some(mode) => mode == Mode::Light,
+            None => term_bgcolor
+                .and_then(|bg| ansitext_color::color_object(bg).ok())
+                .is_some_and(|rgb| ansitext_color::luminance(rgb) >= 50.0),
+        };
+        o.folio = Some(Folio::new(if light { "dark" } else { "light" })?);
+    }
+    // before the options given, which win
+    let mut first = vec!["--paint-margin".to_string()];
+    if let Some(folio) = &o.folio {
+        o.border_style.get_or_insert_with(|| FOLIO_BORDER.into());
+        first.push(format!("--cm=TEXT={}", folio.text()));
+        first.push("--inset=2,2,1,1".into());
+    }
+    o.pass.splice(0..0, first);
     Ok(Action::Run(Box::new(o)))
 }

@@ -5,6 +5,8 @@
 - Source files and the code in Markdown are colored without `skylighting`, by grammars inside zup. `skylighting` is used for the other languages when it is installed, and for all of them with `--highlight=sky`. Some colors are different.
 - The styles of `--highlight=:STYLE` are `ajisai`, `hydrangea` and the files of the color themes of VS Code. Those of `skylighting` need its name: `--highlight=sky:STYLE`.
 - Rust 1.94 or later is needed to build it.
+- `--folio` shows the text on pages of a color, light in a dark terminal, as the leaves of a book. `--white-board` and the other three are now names of it, and have no border.
+- The color of a code block no longer runs over the screen at the last page of `-L`, which happened when a line ended with a punctuation mark brought back from the next one.
 - With `-L`, Return goes to the first page of the next file.
 
 ## 0.1.0 - 2026-12-31

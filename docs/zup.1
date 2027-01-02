@@ -234,10 +234,13 @@ A single option can be given without \f[CR]\-\-\f[R], as
 \-\-cm \-\-colormap=#       color mapping (LABEL=COLOR): TEXT and
                         BORDER of the panes, h1 and the others
                         of Markdown, STDERR of \-e (default: R)
-     \-\-white\-board      black on white board
-     \-\-black\-board      white on black board
-     \-\-green\-board      white on green board
-     \-\-slate\-board      white on dark slate board
+     \-\-folio[=#]        text on folios: light, dark, or a color
+                        (default: the opposite of the terminal)
+     \-\-no\-folio         no folios
+     \-\-white\-board      same as \-\-folio=white
+     \-\-black\-board      same as \-\-folio=black
+     \-\-green\-board      same as \-\-folio=green
+     \-\-slate\-board      same as \-\-folio=slate
 \-\-hi \-\-highlight[=#]    syntax highlight of files (default: on)
      \-\-no\-highlight     disable syntax highlight (\-\-no\-hi)
 \-\-ls \-\-line\-style=#     none, truncate, wrap or wordwrap
@@ -280,8 +283,24 @@ red, \f[CR]DB\f[R] is bold blue, \f[CR]W/R\f[R] is white on red, and
 \f[CR]<orange>\f[R] is a name.
 .RE
 .TP
+\f[B]\-\-folio\f[R][=\f[I]color\f[R]], \f[B]\-\-no\-folio\f[R]
+Show the text on folios, the leaves of a book, side by side, with their
+margins and without a border.
+The folios are \f[CR]light\f[R] or \f[CR]dark\f[R].
+When the color is left out, they are the opposite of the terminal, by
+\f[B]\-\-mode\f[R] or \f[CR]TERM_BGCOLOR\f[R]: light in a dark terminal,
+which is good for reading a document, and dark in a light one.
+They are light when the background is not known.
+A color may be given in place of them: \f[CR]white\f[R],
+\f[CR]black\f[R], \f[CR]green\f[R], \f[CR]slate\f[R], another name as
+\f[CR]ivory\f[R], or a color as \f[CR]#fffff0\f[R].
+The colors of the text, Markdown and the code are chosen for the folio,
+and not for the background of the terminal.
+\f[B]\-\-border\-style\f[R] and \f[B]\-\-colormap\f[R] are used in place
+of those of the folio.
+.TP
 \f[B]\-\-white\-board\f[R], \f[B]\-\-black\-board\f[R], \f[B]\-\-green\-board\f[R], \f[B]\-\-slate\-board\f[R]
-Colors which look like a board.
+The same as \f[B]\-\-folio\f[R] of the color.
 .TP
 \f[B]\-\-hi\f[R][=\f[I]name\f[R]], \f[B]\-\-highlight\f[R][=\f[I]name\f[R]], \f[B]\-\-no\-highlight\f[R]
 Color the source files and the code in Markdown by their syntax.

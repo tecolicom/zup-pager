@@ -510,7 +510,13 @@ impl Folder {
                 room -= w as i64;
                 found = true;
                 let len = run.len;
-                folded.push_str(&rest.as_str()[..len]);
+                let (text, mut after) = rest.as_str()[..len].split_at(run.after);
+                folded.push_str(text);
+                // as in the text: one after the reset stays
+                if opt.discard.el {
+                    after = &after[seq_span(after, SeqKind::Erase)..];
+                }
+                folded.push_str(after);
                 rest.consume(len);
             }
             // colors and the end of the link with no visible text after

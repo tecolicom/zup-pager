@@ -113,7 +113,7 @@ fn options() -> Result<Start, CliError> {
     // the command of -e and its arguments are not read, nor expanded
     let (args, command) = args::split_exec(args);
     let args = Rc::load("zup", env).expand(args)?;
-    let mut o = match parse_zup(args.clone())? {
+    let mut o = match parse_zup(args.clone(), env("TERM_BGCOLOR").as_deref())? {
         Action::Help => return Ok(Start::Done(print(USAGE)?)),
         Action::Version => {
             return Ok(Start::Done(print(concat!(
@@ -177,7 +177,11 @@ fn run() -> Result<u8, CliError> {
     } else {
         o.files.clone()
     };
-    let bg = env("TERM_BGCOLOR");
+    // the colors are for the folio, and not for the terminal around it
+    let bg = match &o.folio {
+        Some(s) if o.style == Style::Nup => Some(s.background().to_string()),
+        _ => env("TERM_BGCOLOR"),
+    };
     let config = Config::from_env(env);
     // the options of Markdown are checked before anything is read or run
     markdown::settings(
@@ -494,7 +498,11 @@ impl Nup<'_> {
             // not wider than a pane
             s.image.room.term.0 = s.image.room.term.0.min(g.span);
             // the height of a pane lower than the screen
-            s.image.pane_height = plan.image_pane.then_some(cs.height);
+            // the images leave two lines for the border; those of the
+            // border and --inset over them are not of the room
+            let over = (cs.blank.0 + cs.blank.1 + border_lines(&cs)).saturating_sub(2);
+            s.image.room.term.1 = s.image.room.term.1.saturating_sub(over);
+            s.image.pane_height = plan.image_pane.then(|| cs.height.saturating_sub(over));
             // the run-in width free at the right of the fold width
             if o.md.fold_width.is_none() && s.fold {
                 s.image.room_right = s.fold_runin;
@@ -1032,6 +1040,12 @@ fn show(
         print(&text)?;
     }
     Ok(status)
+}
+
+/// The lines of the border at the top and the bottom
+fn border_lines(s: &ansitext_column::Settings) -> usize {
+    let has = |p| s.border.as_ref().is_some_and(|b| b.has_line(p));
+    usize::from(has(Place::Top)) + usize::from(has(Place::Bottom))
 }
 
 #[cfg(test)]

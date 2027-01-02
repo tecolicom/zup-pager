@@ -50,6 +50,7 @@ const SPECS: &[Spec] = &[
     spec("no_border", &[], Kind::Flag),
     spec("border_style", &["bs"], Kind::Required),
     spec("inset", &[], Kind::Required),
+    spec("paint_margin", &[], Kind::Flag),
     spec("label", &[], Kind::Hash),
     spec("page_label", &[], Kind::Hash),
     spec("mark", &[], Kind::Hash),
@@ -189,6 +190,7 @@ pub struct ColumnOpts {
     pub border: Option<String>,
     pub border_style: String,
     pub inset: Option<String>,
+    pub paint_margin: bool,
     pub label: Vec<(String, String)>,
     pub page_label: Vec<(String, String)>,
     pub mark: Vec<(String, String)>,
@@ -258,6 +260,7 @@ impl ColumnOpts {
             border: None,
             border_style: "box".into(),
             inset: None,
+            paint_margin: false,
             label: vec![],
             page_label: vec![],
             mark: vec![],
@@ -398,6 +401,7 @@ pub fn parse_column_opts(
             "no_border" => o.border = Some("none".into()),
             "border_style" => o.border_style = v,
             "inset" => o.inset = Some(v),
+            "paint_margin" => o.paint_margin = true,
             "label" => o.label.push(pair()),
             "page_label" => o.page_label.push(pair()),
             "mark" => o.mark.push(pair()),
@@ -624,17 +628,31 @@ impl ColumnOpts {
                 let bad = || column_error(ColumnError::BadInset(i.clone()));
                 let num = |x: &str| {
                     (!x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()))
-                        .then(|| x.parse::<usize>().ok())
+                        .then(|| x.parse::<u16>().ok())
                         .flatten()
+                        .map(usize::from)
                 };
-                let (l, r) = i.split_once(',').unwrap_or((i, i));
-                Some((num(l).ok_or_else(bad)?, num(r).ok_or_else(bad)?))
+                // LEFT[,RIGHT[,TOP[,BOTTOM]]]; the lines are none when left out
+                let n: Vec<usize> = i
+                    .split(',')
+                    .map(|x| num(x).ok_or_else(bad))
+                    .collect::<Result<_, _>>()?;
+                if n.len() > 4 {
+                    return Err(bad());
+                }
+                let at = |i: usize| n.get(i).copied();
+                let right = at(1).unwrap_or(n[0]);
+                Some((n[0], right, at(2).unwrap_or(0), at(3).unwrap_or(0)))
             }
         };
         if border_on {
             let b = Border::parse(&style).map_err(column_error)?;
+            s.paint_margin = self.paint_margin;
             s.border = Some(match inset {
-                Some((l, r)) => b.with_inset(l, r),
+                Some((l, r, top, bottom)) => {
+                    s.blank = (top, bottom);
+                    b.with_inset(l, r)
+                }
                 None => b,
             });
         }

@@ -2,6 +2,7 @@
 //! as the lines come, as `layout` and `render_all` draw them from all
 //! the text.
 
+use crate::Place;
 use crate::document::{formfeed_parts, split_eol, take_file};
 use crate::error::ColumnError;
 use crate::layout::{
@@ -56,6 +57,23 @@ pub struct Stream {
     /// The blank lines taken out from the top of that pane, which are
     /// filled up at the end (the height is that of all the lines)
     top_removed: usize,
+    /// With one pane of all the lines: its first line is drawn
+    drawn: bool,
+}
+
+/// Whether a line of a pane is drawn the same when it is the first or the
+/// last: the top and the bottom are on lines of their own, or the sides
+/// are the same there
+fn plain_rows(s: &Settings) -> bool {
+    s.border.as_ref().is_none_or(|b| {
+        let same = |row| {
+            [Place::Left, Place::Right]
+                .iter()
+                .all(|&p| b.get(p, 1) == b.get(p, row))
+        };
+        (b.has_line(Place::Top) || s.blank.0 > 0 || same(0))
+            && (b.has_line(Place::Bottom) || s.blank.1 > 0 || same(2))
+    })
 }
 
 impl Stream {
@@ -79,7 +97,7 @@ impl Stream {
                 return Err(ColumnError::NotEnoughHeight);
             }
             s.height - bh
-        } else if panes == 1 && bh == 0 {
+        } else if panes == 1 && plain_rows(s) {
             0
         } else {
             return Err(ColumnError::NotStreamable);
@@ -104,6 +122,7 @@ impl Stream {
             page: 1,
             top_done: false,
             top_removed: 0,
+            drawn: false,
         })
     }
 
@@ -177,12 +196,18 @@ impl Stream {
             return Ok(out);
         }
         if self.h == 0 {
+            // only blank lines: nothing is shown
+            if !self.drawn {
+                return Ok(out);
+            }
             if self.s.fillup != Fillup::None {
                 for _ in 0..self.top_removed {
                     let l = self.s.fillup_str.clone();
-                    out.extend(self.draw(vec![l], false));
+                    out.extend(self.draw_line(l));
                 }
             }
+            let (rows, at) = self.row_of(String::new(), true);
+            out.extend(rows.into_iter().skip(at + 1));
             return Ok(out);
         }
         self.decide(true);
@@ -252,7 +277,7 @@ impl Stream {
                     }
                     self.top_done = true;
                 }
-                out.extend(self.draw(vec![f], false));
+                out.extend(self.draw_line(f));
             }
         }
         if self.h > 0 {
@@ -321,6 +346,28 @@ impl Stream {
         self.part_lines = 0;
         self.fresh = true;
         self.emit(out);
+    }
+
+    /// Draw a line of the one pane of all the lines: the first with the
+    /// top of the pane, whose bottom is drawn at the end
+    fn draw_line(&mut self, line: String) -> Vec<String> {
+        let (mut rows, at) = self.row_of(line, false);
+        rows.truncate(at + 1);
+        if std::mem::replace(&mut self.drawn, true) {
+            rows.drain(..at);
+        }
+        rows
+    }
+
+    /// The one pane with only this line, and the row of the line in it
+    fn row_of(&mut self, line: String, last: bool) -> (Vec<String>, usize) {
+        let top = self
+            .s
+            .border
+            .as_ref()
+            .is_some_and(|b| b.has_line(Place::Top));
+        self.page = 1;
+        (self.draw(vec![line], last), top as usize + self.s.blank.0)
     }
 
     /// Draw a page of the lines of its panes

@@ -304,6 +304,8 @@ pub(crate) struct Runin<'a> {
     pub color: &'a str,
     pub text: &'a str,
     pub has_reset: bool,
+    /// Where the sequences after the character begin
+    pub after: usize,
     pub len: usize,
 }
 
@@ -335,6 +337,7 @@ pub(crate) fn leading_runin(s: &str) -> Option<Runin<'_>> {
         }
         at += bs + len;
     }
+    let after_at = at;
     let after = &s[at..];
     let mut reset = crate::fold::seq_span(after, SeqKind::Erase);
     let resets = crate::fold::seq_span(&after[reset..], SeqKind::Reset);
@@ -347,6 +350,7 @@ pub(crate) fn leading_runin(s: &str) -> Option<Runin<'_>> {
         color,
         text,
         has_reset: resets > 0,
+        after: after_at,
         len: at,
     })
 }

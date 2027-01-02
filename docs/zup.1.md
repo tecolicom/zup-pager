@@ -162,10 +162,13 @@ The options may be given after the names of the files too. `--` ends the options
     --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and
                             BORDER of the panes, h1 and the others
                             of Markdown, STDERR of -e (default: R)
-         --white-board      black on white board
-         --black-board      white on black board
-         --green-board      white on green board
-         --slate-board      white on dark slate board
+         --folio[=#]        text on folios: light, dark, or a color
+                            (default: the opposite of the terminal)
+         --no-folio         no folios
+         --white-board      same as --folio=white
+         --black-board      same as --folio=black
+         --green-board      same as --folio=green
+         --slate-board      same as --folio=slate
     --hi --highlight[=#]    syntax highlight of files (default: on)
          --no-highlight     disable syntax highlight (--no-hi)
     --ls --line-style=#     none, truncate, wrap or wordwrap
@@ -182,8 +185,11 @@ The options may be given after the names of the files too. `--` ends the options
 
     The colors are written as in Term::ANSIColor::Concise: `R` is red, `DB` is bold blue, `W/R` is white on red, and `<orange>` is a name.
 
+**--folio**[=*color*], **--no-folio**
+:   Show the text on folios, the leaves of a book, side by side, with their margins and without a border. The folios are `light` or `dark`. When the color is left out, they are the opposite of the terminal, by **--mode** or `TERM_BGCOLOR`: light in a dark terminal, which is good for reading a document, and dark in a light one. They are light when the background is not known. A color may be given in place of them: `white`, `black`, `green`, `slate`, another name as `ivory`, or a color as `#fffff0`. The colors of the text, Markdown and the code are chosen for the folio, and not for the background of the terminal. **--border-style** and **--colormap** are used in place of those of the folio.
+
 **--white-board**, **--black-board**, **--green-board**, **--slate-board**
-:   Colors which look like a board.
+:   The same as **--folio** of the color.
 
 **--hi**[=*name*], **--highlight**[=*name*], **--no-highlight**
 :   Color the source files and the code in Markdown by their syntax. This is the default. The language is told from the name of the file, or from the first line of a script. The standard input, the output of **-e**, a source file larger than 256 KB, and the source files in a **--style** other than `nup` are not colored.
