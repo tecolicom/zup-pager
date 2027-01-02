@@ -47,8 +47,8 @@ const SPECS: &[Spec] = &[
     spec("boundary", &[], Kind::Required),
     spec("colormap", &["cm"], Kind::Required),
     spec("page_number", &[], Kind::Negatable),
-    spec("sheet", &[], Kind::Attached),
-    spec("no_sheet", &[], Kind::Flag),
+    spec("folio", &[], Kind::Attached),
+    spec("no_folio", &[], Kind::Flag),
     spec("white_board", &[], Kind::Flag),
     spec("black_board", &[], Kind::Flag),
     spec("green_board", &[], Kind::Flag),
@@ -202,7 +202,7 @@ pub struct ZupOpts {
     /// The width of the layout, when it is a number
     pub width: Option<usize>,
     pub border_style: Option<String>,
-    pub sheet: Option<Sheet>,
+    pub folio: Option<Folio>,
     pub page_number: bool,
     /// The names of the files, when there are more than one
     pub filename: Option<FileName>,
@@ -248,7 +248,7 @@ impl Default for ZupOpts {
             pane_width: 85,
             width: None,
             border_style: None,
-            sheet: None,
+            folio: None,
             page_number: true,
             geometry: false,
             filename: Some(FileName::Base),
@@ -350,19 +350,19 @@ pub fn split_exec(mut argv: Vec<String>) -> (Vec<String>, Vec<String>) {
     (argv, vec![])
 }
 
-/// --sheet: the text on sheets of a color
+/// --folio: the text on folios of a color
 #[derive(Clone, Debug)]
-pub struct Sheet {
+pub struct Folio {
     /// The background
     color: String,
     rgb: Rgb,
     light: bool,
 }
 
-impl Sheet {
-    /// The sheet of a color: light or dark, one of the boards, the name
+impl Folio {
+    /// The folio of a color: light or dark, one of the boards, the name
     /// of a color, or a color as in --cm
-    fn new(color: &str) -> Result<Sheet, CliError> {
+    fn new(color: &str) -> Result<Folio, CliError> {
         let named = format!("<{color}>");
         let bg = match color {
             "" | "light" | "white" => "L24",
@@ -383,16 +383,16 @@ impl Sheet {
             Some(25) => Rgb(255, 255, 255),
             Some(n) => Rgb(n * 10 - 2, n * 10 - 2, n * 10 - 2),
             None => ansitext_color::color_object(bg)
-                .map_err(|_| invalid(format!("--sheet: no such color '{color}'")))?,
+                .map_err(|_| invalid(format!("--folio: no such color '{color}'")))?,
         };
-        Ok(Sheet {
+        Ok(Folio {
             color: bg.into(),
             rgb,
             light: ansitext_color::luminance(rgb) >= 50.0,
         })
     }
 
-    /// The color of the sheet, nearer to that of the text by the percent
+    /// The color of the folio, nearer to that of the text by the percent
     fn shade(&self, percent: u32) -> String {
         let to = if self.light { 0 } else { 255 };
         let mix = |c: u8| (c as u32 * (100 - percent) + to * percent + 50) / 100;
@@ -400,7 +400,7 @@ impl Sheet {
         format!("({},{},{})", mix(r), mix(g), mix(b))
     }
 
-    /// The colors of the code in Markdown, which are seen on the sheet
+    /// The colors of the code in Markdown, which are seen on the folio
     pub fn code_colors(&self) -> [(&'static str, String); 4] {
         let inline = self.shade(10);
         [
@@ -427,18 +427,18 @@ impl Sheet {
 }
 
 /// A wide frame, blank, and without the bottom
-const SHEET_BORDER: &str = "very-fat-frame:-lcrtb:lcrt";
+const FOLIO_BORDER: &str = "very-fat-frame:-lcrtb:lcrt";
 
 /// Read the arguments of nup: the options can follow the files
 ///
-/// `term_bgcolor` is the background of the terminal, for --sheet
+/// `term_bgcolor` is the background of the terminal, for --folio
 pub fn parse_zup(argv: Vec<String>, term_bgcolor: Option<&str>) -> Result<Action, CliError> {
     let (argv, column_args) = column_opts(argv);
     let mut o = ZupOpts {
         column_args,
         ..ZupOpts::default()
     };
-    // --sheet without a color
+    // --folio without a color
     let mut opposite = false;
     // with -e, the options end at the command, whose arguments follow
     let items = match parse(SPECS, &argv, false) {
@@ -472,11 +472,11 @@ pub fn parse_zup(argv: Vec<String>, term_bgcolor: Option<&str>) -> Result<Action
             "debug" => o.debug += 1,
             "dryrun" => o.dryrun = true,
             "alias" => {}
-            "sheet" => {
+            "folio" => {
                 opposite = v.is_empty();
-                o.sheet = Some(Sheet::new(&v)?);
+                o.folio = Some(Folio::new(&v)?);
             }
-            "no_sheet" => o.sheet = None,
+            "no_folio" => o.folio = None,
             "highlight" => o.highlight = Some(v),
             "no_highlight" => o.highlight = None,
             // the last one of the two wins
@@ -584,7 +584,7 @@ pub fn parse_zup(argv: Vec<String>, term_bgcolor: Option<&str>) -> Result<Action
             "page_number" => o.page_number = on,
             "white_board" | "black_board" | "green_board" | "slate_board" => {
                 opposite = false;
-                o.sheet = Some(Sheet::new(name.trim_end_matches("_board"))?)
+                o.folio = Some(Folio::new(name.trim_end_matches("_board"))?)
             }
             n if n.len() == 1 && n.as_bytes()[0].is_ascii_digit() => o.pane = Some(n.into()),
             "markdown" => o.markdown = Some(on),
@@ -632,20 +632,20 @@ pub fn parse_zup(argv: Vec<String>, term_bgcolor: Option<&str>) -> Result<Action
         }
     }
     // the opposite of the terminal; light when that is not known
-    if opposite && o.sheet.is_some() {
+    if opposite && o.folio.is_some() {
         let light = match o.mode {
             Some(mode) => mode == Mode::Light,
             None => term_bgcolor
                 .and_then(|bg| ansitext_color::color_object(bg).ok())
                 .is_some_and(|rgb| ansitext_color::luminance(rgb) >= 50.0),
         };
-        o.sheet = Some(Sheet::new(if light { "dark" } else { "light" })?);
+        o.folio = Some(Folio::new(if light { "dark" } else { "light" })?);
     }
     // before the options given, which win
     let mut first = vec!["--paint-margin".to_string()];
-    if let Some(sheet) = &o.sheet {
-        o.border_style.get_or_insert_with(|| SHEET_BORDER.into());
-        first.push(format!("--cm=TEXT={}", sheet.text()));
+    if let Some(folio) = &o.folio {
+        o.border_style.get_or_insert_with(|| FOLIO_BORDER.into());
+        first.push(format!("--cm=TEXT={}", folio.text()));
         first.push("--inset=2,2,1,1".into());
     }
     o.pass.splice(0..0, first);

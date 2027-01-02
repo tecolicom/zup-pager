@@ -177,8 +177,8 @@ fn run() -> Result<u8, CliError> {
     } else {
         o.files.clone()
     };
-    // the colors are for the sheet, and not for the terminal around it
-    let bg = match &o.sheet {
+    // the colors are for the folio, and not for the terminal around it
+    let bg = match &o.folio {
         Some(s) if o.style == Style::Nup => Some(s.background().to_string()),
         _ => env("TERM_BGCOLOR"),
     };

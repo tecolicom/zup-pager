@@ -40,13 +40,13 @@ Style Options:
     --cm --colormap=#       color mapping (LABEL=COLOR): TEXT and
                             BORDER of the panes, h1 and the others
                             of Markdown, STDERR of -e (default: R)
-         --sheet[=#]        text on sheets: light, dark, or a color
+         --folio[=#]        text on folios: light, dark, or a color
                             (default: the opposite of the terminal)
-         --no-sheet         no sheets
-         --white-board      same as --sheet=white
-         --black-board      same as --sheet=black
-         --green-board      same as --sheet=green
-         --slate-board      same as --sheet=slate
+         --no-folio         no folios
+         --white-board      same as --folio=white
+         --black-board      same as --folio=black
+         --green-board      same as --folio=green
+         --slate-board      same as --folio=slate
     --hi --highlight[=#]    syntax highlight of files (default: on)
          --no-highlight     disable syntax highlight (--no-hi)
     --ls --line-style=#     none, truncate, wrap or wordwrap

@@ -1,4 +1,4 @@
-//! --sheet: a background in the panes with their margins, and no
+//! --folio: a background in the panes with their margins, and no
 //! border but the blank one around them.
 
 mod common;
@@ -21,7 +21,7 @@ fn run(dir: &Temp, args: &[&str]) -> String {
     String::from_utf8(output(&mut cmd, None).stdout).unwrap()
 }
 
-/// What is on the background of the sheet is in { }
+/// What is on the background of the folio is in { }
 fn shown(text: &str) -> Vec<String> {
     let mut out = String::new();
     let mut on = false;
@@ -48,9 +48,9 @@ fn shown(text: &str) -> Vec<String> {
 /// The margins have the background, and the frame has none
 #[test]
 fn margins() {
-    let dir = files("sheet-margins");
-    for sheet in ["", "=black", "=ivory", "=#fffff0"] {
-        let out = run(&dir, &[&format!("--sheet{sheet}"), "a.txt"]);
+    let dir = files("folio-margins");
+    for folio in ["", "=black", "=ivory", "=#fffff0"] {
+        let out = run(&dir, &[&format!("--folio{folio}"), "a.txt"]);
         let lines = shown(&out);
         assert!(
             !lines[0].contains('{') && lines[0].contains("1/"),
@@ -66,18 +66,18 @@ fn margins() {
         );
         assert!(lines[2].ends_with("  }  "), "{lines:?}");
         assert!(!out.contains(['▄', '█', '─', '━']), "{out:?}");
-        // the label, an empty line of the sheet, the text, and another
+        // the label, an empty line of the folio, the text, and another
         assert_eq!(lines.len(), 5, "{lines:?}");
         assert_eq!(lines[4], lines[1]);
     }
 }
 
-/// The colors follow the sheet and not the terminal
+/// The colors follow the folio and not the terminal
 #[test]
 fn mode() {
-    let dir = files("sheet-mode");
-    let light = run(&dir, &["--sheet", "a.md"]);
-    let dark = run(&dir, &["--sheet=black", "a.md"]);
+    let dir = files("folio-mode");
+    let light = run(&dir, &["--folio", "a.md"]);
+    let dark = run(&dir, &["--folio=black", "a.md"]);
     assert!(light.contains("38;2;64;160;112m1"), "{light:?}");
     assert!(!dark.contains("38;2;64;160;112m1"), "{dark:?}");
 }
@@ -85,10 +85,10 @@ fn mode() {
 /// The options of the user win
 #[test]
 fn options_win() {
-    let dir = files("sheet-options_win");
-    let out = run(&dir, &["--bs=box", "--sheet", "a.txt"]);
+    let dir = files("folio-options_win");
+    let out = run(&dir, &["--bs=box", "--folio", "a.txt"]);
     assert!(out.contains('┌'), "{out:?}");
-    let out = run(&dir, &["--cm=TEXT=000/500", "--sheet", "a.txt"]);
+    let out = run(&dir, &["--cm=TEXT=000/500", "--folio", "a.txt"]);
     assert!(
         out.contains("48;5;196") && !out.contains("48;5;255"),
         "{out:?}"
@@ -98,65 +98,65 @@ fn options_win() {
 /// The colors, and the names of the boards
 #[test]
 fn colors() {
-    let dir = files("sheet-colors");
-    let sheet = |a: &str| run(&dir, &[a, "a.txt"]);
+    let dir = files("folio-colors");
+    let folio = |a: &str| run(&dir, &[a, "a.txt"]);
     for c in ["white", "black", "green", "slate"] {
         assert_eq!(
-            sheet(&format!("--{c}-board")),
-            sheet(&format!("--sheet={c}"))
+            folio(&format!("--{c}-board")),
+            folio(&format!("--folio={c}"))
         );
     }
-    assert_eq!(sheet("--sheet"), sheet("--sheet=white"));
-    assert_eq!(sheet("--sheet=light"), sheet("--sheet"));
-    assert_eq!(sheet("--sheet=dark"), sheet("--sheet=black"));
-    let ivory = sheet("--sheet=ivory");
+    assert_eq!(folio("--folio"), folio("--folio=white"));
+    assert_eq!(folio("--folio=light"), folio("--folio"));
+    assert_eq!(folio("--folio=dark"), folio("--folio=black"));
+    let ivory = folio("--folio=ivory");
     assert!(ivory.contains("48;2;255;255;240"), "{ivory:?}");
-    assert_eq!(ivory, sheet("--sheet=#fffff0"));
+    assert_eq!(ivory, folio("--folio=#fffff0"));
     // the last one wins, as over one in zuprc
     let plain = run(&dir, &["a.txt"]);
-    assert_eq!(run(&dir, &["--sheet", "--no-sheet", "a.txt"]), plain);
+    assert_eq!(run(&dir, &["--folio", "--no-folio", "a.txt"]), plain);
     let mut cmd = zup();
     let out = output(
-        cmd.args(["--no-pager", "--sheet=nosuch", "a.txt"])
+        cmd.args(["--no-pager", "--folio=nosuch", "a.txt"])
             .current_dir(dir.to_path_buf()),
         None,
     );
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("--sheet: no such color 'nosuch'"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--folio: no such color 'nosuch'"));
 }
 
-/// The background of the code in Markdown is made from the sheet: a
+/// The background of the code in Markdown is made from the folio: a
 /// little darker on a light one, and lighter on a dark one
 #[test]
 fn code() {
-    let dir = files("sheet-code");
+    let dir = files("folio-code");
     std::fs::write(dir.join("c.md"), "a `b` c\n\n```\nd\n```\n").unwrap();
-    for (sheet, block, inline) in [
-        ("--sheet", "226;226;226", "214;214;214"),
-        ("--sheet=ivory", "242;242;228", "230;230;216"),
-        ("--sheet=black", "58;58;58", "69;69;69"),
-        ("--sheet=green", "41;86;54", "53;95;64"),
+    for (folio, block, inline) in [
+        ("--folio", "226;226;226", "214;214;214"),
+        ("--folio=ivory", "242;242;228", "230;230;216"),
+        ("--folio=black", "58;58;58", "69;69;69"),
+        ("--folio=green", "41;86;54", "53;95;64"),
     ] {
-        let out = run(&dir, &[sheet, "c.md"]);
+        let out = run(&dir, &[folio, "c.md"]);
         for c in [block, inline] {
-            assert!(out.contains(&format!("48;2;{c}m")), "{sheet} {c}: {out:?}");
+            assert!(out.contains(&format!("48;2;{c}m")), "{folio} {c}: {out:?}");
         }
-        // not in the file as it is, nor without the sheet
+        // not in the file as it is, nor without the folio
         assert!(!run(&dir, &["c.md"]).contains(block));
     }
-    let out = run(&dir, &["--sheet", "--cm=code_block=/500;E", "c.md"]);
+    let out = run(&dir, &["--folio", "--cm=code_block=/500;E", "c.md"]);
     assert!(
         out.contains("48;5;196") && !out.contains("226;226;226"),
         "{out:?}"
     );
 }
 
-/// Without a color, the sheet is the opposite of the terminal, and light
+/// Without a color, the folio is the opposite of the terminal, and light
 /// when that is not known
 #[test]
 fn opposite() {
-    let dir = files("sheet-opposite");
-    let sheet = |bg: Option<&str>, args: &[&str]| {
+    let dir = files("folio-opposite");
+    let folio = |bg: Option<&str>, args: &[&str]| {
         let mut cmd = zup();
         cmd.args(["--no-pager", "-C2", "-S20", "--page=5", "a.md"])
             .args(args)
@@ -168,18 +168,18 @@ fn opposite() {
         };
         String::from_utf8(output(&mut cmd, None).stdout).unwrap()
     };
-    let light = sheet(None, &["--sheet=light"]);
-    let dark = sheet(None, &["--sheet=dark"]);
+    let light = folio(None, &["--folio=light"]);
+    let dark = folio(None, &["--folio=dark"]);
     assert_ne!(light, dark);
-    assert_eq!(sheet(None, &["--sheet"]), light);
-    assert_eq!(sheet(Some("#000000"), &["--sheet"]), light);
-    assert_eq!(sheet(Some("#ffffff"), &["--sheet"]), dark);
-    // --mode tells of the terminal, and the colors are for the sheet
-    assert_eq!(sheet(Some("#ffffff"), &["--sheet", "--mode=dark"]), light);
-    assert_eq!(sheet(None, &["--mode=light", "--sheet"]), dark);
-    assert_eq!(sheet(None, &["--mode=dark", "--sheet=dark"]), dark);
-    assert_eq!(sheet(None, &["--mode=dark", "--sheet=light"]), light);
+    assert_eq!(folio(None, &["--folio"]), light);
+    assert_eq!(folio(Some("#000000"), &["--folio"]), light);
+    assert_eq!(folio(Some("#ffffff"), &["--folio"]), dark);
+    // --mode tells of the terminal, and the colors are for the folio
+    assert_eq!(folio(Some("#ffffff"), &["--folio", "--mode=dark"]), light);
+    assert_eq!(folio(None, &["--mode=light", "--folio"]), dark);
+    assert_eq!(folio(None, &["--mode=dark", "--folio=dark"]), dark);
+    assert_eq!(folio(None, &["--mode=dark", "--folio=light"]), light);
     // the one given stays
-    assert_eq!(sheet(Some("#ffffff"), &["--sheet=light"]), light);
-    assert_eq!(sheet(Some("#ffffff"), &["--sheet", "--sheet=light"]), light);
+    assert_eq!(folio(Some("#ffffff"), &["--folio=light"]), light);
+    assert_eq!(folio(Some("#ffffff"), &["--folio", "--folio=light"]), light);
 }

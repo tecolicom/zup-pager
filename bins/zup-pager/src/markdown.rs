@@ -32,11 +32,11 @@ pub fn is_markdown(name: &str, force: Option<bool>) -> bool {
 }
 
 /// The mode: by `--mode`, or else by the background of the terminal.
-/// On a sheet it is by that of the sheet, as `--mode` tells of the
+/// On a folio it is by that of the folio, as `--mode` tells of the
 /// terminal.
 pub fn mode(o: &ZupOpts, term_bgcolor: Option<&str>) -> Mode {
-    let on_sheet = o.sheet.is_some() && o.style == Style::Nup;
-    o.mode.filter(|_| !on_sheet).unwrap_or_else(|| {
+    let on_folio = o.folio.is_some() && o.style == Style::Nup;
+    o.mode.filter(|_| !on_folio).unwrap_or_else(|| {
         if ansitext_highlight::background_is_dark(term_bgcolor) {
             Mode::Dark
         } else {
@@ -191,11 +191,11 @@ pub fn settings(
             }
         }
     }
-    if let (Some(sheet), Style::Nup) = (&o.sheet, style) {
-        for (label, spec) in sheet.code_colors() {
+    if let (Some(folio), Style::Nup) = (&o.folio, style) {
+        for (label, spec) in folio.code_colors() {
             s.colormap
                 .set(label, &spec)
-                .map_err(|e| invalid(format!("--sheet: {}", e.0)))?;
+                .map_err(|e| invalid(format!("--folio: {}", e.0)))?;
         }
     }
     for cm in &m.colormap {
